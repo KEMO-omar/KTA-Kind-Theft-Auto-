@@ -1067,11 +1067,13 @@ export function buildCityWorld(
 
       // 6. Enterable Aseela's Corniche Café ("كافيه أصيلة") at (84, -28)
       if (bx === 84 && bz === -28) {
+        // A patio in front of the café, not a slab over the whole block: the old
+        // 38 by 38 dark plate read as a floor lying across the street.
         const plaza = new THREE.Mesh(
-          new THREE.BoxGeometry(38, 0.08, 38),
-          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 }),
+          new THREE.BoxGeometry(16, 0.05, 10),
+          new THREE.MeshStandardMaterial({ color: 0x9a9186, roughness: 0.85 }),
         );
-        plaza.position.set(bx, 0.22, bz);
+        plaza.position.set(bx - 8, 0.205, bz - 5);
         plaza.receiveShadow = true;
         scene.add(plaza);
 

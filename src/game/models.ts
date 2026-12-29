@@ -1494,13 +1494,23 @@ export function createCafeSet(umbrellaColor: number): THREE.Group {
   const tableMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
   const umbMat = new THREE.MeshStandardMaterial({ color: umbrellaColor, roughness: 0.65, side: THREE.DoubleSide });
 
+  // A bistro table has to stand on something. The old set was a disc at knee
+  // height on a hair-thin pole, which read as a table top floating in the air
+  // with a separate umbrella hovering above it.
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.06, 12), poleMat);
+  base.position.y = 0.03;
+  base.castShadow = true;
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.76, 8), poleMat);
+  pedestal.position.y = 0.38;
+  pedestal.castShadow = true;
   const table = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.08, 10), tableMat);
   table.position.y = 0.78;
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.3, 6), poleMat);
-  leg.position.y = 1.15;
+  table.castShadow = true;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.7, 6), poleMat);
+  shaft.position.y = 1.62;
   const umb = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.65, 7), umbMat);
-  umb.position.y = 2.35;
-  g.add(table, leg, umb);
+  umb.position.y = 2.4;
+  g.add(base, pedestal, table, shaft, umb);
   return g;
 }
 
