@@ -174,6 +174,19 @@ export function buildCityWorld(
     ),
   );
 
+  // Per-building tints: clones share the facade textures but shift colour and
+  // window glow so a street does not read as one repeated block.
+  const buildingVariants: THREE.MeshStandardMaterial[] = [];
+  for (let i = 0; i < 12; i++) {
+    const base = buildingMats[i % buildingMats.length];
+    const clone = base.clone();
+    const warm = 0.88 + (i % 4) * 0.06;
+    clone.color.setRGB(warm * (0.96 + (i % 3) * 0.04), warm, warm * (1.02 - (i % 5) * 0.03));
+    clone.roughness = 0.62 + (i % 3) * 0.06;
+    buildingVariants.push(pool.trackMat(clone));
+  }
+  buildingMats.push(...buildingVariants);
+
   // Base terrain
   // The ground stops at the waterline so the sea is actually visible instead of
   // being covered by a giant green plane.
@@ -232,8 +245,9 @@ export function buildCityWorld(
     new THREE.MeshStandardMaterial({
       map: textures.roadH,
       normalMap: useNormals ? textures.roadHNormal : null,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.86,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: useNormals ? textures.roadHRough : null,
+      roughness: 0.92,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -242,8 +256,9 @@ export function buildCityWorld(
     new THREE.MeshStandardMaterial({
       map: textures.roadV,
       normalMap: useNormals ? textures.roadVNormal : null,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.86,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: useNormals ? textures.roadVRough : null,
+      roughness: 0.92,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -252,8 +267,9 @@ export function buildCityWorld(
     new THREE.MeshStandardMaterial({
       map: textures.intersection,
       normalMap: useNormals ? textures.intersectionNormal : null,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.86,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: useNormals ? textures.intersectionRough : null,
+      roughness: 0.92,
       polygonOffset: true,
       polygonOffsetFactor: -2,
     }),
@@ -322,8 +338,9 @@ export function buildCityWorld(
     new THREE.MeshStandardMaterial({
       map: textures.sidewalk,
       normalMap: useNormals ? textures.sidewalkNormal : null,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughness: 0.86,
+      normalScale: new THREE.Vector2(0.6, 0.6),
+      roughnessMap: useNormals ? textures.sidewalkRough : null,
+      roughness: 0.9,
     }),
   );
   const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }));
@@ -982,7 +999,7 @@ export function buildCityWorld(
       ];
 
       subLayouts.forEach((b, bIdx) => {
-        const matIdx = (ix + iz + bIdx) % buildingMats.length;
+        const matIdx = (ix * 5 + iz * 3 + bIdx * 7) % buildingMats.length;
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), buildingMats[matIdx]);
         mesh.position.set(bx + b.dx, 0.2 + b.h / 2, bz + b.dz);
         mesh.castShadow = true;
@@ -1251,6 +1268,70 @@ export function buildCityWorld(
     });
     holes.instanceMatrix.needsUpdate = true;
     scene.add(holes);
+
+    // Lane markings: solid edge lines and dashed centre lines, as instances so
+    // a whole city of paint costs two draw calls. Worn, so they never look
+    // freshly stencilled.
+    const laneMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.lanePaint,
+        transparent: true,
+        opacity: 0.9,
+        roughness: 0.7,
+        metalness: 0.0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      }),
+    );
+    const unitQuad = pool.trackGeo(new THREE.PlaneGeometry(1, 1));
+    const segmentSpan = 44;
+    const edgeCount = ROAD_CENTERS.length * BLOCK_CENTERS.length * 2 * 2;
+    const dashCount = ROAD_CENTERS.length * BLOCK_CENTERS.length * 2 * 6;
+    const edges = new THREE.InstancedMesh(unitQuad, laneMat, edgeCount);
+    const dashes = new THREE.InstancedMesh(unitQuad, laneMat, dashCount);
+    const lane = new THREE.Object3D();
+    let ei = 0;
+    let di = 0;
+    const half = segmentSpan / 2;
+    ROAD_CENTERS.forEach((rc) => {
+      BLOCK_CENTERS.forEach((bc) => {
+        // Horizontal roads (run along x at z = rc).
+        [-1, 1].forEach((side) => {
+          lane.position.set(bc, 0.05, rc + side * 5.1);
+          lane.rotation.set(-Math.PI / 2, 0, 0);
+          lane.scale.set(segmentSpan, 0.16, 1);
+          lane.updateMatrix();
+          edges.setMatrixAt(ei++, lane.matrix);
+        });
+        for (let k = 0; k < 6; k++) {
+          lane.position.set(bc - half + 3.6 + k * 7, 0.05, rc);
+          lane.rotation.set(-Math.PI / 2, 0, 0);
+          lane.scale.set(4.2, 0.16, 1);
+          lane.updateMatrix();
+          dashes.setMatrixAt(di++, lane.matrix);
+        }
+        // Vertical roads (run along z at x = rc).
+        [-1, 1].forEach((side) => {
+          lane.position.set(rc + side * 5.1, 0.05, bc);
+          lane.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+          lane.scale.set(segmentSpan, 0.16, 1);
+          lane.updateMatrix();
+          edges.setMatrixAt(ei++, lane.matrix);
+        });
+        for (let k = 0; k < 6; k++) {
+          lane.position.set(rc, 0.05, bc - half + 3.6 + k * 7);
+          lane.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+          lane.scale.set(4.2, 0.16, 1);
+          lane.updateMatrix();
+          dashes.setMatrixAt(di++, lane.matrix);
+        }
+      });
+    });
+    edges.instanceMatrix.needsUpdate = true;
+    dashes.instanceMatrix.needsUpdate = true;
+    scene.add(edges, dashes);
 
     // Burnt rubber on the boulevards.
     const skidGeo = pool.trackGeo(new THREE.PlaneGeometry(0.45, 4.2));

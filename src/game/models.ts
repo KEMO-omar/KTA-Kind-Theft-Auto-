@@ -80,7 +80,15 @@ export class ModelAssetPool {
     this.chromeMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.92 }));
     this.darkMetalMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.8 }));
     this.shadowMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0x050507, transparent: true, opacity: 0.4, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        color: 0x050507,
+        map: getContactShadowTexture(),
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+      }),
     );
     this.trunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x78553a, roughness: 0.9 }));
     this.palmLeafMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x2f855a, roughness: 0.65, side: THREE.DoubleSide }));
@@ -127,6 +135,27 @@ export class ModelAssetPool {
   }
 }
 
+let contactShadowTexture: THREE.CanvasTexture | null = null;
+
+function getContactShadowTexture(): THREE.CanvasTexture {
+  if (contactShadowTexture) return contactShadowTexture;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(0,0,0,0.85)');
+  grad.addColorStop(0.45, 'rgba(0,0,0,0.5)');
+  grad.addColorStop(0.78, 'rgba(0,0,0,0.16)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  contactShadowTexture = new THREE.CanvasTexture(canvas);
+  contactShadowTexture.needsUpdate = true;
+  return contactShadowTexture;
+}
+
 export function createContactShadow(rx: number, rz: number, pool?: ModelAssetPool): THREE.Mesh {
   const geo =
     pool?.shadowGeo ??
@@ -139,9 +168,12 @@ export function createContactShadow(rx: number, rz: number, pool?: ModelAssetPoo
     pool?.shadowMat ??
     new THREE.MeshBasicMaterial({
       color: 0x050507,
+      map: getContactShadowTexture(),
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.45,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
     });
   const m = new THREE.Mesh(geo, mat);
   m.scale.set(rx, 1, rz);
@@ -574,7 +606,7 @@ export function createVehicleMesh(
     if (pos.front) frontSteerPivots.push(pivot);
   });
 
-  group.add(createContactShadow(bodyW * 0.65, bodyL * 0.56, pool));
+  group.add(createContactShadow(bodyW * 0.58, bodyL * 0.5, pool));
   return { group, wheels, frontSteerPivots, headlights, taillights, bodyMat, sirenRed, sirenBlue };
 }
 
@@ -1097,6 +1129,8 @@ export function createPalmTreeLOD(scale = 1, pool?: ModelAssetPool): THREE.LOD {
   mCrown.position.y = 6.2;
   med.add(mTrunk, mCrown);
 
+  high.add(createContactShadow(1.5 * scale, 1.5 * scale, pool));
+
   lod.addLevel(high, 0);
   lod.addLevel(med, 52);
   lod.addLevel(new THREE.Group(), 132);
@@ -1130,6 +1164,7 @@ export function createParkTreeLOD(scale = 1, pool?: ModelAssetPool): THREE.LOD {
   const mCanopy = new THREE.Mesh(pool?.parkCanopy1Geo ?? new THREE.DodecahedronGeometry(1.5, 0), canopyMat);
   mCanopy.position.y = 3.2;
   med.add(mTrunk, mCanopy);
+  high.add(createContactShadow(1.7 * scale, 1.7 * scale, pool));
 
   lod.addLevel(high, 0);
   lod.addLevel(med, 52);
@@ -1168,6 +1203,7 @@ export function createStreetLampLOD(
   const bulb = new THREE.Mesh(pool.lampBulbGeo, bulbMat);
   bulb.position.set(1.1, 5.34, 0);
   high.add(base, pole, arm, head, bulb);
+  high.add(createContactShadow(0.85, 0.85, pool));
 
   if (posterSlot) {
     const poster = createWallBanner(posterSlot, 1.35, true);
@@ -1355,6 +1391,7 @@ export function createBreakableProp(kind: 'hydrant' | 'trash' | 'cone' | 'bench'
     g.add(seat, back, legL, legR);
   }
   return g;
+  g.add(createContactShadow(kind === 'bench' ? 1.1 : 0.62, kind === 'bench' ? 0.5 : 0.62, pool));
 }
 
 export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary';

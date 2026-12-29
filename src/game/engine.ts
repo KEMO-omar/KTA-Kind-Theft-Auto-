@@ -298,7 +298,7 @@ export class KtaGameEngine {
     // Cap pixel ratio at 1.5 for locked 60+ FPS on mobile & high-DPI screens
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
-    this.renderer.shadowMap.enabled = this.quality.shadows && !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
@@ -443,7 +443,7 @@ export class KtaGameEngine {
 
     this.sunLight = new THREE.DirectionalLight(0xffd7a3, 1.85);
     this.sunLight.position.copy(this.sunOffset);
-    this.sunLight.castShadow = this.quality.shadows && !this.isSoftwareGl;
+    this.sunLight.castShadow = this.quality.shadows;
     // The shadow camera now follows the player, so a much tighter frustum gives
     // crisper contact shadows at the same texel budget.
     const size = this.quality.shadowMapSize;
@@ -640,7 +640,7 @@ export class KtaGameEngine {
       this.postFx.raysEnabled = profile.godRays;
       this.postFx.motionBlurEnabled = profile.motionBlur;
     }
-    this.renderer.shadowMap.enabled = profile.shadows && !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = profile.shadows;
     this.handleResize();
   }
 

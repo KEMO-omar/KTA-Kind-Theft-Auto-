@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fbm2, ridgedNoise2, valueNoise2 } from './noise';
+import { fbm2, makeRng, ridgedNoise2, valueNoise2 } from './noise';
 
 export type BrandAssetKey =
   | 'bannerSquare'
@@ -53,6 +53,11 @@ export interface CityTextures {
   waterNormalB: THREE.CanvasTexture;
   grassTuft: THREE.CanvasTexture;
   paintDecal: THREE.CanvasTexture;
+  lanePaint: THREE.CanvasTexture;
+  roadHRough: THREE.CanvasTexture;
+  roadVRough: THREE.CanvasTexture;
+  intersectionRough: THREE.CanvasTexture;
+  sidewalkRough: THREE.CanvasTexture;
   brandAssets: Record<BrandAssetKey, BrandAssetSlot>;
   dispose: () => void;
 }
@@ -287,41 +292,112 @@ function addFacadeWear(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.restore();
 }
 
+function drawCrack(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  len: number,
+  angle: number,
+  width: number,
+  depth: number,
+  rng: () => number,
+) {
+  let cx = x;
+  let cy = y;
+  let a = angle;
+  const steps = Math.max(3, Math.floor(len / 9));
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  for (let i = 0; i < steps; i++) {
+    a += (rng() - 0.5) * 0.9;
+    cx += Math.cos(a) * 9;
+    cy += Math.sin(a) * 9;
+    ctx.lineTo(cx, cy);
+  }
+  ctx.strokeStyle = `rgba(9, 10, 13, ${0.35 + rng() * 0.35})`;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  if (depth > 0) {
+    for (let b = 0; b < 2; b++) {
+      drawCrack(ctx, cx - Math.cos(a) * len * 0.35, cy - Math.sin(a) * len * 0.35, len * 0.5, a + (rng() - 0.5) * 2.2, width * 0.7, depth - 1, rng);
+    }
+  }
+}
+
 function makeRoadCanvas(vertical: boolean): HTMLCanvasElement {
+  const size = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#22252d';
-  ctx.fillRect(0, 0, 256, 256);
+  const rng = makeRng(vertical ? 4242 : 9191);
 
-  for (let i = 0; i < 900; i++) {
-    const v = 28 + ((i * 7) % 20);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  // Base asphalt with large tonal blotches (old and fresh paving).
+  ctx.fillStyle = '#23262d';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 26; i++) {
+    const w = 60 + rng() * 220;
+    const h = 40 + rng() * 180;
+    const v = 26 + rng() * 16;
+    ctx.fillStyle = `rgba(${v},${v + 2},${v + 6},${0.25 + rng() * 0.3})`;
+    ctx.fillRect(rng() * size, rng() * size, w, h);
   }
 
-  ctx.save();
-  if (!vertical) {
-    ctx.translate(128, 128);
-    ctx.rotate(Math.PI / 2);
-    ctx.translate(-128, -128);
+  // Aggregate speckle.
+  for (let i = 0; i < 5200; i++) {
+    const v = 30 + Math.floor(rng() * 34);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    const s2 = rng() > 0.85 ? 2.4 : 1.4;
+    ctx.fillRect(rng() * size, rng() * size, s2, s2);
   }
 
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(10, 0, 4, 256);
-  ctx.fillRect(242, 0, 4, 256);
-
-  ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(123, 0, 4, 256);
-  ctx.fillRect(129, 0, 4, 256);
-
-  ctx.fillStyle = '#e2e8f0';
-  for (let y = 12; y < 256; y += 44) {
-    ctx.fillRect(66, y, 3, 24);
-    ctx.fillRect(187, y, 3, 24);
+  // Repair patches: rectangles of newer, darker asphalt with a tar border.
+  for (let i = 0; i < 4; i++) {
+    const w = 60 + rng() * 130;
+    const h = 50 + rng() * 110;
+    const x = rng() * (size - w);
+    const y = rng() * (size - h);
+    ctx.fillStyle = `rgba(${16 + rng() * 8}, ${17 + rng() * 8}, ${20 + rng() * 8}, 0.85)`;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(10, 10, 12, 0.75)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, w, h);
+    for (let k = 0; k < 90; k++) {
+      const v = 22 + Math.floor(rng() * 20);
+      ctx.fillStyle = `rgb(${v},${v},${v + 3})`;
+      ctx.fillRect(x + rng() * w, y + rng() * h, 1.6, 1.6);
+    }
   }
-  ctx.restore();
+
+  // Tar seams: long wavy snakes of sealant.
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    let x = rng() * size;
+    let y = 0;
+    ctx.moveTo(x, y);
+    while (y < size) {
+      y += 18;
+      x += (rng() - 0.5) * 26;
+      ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(8, 8, 10, 0.55)';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+  }
+
+  // Cracks.
+  for (let i = 0; i < 9; i++) {
+    drawCrack(ctx, rng() * size, rng() * size, 60 + rng() * 130, rng() * Math.PI * 2, 1.6 + rng(), 2, rng);
+  }
+
+  // Grime over everything so nothing looks freshly painted.
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = `rgba(12, 13, 16, ${0.05 + rng() * 0.12})`;
+    ctx.beginPath();
+    ctx.ellipse(rng() * size, rng() * size, 20 + rng() * 70, 10 + rng() * 40, rng() * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   return c;
 }
 
@@ -330,37 +406,100 @@ function makeIntersectionCanvas(): HTMLCanvasElement {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
+  const rng = makeRng(3131);
   ctx.fillStyle = '#23262f';
   ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1600; i++) {
+    const v = 30 + Math.floor(rng() * 30);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(rng() * 256, rng() * 256, 1.6, 1.6);
+  }
+  return c;
+}
 
-  ctx.fillStyle = '#f1f5f9';
-  for (let i = 24; i <= 216; i += 24) {
-    ctx.fillRect(i, 6, 12, 24);
-    ctx.fillRect(i, 226, 12, 24);
-    ctx.fillRect(6, i, 24, 12);
-    ctx.fillRect(226, i, 24, 12);
+/** Lane paint: white road marking with the paint scrubbed away in places. */
+function makeLanePaintCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const rng = makeRng(5150);
+  ctx.fillStyle = '#eef2f6';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 150; i++) {
+    const r = 1 + rng() * 6;
+    ctx.fillStyle = `rgba(0,0,0,${0.2 + rng() * 0.8})`;
+    ctx.beginPath();
+    ctx.arc(rng() * 64, rng() * 64, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 20; i++) {
+    ctx.fillStyle = `rgba(30,30,34,${0.06 + rng() * 0.12})`;
+    ctx.fillRect(rng() * 64, rng() * 64, 2 + rng() * 8, 2 + rng() * 20);
   }
   return c;
 }
 
 function makeSidewalkCanvas(): HTMLCanvasElement {
+  const size = 256;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#858a94';
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.strokeStyle = '#646974';
-  ctx.lineWidth = 2;
-  for (let x = 0; x <= 128; x += 32) {
+  const rng = makeRng(777);
+  const slab = size / 4;
+
+  // Concrete slabs, each with its own tone.
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      const v = 124 + Math.floor(rng() * 26);
+      ctx.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+      ctx.fillRect(x * slab, y * slab, slab, slab);
+      for (let i = 0; i < 220; i++) {
+        const g = v - 12 + Math.floor(rng() * 26);
+        ctx.fillStyle = `rgba(${g},${g + 2},${g + 5},0.7)`;
+        ctx.fillRect(x * slab + rng() * slab, y * slab + rng() * slab, 1.6, 1.6);
+      }
+    }
+  }
+
+  // Deep joints between slabs (they catch the light through the normal map).
+  ctx.strokeStyle = 'rgba(52, 56, 64, 0.9)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i <= 4; i++) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 128);
+    ctx.moveTo(i * slab, 0);
+    ctx.lineTo(i * slab, size);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(0, x);
-    ctx.lineTo(128, x);
+    ctx.moveTo(0, i * slab);
+    ctx.lineTo(size, i * slab);
     ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(196, 200, 206, 0.35)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * slab + 2.5, 0);
+    ctx.lineTo(i * slab + 2.5, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i * slab + 2.5);
+    ctx.lineTo(size, i * slab + 2.5);
+    ctx.stroke();
+  }
+
+  // Stains, gum, and the odd crack.
+  for (let i = 0; i < 26; i++) {
+    ctx.fillStyle = `rgba(40, 40, 44, ${0.05 + rng() * 0.12})`;
+    ctx.beginPath();
+    ctx.ellipse(rng() * size, rng() * size, 6 + rng() * 26, 4 + rng() * 18, rng() * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 5; i++) {
+    drawCrack(ctx, rng() * size, rng() * size, 40 + rng() * 70, rng() * Math.PI * 2, 1.2, 1, rng);
   }
   return c;
 }
@@ -632,6 +771,41 @@ export function makeShopSignTexture(
   return tex;
 }
 
+/**
+ * Optional real texture files. Each entry points at a file under /public/tex/.
+ * The procedural canvas stays as the instant placeholder and the fallback: if a
+ * file is missing (or fails to load on a slow phone) nothing breaks, and once
+ * the image arrives it is swapped into the same texture object, so materials
+ * never have to be rebuilt.
+ */
+interface FileTextureSpec {
+  url: string;
+  /** Real-world size one tile covers, in metres (from the asset manifest). */
+  tileMeters: number;
+  /** Surface size in metres, used to derive the repeat. */
+  surface: [number, number];
+  /** Repeat to fall back to when the file is missing. */
+  fallbackRepeat: [number, number];
+}
+
+function attachFileTexture(tex: THREE.Texture, spec: FileTextureSpec) {
+  const [sw, sh] = spec.surface;
+  const rx = Math.max(1, Math.round(sw / spec.tileMeters));
+  const ry = Math.max(1, Math.round(sh / spec.tileMeters));
+  tex.repeat.set(rx, ry);
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    tex.image = img;
+    tex.needsUpdate = true;
+  };
+  img.onerror = () => {
+    // Keep the procedural canvas, and its own designed tiling.
+    tex.repeat.set(spec.fallbackRepeat[0], spec.fallbackRepeat[1]);
+  };
+  img.src = spec.url;
+}
+
 export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures {
   const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
   let disposed = false;
@@ -870,10 +1044,10 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   const sand = finalizeTexture(makeSandCanvas(), aniso, true, 8, 8);
   const roofTile = finalizeTexture(makeRoofTileCanvas(), aniso, true, 3, 3);
   const houseWall = finalizeTexture(makeHouseWallCanvas(), aniso, true, 2, 2);
-  const roadHNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(false), 1.6), aniso, false, 1, 1);
-  const roadVNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(true), 1.6), aniso, false, 1, 1);
+  const roadHNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(false), 2.2), aniso, false, 1, 1);
+  const roadVNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(true), 2.2), aniso, false, 1, 1);
   const intersectionNormal = finalizeTexture(normalMapFromCanvas(makeIntersectionCanvas(), 1.6), aniso, false, 1, 1);
-  const sidewalkNormal = finalizeTexture(normalMapFromCanvas(makeSidewalkCanvas(), 2.4), aniso, false, 4, 4);
+  const sidewalkNormal = finalizeTexture(normalMapFromCanvas(makeSidewalkCanvas(), 1.9), aniso, false, 4, 4);
   const grassNormal = finalizeTexture(normalMapFromCanvas(makeGrassCanvas(), 2.0), aniso, false, 3, 3);
   const sandNormal = finalizeTexture(normalMapFromCanvas(makeSandCanvas(), 1.8), aniso, false, 8, 8);
   const waterNormalA = finalizeTexture(makeWaterNormalCanvas(0.0), aniso, false, 1, 1);
@@ -883,6 +1057,70 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   grassTuft.anisotropy = aniso;
   grassTuft.needsUpdate = true;
   const paintDecal = finalizeTexture(makePaintDecalCanvas(), aniso, true, 1, 1);
+  const lanePaint = finalizeTexture(makeLanePaintCanvas(), aniso, true, 1, 1);
+  lanePaint.wrapS = THREE.ClampToEdgeWrapping;
+  lanePaint.wrapT = THREE.ClampToEdgeWrapping;
+  const makeRough = (canvas: HTMLCanvasElement) =>
+    finalizeTexture(roughnessFromCanvas(canvas, 0.55, 0.95), aniso, false, 1, 1);
+  const roadHRough = makeRough(makeRoadCanvas(false));
+  const roadVRough = makeRough(makeRoadCanvas(true));
+  const intersectionRough = makeRough(makeIntersectionCanvas());
+  const sidewalkRough = makeRough(makeSidewalkCanvas());
+  sidewalkRough.repeat.set(4, 4);
+  // Real photo textures where they matter most; the procedural canvas stays as
+  // the fallback and the low-tier look.
+  const asphalt = '/tex/asphalt/asphalt-01';
+  const pavement = '/tex/pavement/concrete-pavement';
+  const roadSpec = (tex: THREE.Texture, suffix: string) =>
+    attachFileTexture(tex, {
+      url: `${asphalt}-${suffix}.jpg`,
+      tileMeters: 2.08,
+      surface: [44, 12],
+      fallbackRepeat: [1, 1],
+    });
+  roadSpec(roadH, 'diffuse');
+  roadSpec(roadHNormal, 'normal');
+  roadSpec(roadHRough, 'roughness');
+  roadSpec(roadV, 'diffuse');
+  roadSpec(roadVNormal, 'normal');
+  roadSpec(roadVRough, 'roughness');
+  attachFileTexture(intersection, {
+    url: `${asphalt}-diffuse.jpg`,
+    tileMeters: 2.08,
+    surface: [12, 12],
+    fallbackRepeat: [1, 1],
+  });
+  attachFileTexture(intersectionNormal, {
+    url: `${asphalt}-normal.jpg`,
+    tileMeters: 2.08,
+    surface: [12, 12],
+    fallbackRepeat: [1, 1],
+  });
+  attachFileTexture(intersectionRough, {
+    url: `${asphalt}-roughness.jpg`,
+    tileMeters: 2.08,
+    surface: [12, 12],
+    fallbackRepeat: [1, 1],
+  });
+  attachFileTexture(sidewalk, {
+    url: `${pavement}-diffuse.jpg`,
+    tileMeters: 1.8,
+    surface: [44, 44],
+    fallbackRepeat: [4, 4],
+  });
+  attachFileTexture(sidewalkNormal, {
+    url: `${pavement}-normal.jpg`,
+    tileMeters: 1.8,
+    surface: [44, 44],
+    fallbackRepeat: [4, 4],
+  });
+  attachFileTexture(sidewalkRough, {
+    url: `${pavement}-roughness.jpg`,
+    tileMeters: 1.8,
+    surface: [44, 44],
+    fallbackRepeat: [4, 4],
+  });
+
   const egyptFlag = finalizeTexture(makeEgyptFlagCanvas(), aniso, true, 1, 1);
   egyptFlag.wrapS = THREE.ClampToEdgeWrapping;
   egyptFlag.wrapT = THREE.ClampToEdgeWrapping;
@@ -909,6 +1147,11 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     waterNormalB.dispose();
     grassTuft.dispose();
     paintDecal.dispose();
+    lanePaint.dispose();
+    roadHRough.dispose();
+    roadVRough.dispose();
+    intersectionRough.dispose();
+    sidewalkRough.dispose();
     billboards.forEach((b) => b.dispose());
     facades.forEach((f) => {
       f.map.dispose();
@@ -943,6 +1186,11 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     waterNormalB,
     grassTuft,
     paintDecal,
+    lanePaint,
+    roadHRough,
+    roadVRough,
+    intersectionRough,
+    sidewalkRough,
     billboards,
     facades,
     brandAssets,

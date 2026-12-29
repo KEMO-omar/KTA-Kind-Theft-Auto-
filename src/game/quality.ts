@@ -151,11 +151,21 @@ export function detectTier(isSoftwareGl: boolean): QualityTier {
 export function createQualityProfile(isSoftwareGl: boolean): QualityProfile {
   const profile = baseProfile(detectTier(isSoftwareGl));
   const forced = requestedTier() !== 'auto';
+  // ?shadows=1 keeps shadow maps on even when the GPU looks like software
+  // rendering (used for visual checks and for weak-but-capable devices).
+  let forceShadows = false;
+  try {
+    forceShadows = new URLSearchParams(window.location.search).get('shadows') === '1';
+  } catch {
+    /* no window */
+  }
+  if (forceShadows) profile.shadows = true;
   if (isSoftwareGl && !forced) {
     profile.postFx = false;
     profile.planarReflection = false;
     profile.shadows = false;
   }
+  if (forceShadows) profile.shadows = true;
   return profile;
 }
 
