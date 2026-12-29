@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fbm2, ridgedNoise2, valueNoise2 } from './noise';
 
 export type BrandAssetKey =
   | 'bannerSquare'
@@ -36,7 +37,22 @@ export interface CityTextures {
   houseWall: THREE.CanvasTexture;
   egyptFlag: THREE.CanvasTexture;
   billboards: THREE.CanvasTexture[];
-  facades: Array<{ map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture }>;
+  facades: Array<{
+    map: THREE.CanvasTexture;
+    emissiveMap: THREE.CanvasTexture;
+    normalMap: THREE.CanvasTexture;
+    roughnessMap: THREE.CanvasTexture;
+  }>;
+  roadHNormal: THREE.CanvasTexture;
+  roadVNormal: THREE.CanvasTexture;
+  intersectionNormal: THREE.CanvasTexture;
+  sidewalkNormal: THREE.CanvasTexture;
+  grassNormal: THREE.CanvasTexture;
+  sandNormal: THREE.CanvasTexture;
+  waterNormalA: THREE.CanvasTexture;
+  waterNormalB: THREE.CanvasTexture;
+  grassTuft: THREE.CanvasTexture;
+  paintDecal: THREE.CanvasTexture;
   brandAssets: Record<BrandAssetKey, BrandAssetSlot>;
   dispose: () => void;
 }
@@ -58,6 +74,217 @@ function finalizeTexture(
   tex.repeat.set(repeatX, repeatY);
   tex.needsUpdate = true;
   return tex;
+}
+
+
+/** Clone a texture with a different tiling without re-uploading the image. */
+export function withRepeat(tex: THREE.CanvasTexture, repeatX: number, repeatY: number): THREE.CanvasTexture {
+  const clone = tex.clone();
+  clone.needsUpdate = true;
+  clone.wrapS = THREE.RepeatWrapping;
+  clone.wrapT = THREE.RepeatWrapping;
+  clone.repeat.set(repeatX, repeatY);
+  return clone;
+}
+
+/** Per-pixel luminance of a canvas, 0..1. */
+function luminanceOf(canvas: HTMLCanvasElement): Float32Array {
+  const ctx = canvas.getContext('2d')!;
+  const { width: w, height: h } = canvas;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    out[i] = (data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114) / 255;
+  }
+  return out;
+}
+
+/**
+ * Convert a colour canvas into a tangent-space normal map by treating luminance
+ * as height and running a Sobel filter. This is what turns the flat painted
+ * road / brick / sand canvases into surfaces that catch the light.
+ */
+export function normalMapFromCanvas(
+  canvas: HTMLCanvasElement,
+  strength = 2.2,
+  size = 0,
+): HTMLCanvasElement {
+  const w = size || canvas.width;
+  const h = size || canvas.height;
+  const lum = luminanceOf(canvas);
+  const sw = canvas.width;
+  const sh = canvas.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+
+  const at = (x: number, y: number) => lum[((y + sh) % sh) * sw + ((x + sw) % sw)];
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const sx = Math.floor((x / w) * sw);
+      const sy = Math.floor((y / h) * sh);
+      const dx =
+        at(sx - 1, sy - 1) + 2 * at(sx - 1, sy) + at(sx - 1, sy + 1) -
+        (at(sx + 1, sy - 1) + 2 * at(sx + 1, sy) + at(sx + 1, sy + 1));
+      const dy =
+        at(sx - 1, sy - 1) + 2 * at(sx, sy - 1) + at(sx + 1, sy - 1) -
+        (at(sx - 1, sy + 1) + 2 * at(sx, sy + 1) + at(sx + 1, sy + 1));
+      let nx = dx * strength;
+      let ny = dy * strength;
+      const nz = 1;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len;
+      ny /= len;
+      const idx = (y * w + x) * 4;
+      img.data[idx] = (nx * 0.5 + 0.5) * 255;
+      img.data[idx + 1] = (ny * 0.5 + 0.5) * 255;
+      img.data[idx + 2] = (nz / len * 0.5 + 0.5) * 255;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+/** Roughness painted from luminance: dark grime reads rougher than paint. */
+function roughnessFromCanvas(canvas: HTMLCanvasElement, min = 0.45, max = 0.95): HTMLCanvasElement {
+  const w = canvas.width;
+  const h = canvas.height;
+  const lum = luminanceOf(canvas);
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d')!;
+  const img = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const v = min + (1 - lum[i]) * (max - min);
+    const c = Math.round(v * 255);
+    img.data[i * 4] = c;
+    img.data[i * 4 + 1] = c;
+    img.data[i * 4 + 2] = c;
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+/** Seamless ridged-noise normal map for the sea surface. */
+function makeWaterNormalCanvas(seed: number): HTMLCanvasElement {
+  const size = 256;
+  const height = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Sample noise on a torus so the tile is seamless.
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      const nx = Math.cos(u) * 2.4 + seed;
+      const ny = Math.sin(u) * 2.4;
+      const nz = Math.cos(v) * 2.4;
+      const nw = Math.sin(v) * 2.4;
+      const a = fbm2(nx + nz * 0.5, ny + nw * 0.5, 3);
+      const b = ridgedNoise2(nx * 1.7 + nz * 0.3, ny * 1.7 + nw * 0.3, 3);
+      height[y * size + x] = a * 0.45 + b * 0.55;
+    }
+  }
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const ctx = out.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const strength = 3.4;
+  const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (at(x - 1, y) - at(x + 1, y)) * strength;
+      const dy = (at(x, y - 1) - at(x, y + 1)) * strength;
+      const len = Math.hypot(dx, dy, 1) || 1;
+      const idx = (y * size + x) * 4;
+      img.data[idx] = ((dx / len) * 0.5 + 0.5) * 255;
+      img.data[idx + 1] = ((dy / len) * 0.5 + 0.5) * 255;
+      img.data[idx + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+/** Alpha-tested grass blade tuft used by the instanced ground detail. */
+function makeGrassTuftCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+  for (let i = 0; i < 26; i++) {
+    const baseX = 16 + (i / 25) * 96;
+    const lean = (valueNoise2(i * 3.1, 1.7) - 0.5) * 46;
+    const hgt = 62 + valueNoise2(i * 1.7, 5.2) * 58;
+    const g = 88 + Math.floor(valueNoise2(i * 2.3, 9.1) * 70);
+    ctx.strokeStyle = `rgb(${Math.floor(g * 0.55)}, ${g}, ${Math.floor(g * 0.5)})`;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(baseX, 128);
+    ctx.quadraticCurveTo(baseX + lean * 0.4, 128 - hgt * 0.55, baseX + lean, 128 - hgt);
+    ctx.stroke();
+  }
+  return c;
+}
+
+/** White road paint with worn edges, used for crosswalk decals. */
+function makePaintDecalCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 64, 128);
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 260; i++) {
+    const a = valueNoise2(i * 1.3, 4.4);
+    if (a > 0.55) continue;
+    ctx.fillStyle = `rgba(0,0,0,${0.25 + a})`;
+    ctx.fillRect(valueNoise2(i, 2.2) * 64, valueNoise2(i, 7.7) * 128, 3 + a * 7, 3 + a * 9);
+  }
+  return c;
+}
+
+/** Grime, streaks and edge wear baked into a facade so buildings read as old. */
+function addFacadeWear(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.save();
+  // Vertical rain streaks.
+  for (let i = 0; i < 90; i++) {
+    const x = valueNoise2(i * 2.7, 3.3) * w;
+    const len = 30 + valueNoise2(i * 1.9, 6.1) * h * 0.7;
+    const a = 0.03 + valueNoise2(i * 4.1, 8.2) * 0.07;
+    const grad = ctx.createLinearGradient(0, 0, 0, len);
+    grad.addColorStop(0, `rgba(8,10,14,${a})`);
+    grad.addColorStop(1, 'rgba(8,10,14,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, valueNoise2(i, 1.1) * h * 0.4, 2 + valueNoise2(i, 2.2) * 5, len);
+  }
+  // Dirt at the base of the wall.
+  const base = ctx.createLinearGradient(0, h * 0.72, 0, h);
+  base.addColorStop(0, 'rgba(6,8,10,0)');
+  base.addColorStop(1, 'rgba(6,8,10,0.45)');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, h * 0.72, w, h * 0.28);
+  // Worn, lighter edges (paint chipping off the corners).
+  const edge = ctx.createLinearGradient(0, 0, w * 0.14, 0);
+  edge.addColorStop(0, 'rgba(255,255,255,0.10)');
+  edge.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, w * 0.14, h);
+  const edge2 = ctx.createLinearGradient(w, 0, w * 0.86, 0);
+  edge2.addColorStop(0, 'rgba(255,255,255,0.10)');
+  edge2.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = edge2;
+  ctx.fillRect(w * 0.86, 0, w * 0.14, h);
+  ctx.restore();
 }
 
 function makeRoadCanvas(vertical: boolean): HTMLCanvasElement {
@@ -355,6 +582,8 @@ function makeFacadePair(
   eCtx.fillStyle = litColors[0];
   eCtx.fillRect(18, 512 - rowH + 10, 220, rowH - 16);
 
+  addFacadeWear(ctx, 256, 512);
+
   return { colorCanvas, emissiveCanvas };
 }
 
@@ -416,9 +645,13 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
 
   const facades = facadeConfigs.map((cfg) => {
     const { colorCanvas, emissiveCanvas } = makeFacadePair(cfg.wall, cfg.trim, cfg.lits, cfg.cols, cfg.rows);
+    const normalCanvas = normalMapFromCanvas(colorCanvas, 2.6, 256);
+    const roughnessCanvas = roughnessFromCanvas(colorCanvas, 0.52, 0.94);
     return {
       map: finalizeTexture(colorCanvas, aniso, true, 1, 1),
       emissiveMap: finalizeTexture(emissiveCanvas, aniso, true, 1, 1),
+      normalMap: finalizeTexture(normalCanvas, aniso, false, 1, 1),
+      roughnessMap: finalizeTexture(roughnessCanvas, aniso, false, 1, 1),
     };
   });
 
@@ -637,6 +870,19 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   const sand = finalizeTexture(makeSandCanvas(), aniso, true, 8, 8);
   const roofTile = finalizeTexture(makeRoofTileCanvas(), aniso, true, 3, 3);
   const houseWall = finalizeTexture(makeHouseWallCanvas(), aniso, true, 2, 2);
+  const roadHNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(false), 1.6), aniso, false, 1, 1);
+  const roadVNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(true), 1.6), aniso, false, 1, 1);
+  const intersectionNormal = finalizeTexture(normalMapFromCanvas(makeIntersectionCanvas(), 1.6), aniso, false, 1, 1);
+  const sidewalkNormal = finalizeTexture(normalMapFromCanvas(makeSidewalkCanvas(), 2.4), aniso, false, 4, 4);
+  const grassNormal = finalizeTexture(normalMapFromCanvas(makeGrassCanvas(), 2.0), aniso, false, 3, 3);
+  const sandNormal = finalizeTexture(normalMapFromCanvas(makeSandCanvas(), 1.8), aniso, false, 8, 8);
+  const waterNormalA = finalizeTexture(makeWaterNormalCanvas(0.0), aniso, false, 1, 1);
+  const waterNormalB = finalizeTexture(makeWaterNormalCanvas(5.7), aniso, false, 1, 1);
+  const grassTuft = new THREE.CanvasTexture(makeGrassTuftCanvas());
+  grassTuft.colorSpace = THREE.SRGBColorSpace;
+  grassTuft.anisotropy = aniso;
+  grassTuft.needsUpdate = true;
+  const paintDecal = finalizeTexture(makePaintDecalCanvas(), aniso, true, 1, 1);
   const egyptFlag = finalizeTexture(makeEgyptFlagCanvas(), aniso, true, 1, 1);
   egyptFlag.wrapS = THREE.ClampToEdgeWrapping;
   egyptFlag.wrapT = THREE.ClampToEdgeWrapping;
@@ -653,10 +899,22 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     roofTile.dispose();
     houseWall.dispose();
     egyptFlag.dispose();
+    roadHNormal.dispose();
+    roadVNormal.dispose();
+    intersectionNormal.dispose();
+    sidewalkNormal.dispose();
+    grassNormal.dispose();
+    sandNormal.dispose();
+    waterNormalA.dispose();
+    waterNormalB.dispose();
+    grassTuft.dispose();
+    paintDecal.dispose();
     billboards.forEach((b) => b.dispose());
     facades.forEach((f) => {
       f.map.dispose();
       f.emissiveMap.dispose();
+      f.normalMap.dispose();
+      f.roughnessMap.dispose();
     });
     Object.values(brandAssets).forEach((s) => {
       s.onAspectReady.length = 0;
@@ -675,6 +933,16 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     roofTile,
     houseWall,
     egyptFlag,
+    roadHNormal,
+    roadVNormal,
+    intersectionNormal,
+    sidewalkNormal,
+    grassNormal,
+    sandNormal,
+    waterNormalA,
+    waterNormalB,
+    grassTuft,
+    paintDecal,
     billboards,
     facades,
     brandAssets,

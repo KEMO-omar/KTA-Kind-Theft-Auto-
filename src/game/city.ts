@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { CityTextures } from './textures';
+import { CityTextures, withRepeat } from './textures';
+import { createWaterMaterial, WaterUniforms } from './water';
+import { makeRng } from './noise';
 import {
   createAspectBillboard,
   createAspectTexturedPlane,
@@ -113,10 +115,32 @@ export interface BuiltCity {
   lods: THREE.LOD[];
   flagUniforms: Array<{ value: number }>;
   waterMesh: THREE.Mesh;
+  waterUniforms: WaterUniforms;
+  glowMeshes: THREE.Object3D[];
   pool: ModelAssetPool;
 }
 
-export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): BuiltCity {
+export interface CityBuildOptions {
+  normalMaps: boolean;
+  decals: boolean;
+  instancing: boolean;
+  displacement: boolean;
+  volumetricLamps: boolean;
+  detail: number;
+}
+
+export function buildCityWorld(
+  scene: THREE.Scene,
+  textures: CityTextures,
+  options: CityBuildOptions = {
+    normalMaps: true,
+    decals: true,
+    instancing: true,
+    displacement: true,
+    volumetricLamps: true,
+    detail: 1,
+  },
+): BuiltCity {
   const pool = new ModelAssetPool();
   const buildings: BuildingCollider[] = [];
   const ramps: RampCollider[] = [];
@@ -130,6 +154,8 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
   const neonMats: THREE.MeshStandardMaterial[] = [];
   const lods: THREE.LOD[] = [];
   const flagUniforms: Array<{ value: number }> = [];
+  const glowMeshes: THREE.Object3D[] = [];
+  const useNormals = options.normalMaps;
 
   const buildingMats = textures.facades.map((f) =>
     pool.trackMat(
@@ -137,9 +163,13 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
         map: f.map,
         emissiveMap: f.emissiveMap,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.75,
-        roughness: 0.65,
-        metalness: 0.15,
+        emissiveIntensity: 0.9,
+        normalMap: useNormals ? f.normalMap : null,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: useNormals ? f.roughnessMap : null,
+        roughness: 0.7,
+        metalness: 0.18,
+        envMapIntensity: 0.9,
       }),
     ),
   );
@@ -157,25 +187,27 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
   // Beach & Ocean
   const sandMesh = new THREE.Mesh(
     pool.trackGeo(new THREE.PlaneGeometry(46, 800)),
-    pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.sand, roughness: 0.92 })),
+    pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: withRepeat(textures.sand, 22, 380),
+        normalMap: useNormals ? withRepeat(textures.sandNormal, 22, 380) : null,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.94,
+      }),
+    ),
   );
   sandMesh.rotation.x = -Math.PI / 2;
   sandMesh.position.set(140, -0.02, 0);
   sandMesh.receiveShadow = true;
   scene.add(sandMesh);
 
-  const waterMesh = new THREE.Mesh(
-    pool.trackGeo(new THREE.PlaneGeometry(600, 900)),
-    pool.trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.water,
-        roughness: 0.16,
-        metalness: 0.38,
-      }),
-    ),
-  );
+  const water = createWaterMaterial(textures);
+  water.uniforms.uDisplacement.value = options.displacement ? 1 : 0;
+  const waterGeo = pool.trackGeo(new THREE.PlaneGeometry(600, 900, options.displacement ? 96 : 1, options.displacement ? 128 : 1));
+  const waterMesh = new THREE.Mesh(waterGeo, water.material);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.set(450, -0.25, 0);
+  waterMesh.frustumCulled = false;
   scene.add(waterMesh);
 
   // Waterfront boardwalk + umbrellas
@@ -197,7 +229,9 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
   const roadMatH = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.roadH,
-      roughness: 0.85,
+      normalMap: useNormals ? textures.roadHNormal : null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.86,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -205,7 +239,9 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
   const roadMatV = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.roadV,
-      roughness: 0.85,
+      normalMap: useNormals ? textures.roadVNormal : null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.86,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -213,7 +249,9 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
   const interMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.intersection,
-      roughness: 0.85,
+      normalMap: useNormals ? textures.intersectionNormal : null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.86,
       polygonOffset: true,
       polygonOffsetFactor: -2,
     }),
@@ -278,9 +316,23 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
   };
 
   // Sidewalks, Curbs, Blocks & Street Props
-  const sidewalkMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.sidewalk, roughness: 0.85 }));
+  const sidewalkMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.sidewalk,
+      normalMap: useNormals ? textures.sidewalkNormal : null,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughness: 0.86,
+    }),
+  );
   const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }));
-  const grassMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.9 }));
+  const grassMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({
+      map: withRepeat(textures.grass, 16, 16),
+      normalMap: useNormals ? withRepeat(textures.grassNormal, 16, 16) : null,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.92,
+    }),
+  );
   const roofMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
   const fenceMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.82 }));
   const padGeo = pool.trackGeo(new THREE.BoxGeometry(44, 0.24, 44));
@@ -1113,6 +1165,218 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
     missionSpots.push({ ...mc, ringMesh });
   });
 
+
+  // ---------------------------------------------------------------------------
+  // Road decals: crosswalks, manhole covers, skid marks. One InstancedMesh per
+  // decal type so a whole city of paint costs three draw calls.
+  // ---------------------------------------------------------------------------
+  if (options.decals) {
+    const paintMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.paintDecal,
+        transparent: true,
+        opacity: 0.82,
+        roughness: 0.62,
+        metalness: 0.02,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      }),
+    );
+    const stripeGeo = pool.trackGeo(new THREE.PlaneGeometry(0.62, 3.6));
+    const stripesPerCrossing = 5;
+    const crossings = ROAD_CENTERS.length * ROAD_CENTERS.length * 4;
+    const stripes = new THREE.InstancedMesh(stripeGeo, paintMat, crossings * stripesPerCrossing);
+    stripes.receiveShadow = false;
+    const dummy = new THREE.Object3D();
+    const q = new THREE.Quaternion();
+    const qFlat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+    const qFlatY = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, Math.PI / 2, 0, 'XYZ'));
+    let si = 0;
+    ROAD_CENTERS.forEach((rx) => {
+      ROAD_CENTERS.forEach((rz) => {
+        for (let side = 0; side < 4; side++) {
+          for (let k = 0; k < stripesPerCrossing; k++) {
+            const off = -5.0 + k * 2.5;
+            let x = rx;
+            let z = rz;
+            let rot = qFlat;
+            if (side === 0) {
+              x = rx + off;
+              z = rz - (ROAD_WIDTH / 2 + 2.2);
+            } else if (side === 1) {
+              x = rx + off;
+              z = rz + (ROAD_WIDTH / 2 + 2.2);
+            } else if (side === 2) {
+              x = rx - (ROAD_WIDTH / 2 + 2.2);
+              z = rz + off;
+              rot = qFlatY;
+            } else {
+              x = rx + (ROAD_WIDTH / 2 + 2.2);
+              z = rz + off;
+              rot = qFlatY;
+            }
+            dummy.position.set(x, 0.045, z);
+            dummy.quaternion.copy(rot);
+            dummy.scale.setScalar(1);
+            dummy.updateMatrix();
+            stripes.setMatrixAt(si++, dummy.matrix);
+          }
+        }
+      });
+    });
+    stripes.instanceMatrix.needsUpdate = true;
+    scene.add(stripes);
+
+    // Manhole covers.
+    const holeGeo = pool.trackGeo(new THREE.CircleGeometry(0.55, 14));
+    const holeMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.55, metalness: 0.75, polygonOffset: true, polygonOffsetFactor: -2 }),
+    );
+    const holes = new THREE.InstancedMesh(holeGeo, holeMat, ROAD_CENTERS.length * ROAD_CENTERS.length * 2);
+    let hi = 0;
+    ROAD_CENTERS.forEach((rx) => {
+      ROAD_CENTERS.forEach((rz) => {
+        for (let k = 0; k < 2; k++) {
+          dummy.position.set(rx + (k === 0 ? 4.4 : -5.6), 0.05, rz + (k === 0 ? -3.1 : 5.4));
+          dummy.quaternion.copy(qFlat);
+          dummy.scale.setScalar(k === 0 ? 1 : 0.8);
+          dummy.updateMatrix();
+          holes.setMatrixAt(hi++, dummy.matrix);
+        }
+      });
+    });
+    holes.instanceMatrix.needsUpdate = true;
+    scene.add(holes);
+
+    // Burnt rubber on the boulevards.
+    const skidGeo = pool.trackGeo(new THREE.PlaneGeometry(0.45, 4.2));
+    const skidMat = pool.trackMat(
+      new THREE.MeshBasicMaterial({ color: 0x0b0c10, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }),
+    );
+    const rngSkid = makeRng(90210);
+    const skids = new THREE.InstancedMesh(skidGeo, skidMat, 48);
+    for (let i = 0; i < 48; i++) {
+      const alongX = rngSkid() > 0.5;
+      const lane = ROAD_CENTERS[Math.floor(rngSkid() * ROAD_CENTERS.length)];
+      const pos = -120 + rngSkid() * 240;
+      dummy.position.set(alongX ? pos : lane + (rngSkid() - 0.5) * 6, 0.04, alongX ? lane + (rngSkid() - 0.5) * 6 : pos);
+      dummy.quaternion.copy(alongX ? qFlatY : qFlat);
+      dummy.scale.set(1, 1, 1 + rngSkid() * 1.2);
+      dummy.updateMatrix();
+      skids.setMatrixAt(i, dummy.matrix);
+    }
+    skids.instanceMatrix.needsUpdate = true;
+    scene.add(skids);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Procedural instancing: grass tufts, beach rocks and street clutter are all
+  // placed procedurally and drawn as a single instanced buffer per asset.
+  // ---------------------------------------------------------------------------
+  if (options.instancing) {
+    const rng = makeRng(20261229);
+    const detailScale = options.detail >= 2 ? 1.35 : 1;
+    const tuftCount = Math.round(430 * detailScale);
+    const rockCount = Math.round(140 * detailScale);
+
+    // Two crossed alpha planes, built by hand so it is one geometry.
+    const tuftGeo = new THREE.BufferGeometry();
+    const verts: number[] = [];
+    const uvs: number[] = [];
+    const idx: number[] = [];
+    const quad = (ax: number, az: number, bx: number, bz: number, base: number) => {
+      const start = verts.length / 3;
+      verts.push(ax, 0, az, bx, 0, bz, bx, base, bz, ax, base, az);
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    };
+    quad(-0.42, 0, 0.42, 0, 0.62);
+    quad(0, -0.42, 0, 0.42, 0.62);
+    tuftGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    tuftGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    tuftGeo.setIndex(idx);
+    tuftGeo.computeVertexNormals();
+
+    const tuftMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.grassTuft,
+        alphaTest: 0.42,
+        side: THREE.DoubleSide,
+        roughness: 0.95,
+        metalness: 0,
+        color: 0x8fae7c,
+        emissive: 0x1d2a16,
+        emissiveIntensity: 0.9,
+      }),
+    );
+    const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+    const dummy2 = new THREE.Object3D();
+    const color = new THREE.Color();
+    let placed = 0;
+    let guard = 0;
+    while (placed < tuftCount && guard < tuftCount * 24) {
+      guard++;
+      const pick = rng();
+      let x: number;
+      let z: number;
+      if (pick < 0.55) {
+        // Park lawn around the fountain square.
+        x = -28 + (rng() - 0.5) * 36;
+        z = -28 + (rng() - 0.5) * 36;
+      } else if (pick < 0.8) {
+        // Coastal strip.
+        x = 132 + rng() * 16;
+        z = -170 + rng() * 340;
+      } else {
+        // Green verges along the boulevards.
+        const bx = BLOCK_CENTERS[Math.floor(rng() * BLOCK_CENTERS.length)];
+        const bz = BLOCK_CENTERS[Math.floor(rng() * BLOCK_CENTERS.length)];
+        x = bx + (rng() - 0.5) * 40;
+        z = bz + (rng() - 0.5) * 40;
+      }
+      const blocked = buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + 1 && Math.abs(z - b.z) < b.d / 2 + 1);
+      const onRoad = ROAD_CENTERS.some((rc) => Math.abs(x - rc) < ROAD_WIDTH / 2 + 1) || ROAD_CENTERS.some((rc) => Math.abs(z - rc) < ROAD_WIDTH / 2 + 1);
+      if (blocked || onRoad) continue;
+      dummy2.position.set(x, 0.06, z);
+      dummy2.rotation.set(0, rng() * Math.PI, 0);
+      const s = 0.5 + rng() * 0.7;
+      dummy2.scale.set(s, s * (0.7 + rng() * 0.55), s);
+      dummy2.updateMatrix();
+      tufts.setMatrixAt(placed, dummy2.matrix);
+      color.setHSL(0.25 + rng() * 0.07, 0.28 + rng() * 0.18, 0.3 + rng() * 0.16);
+      tufts.setColorAt(placed, color);
+      placed++;
+    }
+    tufts.count = placed;
+    tufts.instanceMatrix.needsUpdate = true;
+    if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
+    tufts.castShadow = false;
+    tufts.receiveShadow = false;
+    scene.add(tufts);
+
+    const rockGeo = pool.trackGeo(new THREE.DodecahedronGeometry(0.42, 0));
+    const rockMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b7d6b, roughness: 0.95, flatShading: true }));
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    for (let i = 0; i < rockCount; i++) {
+      const onBeach = rng() > 0.35;
+      const x = onBeach ? 130 + rng() * 20 : -28 + (rng() - 0.5) * 40;
+      const z = onBeach ? -175 + rng() * 350 : -28 + (rng() - 0.5) * 40;
+      dummy2.position.set(x, 0.02 + rng() * 0.1, z);
+      dummy2.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+      const s = 0.5 + rng() * 1.1;
+      dummy2.scale.set(s, s * (0.6 + rng() * 0.5), s);
+      dummy2.updateMatrix();
+      rocks.setMatrixAt(i, dummy2.matrix);
+      color.setHSL(0.08, 0.05 + rng() * 0.06, 0.4 + rng() * 0.18);
+      rocks.setColorAt(i, color);
+    }
+    rocks.instanceMatrix.needsUpdate = true;
+    if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+    scene.add(rocks);
+  }
+
   return {
     buildings,
     ramps,
@@ -1128,6 +1392,8 @@ export function buildCityWorld(scene: THREE.Scene, textures: CityTextures): Buil
     lods,
     flagUniforms,
     waterMesh,
+    waterUniforms: water.uniforms,
+    glowMeshes,
     pool,
   };
 }

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -27,6 +26,10 @@ import {
 } from './models';
 import { soundEngine } from './audio';
 import { calculateLevel } from './saveSystem';
+import { PostFx } from './postfx';
+import { SkySystem, SkyPalette } from './sky';
+import { PlanarReflection } from './reflection';
+import { AdaptiveQuality, createQualityProfile, QualityProfile } from './quality';
 
 interface VehicleEntity {
   id: string;
@@ -133,6 +136,19 @@ export class KtaGameEngine {
 
   private sunLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
+  private sunOffset = new THREE.Vector3(130, 55, 45);
+  private sunDir = new THREE.Vector3(0.7, 0.35, 0.4);
+  private sunScreen = new THREE.Vector2(0.5, 0.65);
+  private sunVisible = 1;
+  private quality: QualityProfile;
+  private adaptive!: AdaptiveQuality;
+  private postFx: PostFx | null = null;
+  private sky!: SkySystem;
+  private reflection: PlanarReflection | null = null;
+  private fpsTimer = 0;
+  private fpsFrames = 0;
+  private currentFps = 60;
+  private renderScale = 1;
   private textures!: CityTextures;
   private city!: BuiltCity;
 
@@ -266,17 +282,20 @@ export class KtaGameEngine {
       }
     })();
 
+    this.quality = createQualityProfile(this.isSoftwareGl);
+    this.renderScale = this.quality.renderScale;
+
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !this.quality.postFx,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
     // Cap pixel ratio at 1.5 for locked 60+ FPS on mobile & high-DPI screens
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = this.quality.shadows && !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
@@ -288,14 +307,37 @@ export class KtaGameEngine {
       340,
     );
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    this.sky = new SkySystem(this.renderer);
+    this.scene.add(this.sky.dome);
 
     this.setupLighting();
     this.textures = createCityTextures(this.renderer);
-    this.city = buildCityWorld(this.scene, this.textures);
+    this.city = buildCityWorld(this.scene, this.textures, {
+      normalMaps: this.quality.normalMaps,
+      decals: this.quality.decals,
+      instancing: this.quality.instancing,
+      displacement: this.quality.displacement,
+      volumetricLamps: this.quality.volumetricLamps,
+      detail: this.quality.modelDetail,
+    });
     this.initObjectPools();
+
+    if (this.quality.postFx) {
+      this.postFx = new PostFx(this.renderer, this.quality.msaa);
+      this.postFx.setSize(
+        this.container.clientWidth || window.innerWidth,
+        this.container.clientHeight || window.innerHeight,
+        this.renderer.getPixelRatio() * this.renderScale,
+      );
+    }
+    if (this.quality.planarReflection) {
+      this.reflection = new PlanarReflection(this.renderer, this.quality.reflectionScale);
+      this.reflection.setSize(
+        this.container.clientWidth || window.innerWidth,
+        this.container.clientHeight || window.innerHeight,
+      );
+    }
+    this.adaptive = new AdaptiveQuality(this.quality, (profile) => this.applyQualityProfile(profile));
 
     // Restore saved progress if launched via "Continue Saved Game"
     if (options.initialSave) {
@@ -384,62 +426,206 @@ export class KtaGameEngine {
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xffd7a3, 1.85);
-    this.sunLight.position.set(110, 95, 70);
-    this.sunLight.castShadow = !this.isSoftwareGl;
-    // 1024x1024 crisp shadow map for locked 60+ FPS on mobile & mid-range GPUs
-    this.sunLight.shadow.mapSize.set(1024, 1024);
-    this.sunLight.shadow.camera.near = 15;
-    this.sunLight.shadow.camera.far = 340;
-    this.sunLight.shadow.camera.left = -135;
-    this.sunLight.shadow.camera.right = 135;
-    this.sunLight.shadow.camera.top = 135;
-    this.sunLight.shadow.camera.bottom = -135;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.02;
+    this.sunLight.position.copy(this.sunOffset);
+    this.sunLight.castShadow = this.quality.shadows && !this.isSoftwareGl;
+    // The shadow camera now follows the player, so a much tighter frustum gives
+    // crisper contact shadows at the same texel budget.
+    const size = this.quality.shadowMapSize;
+    this.sunLight.shadow.mapSize.set(size, size);
+    const span = this.quality.tier === 'high' ? 95 : 115;
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 400;
+    this.sunLight.shadow.camera.left = -span;
+    this.sunLight.shadow.camera.right = span;
+    this.sunLight.shadow.camera.top = span;
+    this.sunLight.shadow.camera.bottom = -span;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.035;
     this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
   }
 
   public applyTimeOfDay(mode: TimeOfDay) {
     this.timeOfDay = mode;
+    let palette: SkyPalette;
+    let fogColor: number;
+    let fogDensity: number;
+
     if (mode === 'sunset') {
-      const sky = 0xd97757;
-      this.scene.background = new THREE.Color(sky);
-      this.scene.fog = new THREE.FogExp2(sky, 0.0044);
+      palette = {
+        zenith: 0x1b2b52,
+        horizon: 0xe08a5a,
+        ground: 0x1b1a2a,
+        sun: 0xffd39a,
+        sunIntensity: 14,
+        cloud: 0xffb98a,
+        cloudCoverage: 0.6,
+        haze: 0.32,
+        envIntensity: 1,
+      };
+      fogColor = 0xa8836d;
+      fogDensity = 0.0024;
+      this.sunOffset.set(130, 55, 45);
       this.sunLight.color.setHex(0xffb36b);
-      this.sunLight.intensity = 2.1;
-      this.sunLight.position.set(130, 55, 45);
+      this.sunLight.intensity = 2.15;
       this.hemiLight.color.setHex(0xfdba74);
       this.hemiLight.groundColor.setHex(0x1e1b4b);
-      this.hemiLight.intensity = 0.75;
+      this.hemiLight.intensity = 0.72;
+      this.setGrade({
+        exposure: 1.08,
+        bloom: 0.5,
+        bloomThreshold: 1.05,
+        rays: 0.55,
+        contrast: 1.09,
+        saturation: 1.05,
+        vignette: 0.3,
+        grain: 0.018,
+        lift: [0.008, 0.004, 0.014],
+        gamma: 1.0,
+        gain: [1.02, 1.0, 0.97],
+        tint: [1.02, 1.0, 0.97],
+      });
     } else if (mode === 'day') {
-      const sky = 0x7dd3fc;
-      this.scene.background = new THREE.Color(sky);
-      this.scene.fog = new THREE.FogExp2(sky, 0.0034);
+      palette = {
+        zenith: 0x2b6cb8,
+        horizon: 0xb8dcf2,
+        ground: 0x2a3340,
+        sun: 0xfff7e0,
+        sunIntensity: 34,
+        cloud: 0xffffff,
+        cloudCoverage: 0.5,
+        haze: 0.34,
+        envIntensity: 1,
+      };
+      fogColor = 0xbfe3f7;
+      fogDensity = 0.0027;
+      this.sunOffset.set(70, 140, 80);
       this.sunLight.color.setHex(0xfffbeb);
-      this.sunLight.intensity = 2.3;
-      this.sunLight.position.set(70, 140, 80);
+      this.sunLight.intensity = 2.35;
       this.hemiLight.color.setHex(0xe0f2fe);
       this.hemiLight.groundColor.setHex(0x334155);
-      this.hemiLight.intensity = 0.85;
+      this.hemiLight.intensity = 0.82;
+      this.setGrade({
+        exposure: 1.0,
+        bloom: 0.34,
+        bloomThreshold: 1.15,
+        rays: 0.55,
+        contrast: 1.05,
+        saturation: 1.05,
+        vignette: 0.22,
+        grain: 0.012,
+        lift: [0, 0, 0],
+        gamma: 1.0,
+        gain: [1.0, 1.0, 1.0],
+        tint: [1.0, 1.0, 1.02],
+      });
     } else {
-      const sky = 0x090d1f;
-      this.scene.background = new THREE.Color(sky);
-      this.scene.fog = new THREE.FogExp2(sky, 0.0056);
-      this.sunLight.color.setHex(0x6366f1);
-      this.sunLight.intensity = 0.65;
-      this.sunLight.position.set(-80, 90, -60);
+      palette = {
+        zenith: 0x05070f,
+        horizon: 0x141b34,
+        ground: 0x05060a,
+        sun: 0xa9bcff,
+        sunIntensity: 4.5,
+        cloud: 0x2b3452,
+        cloudCoverage: 0.35,
+        haze: 0.28,
+        envIntensity: 1,
+      };
+      fogColor = 0x0c1124;
+      fogDensity = 0.0042;
+      this.sunOffset.set(-80, 90, -60);
+      this.sunLight.color.setHex(0x8f9dff);
+      this.sunLight.intensity = 0.95;
       this.hemiLight.color.setHex(0x312e81);
       this.hemiLight.groundColor.setHex(0x09090b);
-      this.hemiLight.intensity = 0.55;
+      this.hemiLight.intensity = 0.72;
+      this.setGrade({
+        exposure: 1.5,
+        bloom: 1.05,
+        bloomThreshold: 0.7,
+        rays: 0.22,
+        contrast: 1.1,
+        saturation: 0.96,
+        vignette: 0.42,
+        grain: 0.028,
+        lift: [0.006, 0.008, 0.016],
+        gamma: 1.07,
+        gain: [0.95, 0.97, 1.07],
+        tint: [0.97, 0.99, 1.1],
+      });
     }
 
-    const emissiveScale = mode === 'day' ? 0.12 : mode === 'sunset' ? 0.65 : 1.15;
+    this.sunLight.position.copy(this.sunOffset);
+    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+    this.scene.background = new THREE.Color(fogColor);
+
+    this.sky.apply(palette, this.sunDir.set(this.sunOffset.x, this.sunOffset.y, this.sunOffset.z).normalize());
+    if (this.sky.envMap) {
+      this.scene.environment = this.sky.envMap;
+      // The procedural sky is dimmer than a studio HDRI, so lift the ambient
+      // contribution to keep surfaces readable instead of muddy.
+      this.scene.environmentIntensity = mode === 'night' ? 1.35 : mode === 'day' ? 1.5 : 2.1;
+    }
+
+    const wu = this.city?.waterUniforms;
+    if (wu) {
+      (wu.uSunColor.value as THREE.Color).copy(this.sunLight.color);
+      (wu.uSkyColor.value as THREE.Color).setHex(fogColor).multiplyScalar(mode === 'night' ? 0.35 : 1.0);
+      (wu.uShallow.value as THREE.Color).setHex(mode === 'night' ? 0x0a3b4a : 0x1c8593);
+      (wu.uDeep.value as THREE.Color).setHex(mode === 'night' ? 0x030f18 : 0x07303d);
+      wu.uReflectionStrength.value = mode === 'night' ? 0.55 : 0.92;
+    }
+
+    const emissiveScale = mode === 'day' ? 0.1 : mode === 'sunset' ? 0.8 : 1.5;
     this.city?.buildingMats.forEach((m) => (m.emissiveIntensity = emissiveScale));
-    this.city?.lampBulbMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.15 : 1.25));
-    this.city?.neonMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.45 : 1.35));
+    this.city?.lampBulbMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.15 : mode === 'sunset' ? 1.6 : 2.6));
+    this.city?.neonMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.45 : 1.8));
     this.vehicles.forEach((v) => {
-      v.rig.headlights.emissiveIntensity = mode === 'day' ? 0.2 : 1.2;
+      v.rig.headlights.emissiveIntensity = mode === 'day' ? 0.2 : 1.8;
+      v.rig.taillights.emissiveIntensity = mode === 'day' ? 0.4 : 1.5;
     });
+  }
+
+  private setGrade(g: {
+    exposure: number;
+    bloom: number;
+    bloomThreshold: number;
+    rays: number;
+    contrast: number;
+    saturation: number;
+    vignette: number;
+    grain: number;
+    lift: [number, number, number];
+    gamma: number;
+    gain: [number, number, number];
+    tint: [number, number, number];
+  }) {
+    if (!this.postFx) return;
+    const grade = this.postFx.grade;
+    grade.exposure = g.exposure;
+    grade.bloom = g.bloom;
+    grade.bloomThreshold = g.bloomThreshold;
+    grade.rays = g.rays;
+    grade.contrast = g.contrast;
+    grade.saturation = g.saturation;
+    grade.vignette = g.vignette;
+    grade.grain = g.grain;
+    grade.lift.setRGB(g.lift[0], g.lift[1], g.lift[2]);
+    grade.gamma = g.gamma;
+    grade.gain.setRGB(g.gain[0], g.gain[1], g.gain[2]);
+    grade.tint.setRGB(g.tint[0], g.tint[1], g.tint[2]);
+  }
+
+  private applyQualityProfile(profile: QualityProfile) {
+    this.renderScale = profile.renderScale;
+    if (this.postFx) {
+      this.postFx.setMsaa(profile.msaa);
+      this.postFx.bloomEnabled = profile.bloom;
+      this.postFx.raysEnabled = profile.godRays;
+      this.postFx.motionBlurEnabled = profile.motionBlur;
+    }
+    this.renderer.shadowMap.enabled = profile.shadows && !this.isSoftwareGl;
+    this.handleResize();
   }
 
   private spawnPlayer() {
@@ -716,6 +902,8 @@ export class KtaGameEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.postFx?.setSize(w, h, this.renderer.getPixelRatio() * this.renderScale);
+    this.reflection?.setSize(w, h);
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
@@ -1995,11 +2183,69 @@ export class KtaGameEngine {
       if (!this.paused) {
         this.update(dt);
       }
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame(dt);
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
     };
     this.frameId = requestAnimationFrame(tick);
+  }
+
+  /** One frame: sky + reflections + the HDR post chain (or a plain render). */
+  private renderFrame(dt: number) {
+    const elapsed = this.clock.elapsedTime;
+
+    this.fpsTimer += dt;
+    this.fpsFrames++;
+    if (this.fpsTimer >= 0.5) {
+      this.currentFps = this.fpsFrames / this.fpsTimer;
+      this.fpsTimer = 0;
+      this.fpsFrames = 0;
+      this.adaptive?.update(0.5, this.currentFps);
+    }
+
+    this.sky.update(elapsed, this.camera.position);
+    this.updateSunScreen();
+
+    const wu = this.city.waterUniforms;
+    wu.uTime.value = elapsed;
+    (wu.uSunDir.value as THREE.Vector3).copy(this.sunDir);
+    wu.uHasReflect.value = 0;
+
+    if (this.reflection && this.quality.planarReflection) {
+      const nearWater = this.camera.position.x > -30;
+      this.reflection.enabled = nearWater;
+      if (nearWater) {
+        const matrix = this.reflection.update(this.scene, this.camera, this.city.waterMesh.position.y, [
+          this.city.waterMesh,
+        ]);
+        if (matrix) {
+          (wu.uTextureMatrix.value as THREE.Matrix4).copy(matrix);
+          wu.uReflect.value = this.reflection.texture;
+          wu.uHasReflect.value = 1;
+        }
+      }
+    }
+
+    if (this.postFx && this.quality.postFx) {
+      const speed = this.drivenVehicle ? Math.min(1, Math.abs(this.drivenVehicle.speed) / 40) : 0;
+      this.postFx.render(this.scene, this.camera, {
+        sunScreen: this.sunScreen,
+        sunVisible: this.sunVisible,
+        speed,
+        time: elapsed,
+      });
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  private updateSunScreen() {
+    this.sunDir.copy(this.sunLight.position).normalize();
+    _vec3A.copy(this.camera.position).addScaledVector(this.sunDir, 250).project(this.camera);
+    this.sunScreen.set(_vec3A.x * 0.5 + 0.5, _vec3A.y * 0.5 + 0.5);
+    const off = Math.max(0, Math.abs(_vec3A.x) - 1, Math.abs(_vec3A.y) - 1);
+    const fade = Math.max(0, 1 - off * 1.6);
+    this.sunVisible = _vec3A.z < 1 ? fade : 0;
   }
 
   private afterDraw(cb: () => void) {
@@ -2078,6 +2324,13 @@ export class KtaGameEngine {
       this.city.flagUniforms[i].value = elapsed;
     }
     this.city.waterMesh.position.y = -0.25 + Math.sin(elapsed * 1.4) * 0.05;
+
+    // Keep the shadow frustum wrapped around the player so it stays crisp.
+    const spx = this.getPlayerPosX();
+    const spz = this.getPlayerPosZ();
+    this.sunLight.position.set(spx + this.sunOffset.x, this.sunOffset.y, spz + this.sunOffset.z);
+    this.sunLight.target.position.set(spx, 0, spz);
+    this.sunLight.target.updateMatrixWorld();
 
     this.lodUpdateTimer += dt;
     if (this.lodUpdateTimer >= 0.12) {
@@ -3277,6 +3530,12 @@ export class KtaGameEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     soundEngine.stopEngine();
     soundEngine.setPoliceSiren(false);
+
+    this.postFx?.dispose();
+    this.postFx = null;
+    this.sky?.dispose();
+    this.reflection?.dispose();
+    this.reflection = null;
 
     // Properly dispose pooled geometries, materials, and all textures to prevent memory leaks
     this.sharedParticleGeo.dispose();
