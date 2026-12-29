@@ -619,8 +619,8 @@ export class KtaGameEngine {
       this.hemiLight.intensity = 0.7;
       this.setGrade({
         exposure: 1.2,
-        bloom: 0.32,
-        bloomThreshold: 1.22,
+        bloom: 0.22,
+        bloomThreshold: 1.34,
         rays: 0.46,
         contrast: 1.1,
         saturation: 0.84,
@@ -652,9 +652,9 @@ export class KtaGameEngine {
       this.sunLight.color.setHex(0xffe3b6);
       this.sunLight.intensity = 4.5;
       // Shade is sky-lit, so it is cool, but not blue enough to tint the road.
-      this.hemiLight.color.setHex(0xb4bec6);
-      this.hemiLight.groundColor.setHex(0x3a332a);
-      this.hemiLight.intensity = 0.55;
+      this.hemiLight.color.setHex(0xb7c0c6);
+      this.hemiLight.groundColor.setHex(0x3d352c);
+      this.hemiLight.intensity = 0.72;
       this.setGrade({
         exposure: 1.06,
         bloom: 0.26,
@@ -681,14 +681,14 @@ export class KtaGameEngine {
         haze: 0.28,
         envIntensity: 1,
       };
-      fogColor = 0x191e2c;
+      fogColor = 0x1a1d23;
       fogDensity = 0.0034;
       this.sunOffset.set(-80, 90, -60);
       this.sunLight.color.setHex(0xbfc8e2);
       this.sunLight.intensity = 1.35;
-      this.hemiLight.color.setHex(0x6b7891);
-      this.hemiLight.groundColor.setHex(0x2a2d33);
-      this.hemiLight.intensity = 1.3;
+      this.hemiLight.color.setHex(0x626a78);
+      this.hemiLight.groundColor.setHex(0x2b2a27);
+      this.hemiLight.intensity = 1.15;
       this.setGrade({
         exposure: 1.72,
         bloom: 0.34,
@@ -714,7 +714,7 @@ export class KtaGameEngine {
       this.scene.environment = this.sky.envMap;
       // The procedural sky is dimmer than a studio HDRI, so lift the ambient
       // contribution to keep surfaces readable instead of muddy.
-      this.scene.environmentIntensity = mode === 'night' ? 1.25 : mode === 'day' ? 1.05 : 1.2;
+      this.scene.environmentIntensity = mode === 'night' ? 1.12 : mode === 'day' ? 1.05 : 1.2;
     }
 
     const wu = this.city?.waterUniforms;
@@ -751,7 +751,7 @@ export class KtaGameEngine {
         m.color.setHex(roadColor);
         // A touch of self-illumination keeps the asphalt readable at night
         // without lifting the whole scene.
-        m.emissive.setHex(mode === 'night' ? 0x2a3242 : 0x000000);
+        m.emissive.setHex(mode === 'night' ? 0x23262c : 0x000000);
         m.emissiveIntensity = mode === 'night' ? 0.55 : 0;
       });
     }

@@ -707,7 +707,7 @@ export function buildCityWorld(
       color: new THREE.Color(0x9fa4a6),
     }),
   );
-  const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }));
+  const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x74746e, roughness: 0.9 }));
   const grassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: withRepeat(textures.grass, 22, 22),
