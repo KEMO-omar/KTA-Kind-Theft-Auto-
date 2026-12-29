@@ -1688,15 +1688,15 @@ export function buildCityWorld(
     glassCanvas.height = 128;
     const glassCtx = glassCanvas.getContext('2d')!;
     const glassGrad = glassCtx.createLinearGradient(0, 0, 0, 128);
-    glassGrad.addColorStop(0, '#8fa0ac');
-    glassGrad.addColorStop(0.22, '#5d6a74');
-    glassGrad.addColorStop(0.45, '#2b333a');
-    glassGrad.addColorStop(0.7, '#1a2025');
-    glassGrad.addColorStop(1, '#141a1e');
+    glassGrad.addColorStop(0, '#4b555d');
+    glassGrad.addColorStop(0.16, '#333c43');
+    glassGrad.addColorStop(0.34, '#232a30');
+    glassGrad.addColorStop(0.6, '#181d21');
+    glassGrad.addColorStop(1, '#12171a');
     glassCtx.fillStyle = glassGrad;
     glassCtx.fillRect(0, 0, 64, 128);
     // One dim warm strip, as if a light is on somewhere at the back of the shop.
-    glassCtx.fillStyle = 'rgba(196, 168, 118, 0.18)';
+    glassCtx.fillStyle = 'rgba(196, 168, 118, 0.12)';
     glassCtx.fillRect(10, 74, 44, 10);
     const glassTex = new THREE.CanvasTexture(glassCanvas);
     glassTex.colorSpace = THREE.SRGBColorSpace;
