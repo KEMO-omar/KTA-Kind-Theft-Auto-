@@ -1630,6 +1630,8 @@ export function buildCityWorld(
       bandH: number;
       closed: boolean;
       hasCounter: boolean;
+      sign: number;
+      lit: boolean;
     };
     const slots: Slot[] = [];
     const planterSlots: { x: number; z: number }[] = [];
@@ -1643,7 +1645,8 @@ export function buildCityWorld(
       CITY_PALETTE.cement,
       CITY_PALETTE.sand,
     ].map((c) =>
-      new THREE.Color(c).multiplyScalar(0.52).lerp(new THREE.Color(0x585650), 0.5).getHex(),
+      // Paint that has been outside for ten years: dark, and almost grey.
+      new THREE.Color(c).multiplyScalar(0.46).lerp(new THREE.Color(0x565450), 0.78).getHex(),
     );
 
     for (const bx of BLOCK_CENTERS) {
@@ -1660,6 +1663,8 @@ export function buildCityWorld(
             bandH: 0.42 + hash01(bx + i * 3, bz + 17) * 0.3,
             closed: hash01(bx + i * 19, bz + 23) > 0.72,
             hasCounter: hash01(bx + i * 29, bz + 31) > 0.45,
+            sign: Math.floor(hash01(bx + i * 37, bz + 41) * 6) % 6,
+            lit: hash01(bx + i * 43, bz + 47) > 0.62,
           };
           // Every edge faces the street that runs along it.
           slots.push({ ...slot, x: bx + t, z: bz - 21.5, yaw: Math.PI });
@@ -1685,7 +1690,7 @@ export function buildCityWorld(
     const backerMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xa9a296, roughness: 0.9 }));
     const darkMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x33383c, roughness: 0.7 }));
     const doorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2b2f31, roughness: 0.55 }));
-    const bandMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+    const bandMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4a4741, roughness: 0.85 }));
     const shutterMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6d6a63, roughness: 0.72, metalness: 0.25 }));
     const interiorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x27231f, roughness: 0.95 }));
     const floorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x39322b, roughness: 0.9 }));
@@ -1693,6 +1698,57 @@ export function buildCityWorld(
     const lampMat = pool.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc477, emissiveIntensity: 1.1, roughness: 0.4 }),
     );
+    // Painted shop signs, drawn here so the row can say something without
+    // pulling in artwork: Arabic over Latin, worn, and inside the closed
+    // palette. Six variants, reused across the city.
+    const SIGN_TEXT: [string, string, string][] = [
+      ['بقالة النور', 'AL NOUR MARKET', '#6b5f4f'],
+      ['كافيه أصيل', 'ASEEL CAFE', '#5a625e'],
+      ['مخبز الحارة', 'NEIGHBOURHOOD BAKERY', '#6d6350'],
+      ['صيدلية', 'PHARMACY', '#5f5b57'],
+      ['ورشة نجارة', 'CARPENTRY', '#63604f'],
+      ['كشري السلطان', 'KOSHARY', '#6a5a52'],
+    ];
+    const makeSignTexture = (variant: number) => {
+      const w = 512;
+      const h = 96;
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const g = cv.getContext('2d')!;
+      const [ar, la, bg] = SIGN_TEXT[variant % SIGN_TEXT.length];
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+      // Wear: a few lighter streaks and a dark edge, so the band is not flat.
+      const wear = makeRng(900 + variant);
+      for (let i = 0; i < 22; i++) {
+        g.fillStyle = `rgba(255,255,255,${0.02 + wear() * 0.04})`;
+        g.fillRect(wear() * w, wear() * h, 20 + wear() * 90, 1 + wear() * 3);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.fillRect(0, 0, w, 4);
+      g.fillRect(0, h - 5, w, 5);
+      g.textAlign = 'center';
+      g.direction = 'rtl';
+      g.fillStyle = 'rgba(236, 229, 213, 0.82)';
+      g.font = '600 42px "Segoe UI", "Noto Sans Arabic", Arial, sans-serif';
+      g.fillText(ar, w / 2, 50);
+      g.direction = 'ltr';
+      g.fillStyle = 'rgba(228, 221, 205, 0.6)';
+      g.font = '500 20px Arial, sans-serif';
+      g.fillText(la, w / 2, 80);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    };
+    const signMats = SIGN_TEXT.map((_, i) =>
+      pool.trackMat(new THREE.MeshStandardMaterial({ map: makeSignTexture(i), roughness: 0.82 })),
+    );
+    const litMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x3a2f24, emissive: 0xffb765, emissiveIntensity: 0.55, roughness: 0.9 }),
+    );
+
     // Shop glass is nearly black with a faint cool cast: you are looking into a
     // dim interior and the reflection does the work, not the colour.
     const glassCanvas = document.createElement('canvas');
@@ -1723,13 +1779,18 @@ export function buildCityWorld(
     );
 
     // One unit cube, scaled per instance. Parts differ by material, not geometry.
+    // The sign and the lit panel are single quads, so they never smear their
+    // texture onto a side face.
     const unit = new THREE.BoxGeometry(1, 1, 1);
+    const quad = new THREE.PlaneGeometry(1, 1);
     type Part = { s: Slot; x: number; y: number; z: number; sx: number; sy: number; sz: number; tone?: number };
     const parts: Record<string, Part[]> = {
       plinth: [], pier: [], rail: [], band: [], cornice: [],
       glass: [], jamb: [], lintel: [], panel: [], step: [],
       wall: [], floor: [], counter: [], lamp: [],
       backer: [], shutter: [],
+      sign0: [], sign1: [], sign2: [], sign3: [], sign4: [], sign5: [],
+      lit: [],
     };
 
     for (const s of slots) {
@@ -1741,6 +1802,8 @@ export function buildCityWorld(
       add('band', 0, BAND_Y + s.bandH / 2, 0.1, 6.6, s.bandH, 0.62, s.tone);
       add('cornice', 0, BAND_Y + s.bandH + 0.06, 0.14, 6.6, 0.12, 0.72);
       if (s.pier) add('pier', HALF, BACK_H / 2, 0.04, 0.55, BACK_H, 0.64);
+      // The sign sits on the front of the band.
+      add(`sign${s.sign}`, 0, BAND_Y + s.bandH / 2, 0.42, 6.3, s.bandH * 0.9, 1);
 
       const dx = s.doorSide * 2.0;
       if (s.closed) {
@@ -1780,6 +1843,7 @@ export function buildCityWorld(
       add('floor', 0, 0.06, -1.3, 6.4, 0.12, 2.4);
       if (s.hasCounter) add('counter', -dx * 0.5, 0.55, -1.5, 2.4, 1.1, 0.7);
       add('lamp', 0, 2.34, -1.2, 1.2, 0.08, 0.3);
+      if (s.lit) add('lit', 0, 1.5, -2.36, 4.4, 1.7, 1);
     }
 
     const mats: Record<string, THREE.Material> = {
@@ -1787,13 +1851,17 @@ export function buildCityWorld(
       glass: glassMat, jamb: darkMat, lintel: darkMat, panel: doorMat, step: plinthMat,
       wall: interiorMat, floor: floorMat, counter: counterMat, lamp: lampMat,
       backer: backerMat, shutter: shutterMat,
+      sign0: signMats[0], sign1: signMats[1], sign2: signMats[2],
+      sign3: signMats[3], sign4: signMats[4], sign5: signMats[5],
+      lit: litMat,
     };
 
     const dummy = new THREE.Object3D();
     const tmpColour = new THREE.Color();
     for (const [key, list] of Object.entries(parts)) {
       if (!list.length) continue;
-      const mesh = new THREE.InstancedMesh(unit, mats[key], list.length);
+      const isQuad = key.startsWith('sign') || key === 'lit';
+      const mesh = new THREE.InstancedMesh(isQuad ? quad : unit, mats[key], list.length);
       list.forEach((part, i) => {
         // Each part is stored in its slot's local frame; rotate it into place.
         const sl = part.s;
