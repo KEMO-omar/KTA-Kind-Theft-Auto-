@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
 import { makeRng } from './noise';
@@ -1683,6 +1684,57 @@ export function buildCityWorld(
     rocks.instanceMatrix.needsUpdate = true;
     if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
     scene.add(rocks);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Static geometry merge. Every static wall box and roof cap that shares a
+  // material becomes one mesh, which cuts the draw calls for a city of hundreds
+  // of boxes to one per material. Only direct scene children that use one of the
+  // static wall/roof materials are touched, so LODs, props, decals, interiors
+  // and anything animated stay exactly as they are.
+  // ---------------------------------------------------------------------------
+  {
+    const staticMats = new Set<THREE.Material>([...wallMats, roofMat]);
+    const buckets = new Map<THREE.Material, THREE.Mesh[]>();
+    scene.children.forEach((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
+      if (!staticMats.has(mesh.material as THREE.Material)) return;
+      const geo = mesh.geometry as THREE.BufferGeometry;
+      if (!geo.attributes.position || !geo.attributes.normal || !geo.attributes.uv) return;
+      const list = buckets.get(mesh.material as THREE.Material) ?? [];
+      list.push(mesh);
+      buckets.set(mesh.material as THREE.Material, list);
+    });
+    let mergedCount = 0;
+    buckets.forEach((list, material) => {
+      if (list.length < 2) return;
+      const geos: THREE.BufferGeometry[] = [];
+      list.forEach((mesh) => {
+        mesh.updateMatrixWorld(true);
+        const g = mesh.geometry.clone();
+        g.applyMatrix4(mesh.matrixWorld);
+        // Merge needs identical attribute sets; drop anything extra.
+        for (const key of Object.keys(g.attributes)) {
+          if (key !== 'position' && key !== 'normal' && key !== 'uv') g.deleteAttribute(key);
+        }
+        geos.push(g);
+      });
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) return;
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      scene.add(mesh);
+      list.forEach((old) => {
+        scene.remove(old);
+        old.geometry.dispose();
+      });
+      mergedCount += list.length - 1;
+    });
+    if (mergedCount > 0) console.info(`[city] merged ${mergedCount} static wall/roof meshes`);
   }
 
   return {
