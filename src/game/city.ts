@@ -1633,11 +1633,20 @@ export function buildCityWorld(
       sign: number;
       lit: boolean;
     };
+    const SIGN_TEXT: [string, string, string][] = [
+      ['بقالة النور', 'AL NOUR MARKET', '#6b5f4f'],
+      ['كافيه أصيل', 'ASEEL CAFE', '#5a625e'],
+      ['مخبز الحارة', 'NEIGHBOURHOOD BAKERY', '#6d6350'],
+      ['صيدلية', 'PHARMACY', '#5f5b57'],
+      ['ورشة نجارة', 'CARPENTRY', '#63604f'],
+      ['كشري السلطان', 'KOSHARY', '#6a5a52'],
+    ];
     const slots: Slot[] = [];
     const planterSlots: { x: number; z: number }[] = [];
     // Worn, painted sign bands: the palette pulled down and greyed, so the band
     // never shouts louder than the building.
-    const bandTones = [
+    const bandTones = [ // kept for the planters' palette reference
+
       CITY_PALETTE.brick,
       CITY_PALETTE.seaTeal,
       CITY_PALETTE.ochre,
@@ -1656,14 +1665,16 @@ export function buildCityWorld(
         for (let i = 0; i < 5; i++) {
           const t = (i - 2) * MOD_W;
           const h1 = hash01(bx + i, bz);
+          const sign = Math.floor(hash01(bx + i * 37, bz + 41) * 6) % 6;
           const slot: Omit<Slot, 'x' | 'z' | 'yaw'> = {
-            tone: bandTones[Math.floor(h1 * bandTones.length) % bandTones.length],
+            // The band is painted in the same paint as the sign panel on it.
+            tone: new THREE.Color(SIGN_TEXT[sign][2]).getHex(),
             doorSide: hash01(bx + i * 7, bz + 11) > 0.5 ? 1 : -1,
             pier: hash01(bx + i * 13, bz + 5) > 0.6,
             bandH: 0.42 + hash01(bx + i * 3, bz + 17) * 0.3,
             closed: hash01(bx + i * 19, bz + 23) > 0.72,
             hasCounter: hash01(bx + i * 29, bz + 31) > 0.45,
-            sign: Math.floor(hash01(bx + i * 37, bz + 41) * 6) % 6,
+            sign,
             lit: hash01(bx + i * 43, bz + 47) > 0.62,
           };
           // Every edge faces the street that runs along it.
@@ -1690,7 +1701,7 @@ export function buildCityWorld(
     const backerMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xa9a296, roughness: 0.9 }));
     const darkMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x33383c, roughness: 0.7 }));
     const doorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2b2f31, roughness: 0.55 }));
-    const bandMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4a4741, roughness: 0.85 }));
+    const bandMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
     const shutterMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6d6a63, roughness: 0.72, metalness: 0.25 }));
     const interiorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x27231f, roughness: 0.95 }));
     const floorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x39322b, roughness: 0.9 }));
@@ -1701,14 +1712,6 @@ export function buildCityWorld(
     // Painted shop signs, drawn here so the row can say something without
     // pulling in artwork: Arabic over Latin, worn, and inside the closed
     // palette. Six variants, reused across the city.
-    const SIGN_TEXT: [string, string, string][] = [
-      ['بقالة النور', 'AL NOUR MARKET', '#6b5f4f'],
-      ['كافيه أصيل', 'ASEEL CAFE', '#5a625e'],
-      ['مخبز الحارة', 'NEIGHBOURHOOD BAKERY', '#6d6350'],
-      ['صيدلية', 'PHARMACY', '#5f5b57'],
-      ['ورشة نجارة', 'CARPENTRY', '#63604f'],
-      ['كشري السلطان', 'KOSHARY', '#6a5a52'],
-    ];
     const makeSignTexture = (variant: number) => {
       const w = 512;
       const h = 96;
@@ -1756,11 +1759,11 @@ export function buildCityWorld(
     glassCanvas.height = 128;
     const glassCtx = glassCanvas.getContext('2d')!;
     const glassGrad = glassCtx.createLinearGradient(0, 0, 0, 128);
-    glassGrad.addColorStop(0, '#4b555d');
-    glassGrad.addColorStop(0.16, '#333c43');
-    glassGrad.addColorStop(0.34, '#232a30');
-    glassGrad.addColorStop(0.6, '#181d21');
-    glassGrad.addColorStop(1, '#12171a');
+    glassGrad.addColorStop(0, '#4e4d4a');
+    glassGrad.addColorStop(0.16, '#373634');
+    glassGrad.addColorStop(0.34, '#262523');
+    glassGrad.addColorStop(0.6, '#1b1a19');
+    glassGrad.addColorStop(1, '#141414');
     glassCtx.fillStyle = glassGrad;
     glassCtx.fillRect(0, 0, 64, 128);
     const glassTex = new THREE.CanvasTexture(glassCanvas);
@@ -1769,12 +1772,13 @@ export function buildCityWorld(
       new THREE.MeshStandardMaterial({
         map: glassTex,
         color: 0xffffff,
-        roughness: 0.16,
-        metalness: 0.35,
-        emissive: 0x0d1216,
+        roughness: 0.4,
+        metalness: 0,
+        envMapIntensity: 0.08,
+        emissive: 0x101010,
         emissiveIntensity: 0.2,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
       }),
     );
 
@@ -1803,7 +1807,11 @@ export function buildCityWorld(
       add('cornice', 0, BAND_Y + s.bandH + 0.06, 0.14, 6.6, 0.12, 0.72);
       if (s.pier) add('pier', HALF, BACK_H / 2, 0.04, 0.55, BACK_H, 0.64);
       // The sign sits on the front of the band.
-      add(`sign${s.sign}`, 0, BAND_Y + s.bandH / 2, 0.42, 6.3, s.bandH * 0.9, 1);
+      // Fixed aspect: the sign is lettered once and never stretched. The band
+      // runs past it in the same paint, so a wide shop has plain paint either
+      // side of the sign rather than a smeared one.
+      const signW = s.bandH * (512 / 96);
+      add(`sign${s.sign}`, 0, BAND_Y + s.bandH / 2, 0.42, signW, s.bandH * 0.92, 1);
 
       const dx = s.doorSide * 2.0;
       if (s.closed) {
