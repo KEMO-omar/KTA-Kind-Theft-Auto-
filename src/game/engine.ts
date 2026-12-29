@@ -335,6 +335,7 @@ export class KtaGameEngine {
   private aimTargetScreen: { x: number; y: number } | null = null;
   private activeCampaign: CampaignMission | null = null;
   private campaignFightActive = false;
+  private campaignGuards = new Set<PedEntity>();
 
   private driveCamMode: DriveCameraMode = 'chase';
   private driveCamRelYaw = 0;
@@ -2792,11 +2793,9 @@ export class KtaGameEngine {
       });
 
       const mission = this.activeMission;
-      if (
-        mission &&
-        (mission.id === 'sweep' || mission.id === 'coop-hack' || this.campaignFightActive) &&
-        ped.isHostile
-      ) {
+      const countsForSweep = Boolean(mission && (mission.id === 'sweep' || mission.id === 'coop-hack') && ped.isHostile);
+      const countsForCampaign = this.campaignFightActive && ped.isHostile && this.campaignGuards.has(ped);
+      if (mission && (countsForSweep || countsForCampaign)) {
         mission.progress += 1;
         if (mission.progress >= mission.total) {
           this.completeMission();
@@ -3298,12 +3297,16 @@ export class KtaGameEngine {
    */
   private beginCampaignFight(fight: CampaignGameplay) {
     if (!this.activeMission) return;
+    // Only these six count. Other armed men already in the world are not the
+    // gate guards, and killing one must not tick the objective.
+    this.campaignGuards.clear();
     for (let i = 0; i < fight.hostiles.count; i++) {
-      this.spawnSingleNpc(200 + i, {
+      const guard = this.spawnSingleNpc(200 + i, {
         isHostile: true,
         nearX: fight.hostiles.x + (Math.random() - 0.5) * fight.hostiles.spread,
         nearZ: fight.hostiles.z + (Math.random() - 0.5) * fight.hostiles.spread,
       });
+      this.campaignGuards.add(guard);
     }
     this.campaignFightActive = true;
     this.activeMission.objective = fight.objective;
@@ -3566,6 +3569,7 @@ export class KtaGameEngine {
     if (!this.activeMission) return;
     this.activeCampaign = null;
     this.campaignFightActive = false;
+    this.campaignGuards.clear();
     const wasStory = Boolean(this.activeMission.isStory);
     const wasCoop = Boolean(this.activeMission.isCoop);
     const missionId = this.activeMission.id;
@@ -3629,6 +3633,7 @@ export class KtaGameEngine {
     this.activeMission = null;
     this.activeCampaign = null;
     this.campaignFightActive = false;
+    this.campaignGuards.clear();
     this.clearMissionMarkers();
     this.showBanner(reason, 'alert', 3.5);
     this.emitHud();
