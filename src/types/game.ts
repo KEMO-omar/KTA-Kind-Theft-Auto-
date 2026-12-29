@@ -12,6 +12,8 @@ export type CharacterId = 'kimo' | 'aseela' | 'abqarino' | 'tarek';
 
 export interface CharacterProfile {
   id: CharacterId;
+  /** Offered as a starting lead. Others stay in the world but are not pickable. */
+  selectable?: boolean;
   name: { en: string; ar: string };
   title: { en: string; ar: string };
   bio: { en: string; ar: string };

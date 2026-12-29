@@ -46,6 +46,7 @@ import {
   createCharacterInstance,
   applyLook,
   CHARACTER_LOOKS,
+  type CharacterLook,
   loadCharacterModel,
 } from './characters';
 import { calculateLevel } from './saveSystem';
@@ -467,8 +468,8 @@ export class KtaGameEngine {
     this.speak(
       partnerName,
       this.language === 'ar'
-        ? `أهلاً بيك يا ${this.character.name.ar}! مستنياك في كافيه أصيلة على الكورنيش، وصاحبك عبقرينو واقف جنبك.`
-        : `Hey ${this.character.name.en}! Waiting at Aseela's Corniche Café — Abqarino has your back!`,
+        ? `أهلاً بيك يا ${this.character.name.ar}! مستنياك في كافيه أصيلة على الكورنيش، وصاحبك ${this.getBuddyName()} واقف جنبك.`
+        : `Hey ${this.character.name.en}! Waiting at Aseela's Corniche Café — ${this.getBuddyName()} has your back!`,
       '#ec4899',
       5.2,
     );
@@ -833,12 +834,19 @@ export class KtaGameEngine {
    * Swap an NPC's primitive body for a rigged model. The primitive meshes stay
    * hidden underneath as the far LOD and as the fallback if a model cannot load.
    */
-  private attachNpcModel(rig: CharacterRig, modelId: CharacterModelId, height = 1.78, ped?: PedEntity) {
+  private attachNpcModel(
+    rig: CharacterRig,
+    modelId: CharacterModelId,
+    height = 1.78,
+    ped?: PedEntity,
+    look?: CharacterLook,
+  ) {
     void loadCharacterModel(modelId)
       .then((model) => {
         if (this.disposed) return;
         const instance = createCharacterInstance(model, height);
         attachInstanceToRig(rig.group, instance);
+        if (look) applyLook(instance, look);
         this.npcModels.push({ instance, rig, ped });
       })
       .catch(() => {
@@ -907,7 +915,10 @@ export class KtaGameEngine {
       castShadow: true,
     });
     rig.weaponMeshes.smg.visible = true;
-    this.attachNpcModel(rig, 'char_bruiser', 1.82);
+    // The buddy wears the same build and clothes as the character he is, so the
+    // two leads never look like generic bodies.
+    const buddyLook = buddyIsAbqarino ? CHARACTER_LOOKS.abqarino : CHARACTER_LOOKS.kimo;
+    this.attachNpcModel(rig, buddyLook.modelId, buddyLook.height, undefined, buddyLook);
     const bx = -22;
     const bz = -46;
     rig.group.position.set(bx, 0, bz);
@@ -4770,7 +4781,7 @@ export class KtaGameEngine {
           this.speak(
             this.getBuddyName(),
             this.language === 'ar'
-              ? 'أنا صاحبك عبقرينو! دوس G عشان أجي معاك وننضف الشوارع سوا.'
+              ? `أنا صاحبك ${this.getBuddyName()}! دوس G عشان أجي معاك وننضف الشوارع سوا.`
               : 'Press G anytime and I will roll with you as your co-op backup!',
             '#14b8a6',
             3.6,

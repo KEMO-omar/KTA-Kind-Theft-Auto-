@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Volume2, VolumeX, Globe, ChevronRight, Shield, Zap, Sparkles, PlayCircle } from 'lucide-react';
-import { CHARACTERS, INTRO_BACKDROP_URL } from '../data/characters';
+import { CHARACTERS, SELECTABLE_CHARACTERS, INTRO_BACKDROP_URL } from '../data/characters';
 import { STRINGS } from '../data/i18n';
 import { CharacterProfile, Language, SavedGameState } from '../types/game';
 import { soundEngine } from '../game/audio';
@@ -30,7 +30,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
 
   const slides = [
     { image: INTRO_BACKDROP_URL, caption: t.presents },
-    ...CHARACTERS.map((char) => ({
+    ...SELECTABLE_CHARACTERS.map((char) => ({
       image: char.portraitUrl,
       caption: `${char.name[language]} · ${char.title[language]}`,
     })),
@@ -233,7 +233,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
       <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* 4 Character Cards */}
         <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {CHARACTERS.map((char) => {
+          {SELECTABLE_CHARACTERS.map((char) => {
             const active = char.id === selectedId;
             return (
               <button

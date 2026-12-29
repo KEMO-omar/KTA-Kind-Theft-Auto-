@@ -45,6 +45,7 @@ export const CHARACTERS: CharacterProfile[] = [
   },
   {
     id: 'aseela',
+    selectable: false,
     name: { en: 'Aseela', ar: 'أصيلة' },
     title: { en: 'Queen of the Corniche', ar: 'برنسيسة الكورنيش' },
     bio: {
@@ -115,6 +116,7 @@ export const CHARACTERS: CharacterProfile[] = [
   },
   {
     id: 'tarek',
+    selectable: false,
     name: { en: 'Tarek', ar: 'طارق العمدة' },
     title: { en: 'City Fixer', ar: 'المعلم والعمده' },
     bio: {
@@ -149,3 +151,6 @@ export const CHARACTERS: CharacterProfile[] = [
     },
   },
 ];
+
+/** Leads the player can start as. Asila and Tarek stay in the world, not in the picker. */
+export const SELECTABLE_CHARACTERS = CHARACTERS.filter((c) => c.selectable !== false);
