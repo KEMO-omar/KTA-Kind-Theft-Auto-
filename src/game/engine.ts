@@ -603,6 +603,9 @@ export class KtaGameEngine {
     this.sunLight.shadow.camera.bottom = -span;
     this.sunLight.shadow.bias = -0.0002;
     this.sunLight.shadow.radius = 3.5;
+    // Shade is lit by the sky, not switched off: without this the buildings'
+    // shadows read as holes cut in the road.
+    (this.sunLight.shadow as unknown as { intensity: number }).intensity = 0.62;
     this.sunLight.shadow.normalBias = 0.018;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
@@ -673,7 +676,7 @@ export class KtaGameEngine {
       // Shade is sky-lit, so it is cool, but not blue enough to tint the road.
       this.hemiLight.color.setHex(0xc6ccd2);
       this.hemiLight.groundColor.setHex(0x5d594f);
-      this.hemiLight.intensity = 2.3;
+      this.hemiLight.intensity = 2.6;
       this.setGrade({
         exposure: 1.06,
         bloom: 0.1,

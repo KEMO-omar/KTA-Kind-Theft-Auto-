@@ -2399,8 +2399,10 @@ export function createBusStopShelter(posterSlot: BrandAssetSlot, pool?: ModelAss
 
 export function createSpeedBump(width = 11.2, pool?: ModelAssetPool): THREE.Group {
   const g = new THREE.Group();
-  const asphalt = pool?.tireMat ?? new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
-  const stripe = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.2, roughness: 0.45 });
+  // A speed bump is the road, raised: the same grey as the asphalt, never a
+  // black slab. The stripes are worn paint, not neon.
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x4a4a48, roughness: 0.95, metalness: 0 });
+  const stripe = new THREE.MeshStandardMaterial({ color: 0xb8a86a, roughness: 0.92, metalness: 0 });
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(width, 0.18, 1.4), asphalt);
   base.position.y = 0.06;
