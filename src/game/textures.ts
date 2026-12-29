@@ -337,20 +337,20 @@ function makeRoadCanvas(vertical: boolean): HTMLCanvasElement {
   const rng = makeRng(vertical ? 4242 : 9191);
 
   // Base asphalt with large tonal blotches (old and fresh paving).
-  ctx.fillStyle = '#23262d';
+  ctx.fillStyle = '#5c584f';
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 26; i++) {
     const w = 60 + rng() * 220;
     const h = 40 + rng() * 180;
-    const v = 26 + rng() * 16;
-    ctx.fillStyle = `rgba(${v},${v + 2},${v + 6},${0.25 + rng() * 0.3})`;
+    const v = 80 + rng() * 18;
+    ctx.fillStyle = `rgba(${v},${v + 1},${v + 2},${0.1 + rng() * 0.12})`;
     ctx.fillRect(rng() * size, rng() * size, w, h);
   }
 
   // Aggregate speckle.
   for (let i = 0; i < 5200; i++) {
-    const v = 30 + Math.floor(rng() * 34);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    const v = 78 + Math.floor(rng() * 54);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 2})`;
     const s2 = rng() > 0.85 ? 2.4 : 1.4;
     ctx.fillRect(rng() * size, rng() * size, s2, s2);
   }
@@ -361,9 +361,9 @@ function makeRoadCanvas(vertical: boolean): HTMLCanvasElement {
     const h = 50 + rng() * 110;
     const x = rng() * (size - w);
     const y = rng() * (size - h);
-    ctx.fillStyle = `rgba(${16 + rng() * 8}, ${17 + rng() * 8}, ${20 + rng() * 8}, 0.85)`;
+    ctx.fillStyle = `rgba(${74 + rng() * 10}, ${72 + rng() * 10}, ${68 + rng() * 8}, 0.35)`;
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = 'rgba(10, 10, 12, 0.75)';
+    ctx.strokeStyle = 'rgba(62, 60, 56, 0.45)';
     ctx.lineWidth = 3;
     ctx.strokeRect(x, y, w, h);
     for (let k = 0; k < 90; k++) {
@@ -500,20 +500,20 @@ function makeSidewalkCanvas(): HTMLCanvasElement {
   // Concrete slabs, each with its own tone.
   for (let y = 0; y < 4; y++) {
     for (let x = 0; x < 4; x++) {
-      const v = 124 + Math.floor(rng() * 26);
-      ctx.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+      const v = 158 + Math.floor(rng() * 26);
+      ctx.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
       ctx.fillRect(x * slab, y * slab, slab, slab);
       for (let i = 0; i < 220; i++) {
         const g = v - 12 + Math.floor(rng() * 26);
-        ctx.fillStyle = `rgba(${g},${g + 2},${g + 5},0.7)`;
+        ctx.fillStyle = `rgba(${g},${g - 4},${g - 10},0.6)`;
         ctx.fillRect(x * slab + rng() * slab, y * slab + rng() * slab, 1.6, 1.6);
       }
     }
   }
 
   // Deep joints between slabs (they catch the light through the normal map).
-  ctx.strokeStyle = 'rgba(52, 56, 64, 0.9)';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(96, 90, 80, 0.55)';
+  ctx.lineWidth = 2;
   for (let i = 0; i <= 4; i++) {
     ctx.beginPath();
     ctx.moveTo(i * slab, 0);

@@ -538,34 +538,40 @@ export function buildCityWorld(
   // Roads (shared PlaneGeometries & Materials)
   const roadMatH = pool.trackMat(
     new THREE.MeshStandardMaterial({
-      map: textures.roadH,
-      normalMap: useNormals ? textures.roadHNormal : null,
+      // Repeat by physical size: a 44 m x 12 m segment gets 11 x 3 tiles, so the
+      // aggregate is the same size on the ground as it is on the intersection.
+      map: withRepeat(textures.roadH, 11, 3),
+      normalMap: useNormals ? withRepeat(textures.roadHNormal, 11, 3) : null,
       normalScale: new THREE.Vector2(0.42, 0.42),
-      roughnessMap: useNormals ? textures.roadHRough : null,
-      roughness: 0.78,
-      color: new THREE.Color(0xd2d2cf),
+      roughnessMap: useNormals ? withRepeat(textures.roadHRough, 11, 3) : null,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.18,
+      color: new THREE.Color(0xb8b2a6),
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
   );
   const roadMatV = pool.trackMat(
     new THREE.MeshStandardMaterial({
-      map: textures.roadV,
-      normalMap: useNormals ? textures.roadVNormal : null,
+      map: withRepeat(textures.roadV, 3, 11),
+      normalMap: useNormals ? withRepeat(textures.roadVNormal, 3, 11) : null,
       normalScale: new THREE.Vector2(0.42, 0.42),
-      roughnessMap: useNormals ? textures.roadVRough : null,
-      roughness: 0.78,
-      color: new THREE.Color(0xd2d2cf),
+      roughnessMap: useNormals ? withRepeat(textures.roadVRough, 3, 11) : null,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.18,
+      color: new THREE.Color(0xb8b2a6),
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
   );
   const interMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
-      map: textures.intersection,
-      normalMap: useNormals ? textures.intersectionNormal : null,
+      map: withRepeat(textures.intersection, 3, 3),
+      normalMap: useNormals ? withRepeat(textures.intersectionNormal, 3, 3) : null,
       normalScale: new THREE.Vector2(0.42, 0.42),
-      roughnessMap: useNormals ? textures.intersectionRough : null,
+      roughnessMap: useNormals ? withRepeat(textures.intersectionRough, 3, 3) : null,
       roughness: 0.78,
       color: new THREE.Color(0xd2d2cf),
       polygonOffset: true,
@@ -1931,7 +1937,9 @@ export function buildCityWorld(
     // Burnt rubber on the boulevards.
     const skidGeo = pool.trackGeo(new THREE.PlaneGeometry(0.45, 4.2));
     const skidMat = pool.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0x0b0c10, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }),
+      // Unlit and near-black read as holes in the road in daylight; keep them
+      // soft and warm so they are a scuff, not a streak of paint.
+      new THREE.MeshBasicMaterial({ color: 0x3a352f, transparent: true, opacity: 0.13, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }),
     );
     const rngSkid = makeRng(90210);
     const skids = new THREE.InstancedMesh(skidGeo, skidMat, 48);
