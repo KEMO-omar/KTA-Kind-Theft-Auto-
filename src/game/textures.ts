@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { fbm2, makeRng, ridgedNoise2, valueNoise2 } from './noise';
 
+// GitHub Pages serves the app from /<repo>/, so every asset path has to carry
+// the build base. A root-absolute '/tex/...' would 404 on the deployed site.
+const BASE = import.meta.env.BASE_URL || '/';
+const asset = (p: string) => BASE.replace(/\/$/, '') + p;
+
+
 export type BrandAssetKey =
   | 'bannerSquare'
   | 'ogBanner'
@@ -912,7 +918,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   }> = [
     {
       key: 'bannerSquare',
-      url: '/ads/bannerSquare.jpg',
+      url: asset('/ads/bannerSquare.jpg'),
       defaultAspect: 1.0,
       isTransparent: false,
       fallbackTitle: 'الحد الممتاز',
@@ -922,7 +928,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'ogBanner',
-      url: '/ads/ogBanner.jpg',
+      url: asset('/ads/ogBanner.jpg'),
       defaultAspect: 1.78,
       isTransparent: false,
       fallbackTitle: 'الحد الممتاز',
@@ -932,7 +938,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'poster1',
-      url: '/ads/poster1.jpg',
+      url: asset('/ads/poster1.jpg'),
       defaultAspect: 0.8,
       isTransparent: false,
       fallbackTitle: 'بوستر 1',
@@ -942,7 +948,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'poster2',
-      url: '/ads/poster2.jpg',
+      url: asset('/ads/poster2.jpg'),
       defaultAspect: 0.7,
       isTransparent: false,
       fallbackTitle: 'بوستر 2',
@@ -952,7 +958,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'eidBanner',
-      url: '/ads/eidBanner.png',
+      url: asset('/ads/eidBanner.png'),
       defaultAspect: 1.0,
       isTransparent: true,
       fallbackTitle: 'عيد سعيد',
@@ -962,7 +968,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'festiveBanner',
-      url: '/ads/festiveBanner.jpg',
+      url: asset('/ads/festiveBanner.jpg'),
       defaultAspect: 1.0,
       isTransparent: false,
       fallbackTitle: 'احتفالات عبقرينو',
@@ -972,7 +978,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'logoA',
-      url: '/ads/logoA.png',
+      url: asset('/ads/logoA.png'),
       defaultAspect: 0.75,
       isTransparent: true,
       fallbackTitle: 'A',
@@ -982,7 +988,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'logoE',
-      url: '/ads/logoE.png',
+      url: asset('/ads/logoE.png'),
       defaultAspect: 0.98,
       isTransparent: true,
       fallbackTitle: 'E',
@@ -992,7 +998,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'alarabiyaAd',
-      url: '/ads/alarabiyaAd.jpg',
+      url: asset('/ads/alarabiyaAd.jpg'),
       defaultAspect: 1.78,
       isTransparent: false,
       fallbackTitle: 'أخبار الكورنيش',
@@ -1002,7 +1008,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'rowadAd',
-      url: '/ads/rowadAd.jpg',
+      url: asset('/ads/rowadAd.jpg'),
       defaultAspect: 2.0,
       isTransparent: false,
       fallbackTitle: 'رواد الأعمال',
@@ -1012,7 +1018,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'fbBanner1',
-      url: '/ads/fbBanner1.jpg',
+      url: asset('/ads/fbBanner1.jpg'),
       defaultAspect: 0.8,
       isTransparent: false,
       fallbackTitle: 'عروض المدينة',
@@ -1022,7 +1028,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'amazonPoster',
-      url: '/ads/amazonPoster.jpg',
+      url: asset('/ads/amazonPoster.jpg'),
       defaultAspect: 1.0,
       isTransparent: false,
       fallbackTitle: 'متجر الإلكترونيات',
@@ -1032,7 +1038,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'sisiPortrait',
-      url: '/ads/sisiPortrait.jpg',
+      url: asset('/ads/sisiPortrait.jpg'),
       defaultAspect: 0.79,
       isTransparent: false,
       fallbackTitle: 'تحيا مصر',
@@ -1042,7 +1048,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
     {
       key: 'fbBanner2',
-      url: '/ads/fbBanner2.jpg',
+      url: asset('/ads/fbBanner2.jpg'),
       defaultAspect: 0.8,
       isTransparent: false,
       fallbackTitle: 'إعلانات وسط البلد',
@@ -1133,10 +1139,10 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   // Wall material sets: real brick/stone textures when present, procedural
   // brick as the fallback. UVs are scaled per building, so repeat stays 1.
   const wallSpecs: Array<{ file: string; base: string; mortar: string; seed: number; tile: number }> = [
-    { file: '/tex/walls/brick-wall-red', base: '#8a3a2a', mortar: '#c9b8a4', seed: 11, tile: 1.389 },
-    { file: '/tex/walls/brick-wall-aged', base: '#6b4030', mortar: '#b9a894', seed: 23, tile: 1.389 },
-    { file: '/tex/walls/stone-floor', base: '#9a9488', mortar: '#6f6a60', seed: 37, tile: 2.0 },
-    { file: '/tex/walls/brick-pavers-grey', base: '#8c8f92', mortar: '#b6b8ba', seed: 51, tile: 1.6 },
+    { file: asset('/tex/walls/brick-wall-red'), base: '#8a3a2a', mortar: '#c9b8a4', seed: 11, tile: 1.389 },
+    { file: asset('/tex/walls/brick-wall-aged'), base: '#6b4030', mortar: '#b9a894', seed: 23, tile: 1.389 },
+    { file: asset('/tex/walls/stone-floor'), base: '#9a9488', mortar: '#6f6a60', seed: 37, tile: 2.0 },
+    { file: asset('/tex/walls/brick-pavers-grey'), base: '#8c8f92', mortar: '#b6b8ba', seed: 51, tile: 1.6 },
   ];
   const walls = wallSpecs.map((spec) => {
     const canvas = makeBrickCanvas(spec.base, spec.mortar, spec.seed);
@@ -1171,8 +1177,8 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   sidewalkRough.repeat.set(4, 4);
   // Real photo textures where they matter most; the procedural canvas stays as
   // the fallback and the low-tier look.
-  const asphalt = '/tex/asphalt/asphalt-01';
-  const pavement = '/tex/pavement/concrete-pavement';
+  const asphalt = asset('/tex/asphalt/asphalt-01');
+  const pavement = asset('/tex/pavement/concrete-pavement');
   const roadSpec = (tex: THREE.Texture, suffix: string) =>
     attachFileTexture(tex, {
       url: `${asphalt}-${suffix}.jpg`,

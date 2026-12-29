@@ -9,6 +9,9 @@
  * elsewhere. Nothing here should ever be wired to a line of theirs.
  */
 
+// GitHub Pages serves the app from /<repo>/, so the clip path carries the build base.
+const BASE = import.meta.env.BASE_URL || '/';
+
 export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal';
 
 /** How many recorded lines each character has. */
@@ -21,7 +24,7 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
 };
 
 export function voiceClipUrl(character: VoiceCharacterId, line: number): string {
-  return `/audio/voices/${character}_L${String(line).padStart(2, '0')}.mp3`;
+  return `${BASE}audio/voices/${character}_L${String(line).padStart(2, '0')}.mp3`;
 }
 
 /**

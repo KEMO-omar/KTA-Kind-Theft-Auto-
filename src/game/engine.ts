@@ -602,6 +602,7 @@ export class KtaGameEngine {
     this.sunLight.shadow.camera.top = span;
     this.sunLight.shadow.camera.bottom = -span;
     this.sunLight.shadow.bias = -0.0002;
+    this.sunLight.shadow.radius = 3.5;
     this.sunLight.shadow.normalBias = 0.018;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
@@ -668,11 +669,11 @@ export class KtaGameEngine {
       // and a shadow side instead of one even wash.
       this.sunOffset.set(-124, 58, 92);
       this.sunLight.color.setHex(0xfff4e6);
-      this.sunLight.intensity = 4.4;
+      this.sunLight.intensity = 3.7;
       // Shade is sky-lit, so it is cool, but not blue enough to tint the road.
       this.hemiLight.color.setHex(0xc6ccd2);
       this.hemiLight.groundColor.setHex(0x5d594f);
-      this.hemiLight.intensity = 1.05;
+      this.hemiLight.intensity = 2.3;
       this.setGrade({
         exposure: 1.06,
         bloom: 0.1,
