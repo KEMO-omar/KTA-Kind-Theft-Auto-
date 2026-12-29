@@ -556,14 +556,14 @@ export class KtaGameEngine {
       this.hemiLight.groundColor.setHex(0x09090b);
       this.hemiLight.intensity = 0.72;
       this.setGrade({
-        exposure: 1.5,
-        bloom: 1.05,
-        bloomThreshold: 0.7,
+        exposure: 1.42,
+        bloom: 0.55,
+        bloomThreshold: 1.0,
         rays: 0.22,
         contrast: 1.1,
         saturation: 0.98,
         vignette: 0.4,
-        grain: 0.022,
+        grain: 0.016,
         lift: [0.004, 0.006, 0.012],
         gamma: 1.04,
         gain: [0.98, 0.99, 1.03],
@@ -592,7 +592,7 @@ export class KtaGameEngine {
       wu.uReflectionStrength.value = mode === 'night' ? 0.55 : 0.92;
     }
 
-    const emissiveScale = mode === 'day' ? 0.1 : mode === 'sunset' ? 0.42 : 1.5;
+    const emissiveScale = mode === 'day' ? 0.1 : mode === 'sunset' ? 0.42 : 0.7;
     this.city?.buildingMats.forEach((m) => (m.emissiveIntensity = emissiveScale));
     this.city?.lampBulbMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.15 : mode === 'sunset' ? 1.6 : 2.6));
     this.city?.neonMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.45 : 1.8));
