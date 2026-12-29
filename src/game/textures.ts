@@ -455,23 +455,34 @@ function makeWindowCanvas(lit: boolean): HTMLCanvasElement {
 function makeLanePaintCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 64;
-  c.height = 64;
+  c.height = 128;
   const ctx = c.getContext('2d')!;
   const rng = makeRng(5150);
   ctx.fillStyle = '#eef2f6';
-  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillRect(0, 0, 64, 128);
+  // Edges of real lane paint crumble first: chip the two long borders so the
+  // line never has a razor-straight silhouette.
   ctx.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 150; i++) {
+  for (let y = 0; y < 128; y += 2) {
+    const l = 1 + rng() * 4;
+    const r = 1 + rng() * 4;
+    ctx.fillStyle = `rgba(0,0,0,${0.55 + rng() * 0.45})`;
+    ctx.fillRect(0, y, l, 2);
+    ctx.fillRect(64 - r, y, r, 2);
+  }
+  // Chunks bitten out of the line and general scuffing.
+  for (let i = 0; i < 220; i++) {
     const r = 1 + rng() * 6;
     ctx.fillStyle = `rgba(0,0,0,${0.2 + rng() * 0.8})`;
     ctx.beginPath();
-    ctx.arc(rng() * 64, rng() * 64, r, 0, Math.PI * 2);
+    ctx.arc(rng() * 64, rng() * 128, r, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
-  for (let i = 0; i < 20; i++) {
-    ctx.fillStyle = `rgba(30,30,34,${0.06 + rng() * 0.12})`;
-    ctx.fillRect(rng() * 64, rng() * 64, 2 + rng() * 8, 2 + rng() * 20);
+  // Tyre grime and old patch shadow on top.
+  for (let i = 0; i < 34; i++) {
+    ctx.fillStyle = `rgba(30,30,34,${0.05 + rng() * 0.14})`;
+    ctx.fillRect(rng() * 64, rng() * 128, 2 + rng() * 8, 2 + rng() * 26);
   }
   return c;
 }

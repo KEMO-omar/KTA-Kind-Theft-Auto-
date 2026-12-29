@@ -172,7 +172,7 @@ export function createContactShadow(rx: number, rz: number, pool?: ModelAssetPoo
       color: 0x050507,
       map: getContactShadowTexture(),
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.56,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -4,
@@ -303,6 +303,31 @@ export function createAspectTexturedPlane(
   return mesh;
 }
 
+let paintRoughTex: THREE.CanvasTexture | null = null;
+/** Fine roughness noise so car paint breaks up instead of reading as one flat colour. */
+function getPaintRoughnessTexture(): THREE.CanvasTexture {
+  if (paintRoughTex) return paintRoughTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(128, 128);
+  for (let i = 0; i < 128 * 128; i++) {
+    // Mostly smooth paint with occasional duller patches.
+    const v = 120 + Math.random() * 90;
+    const blotch = Math.random() > 0.94 ? -45 : 0;
+    img.data[i * 4] = Math.max(0, Math.min(255, v + blotch));
+    img.data[i * 4 + 1] = Math.max(0, Math.min(255, v + blotch));
+    img.data[i * 4 + 2] = Math.max(0, Math.min(255, v + blotch));
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  paintRoughTex = new THREE.CanvasTexture(c);
+  paintRoughTex.wrapS = THREE.RepeatWrapping;
+  paintRoughTex.wrapT = THREE.RepeatWrapping;
+  return paintRoughTex;
+}
+
 /** Pull a box's top face in so a slab reads as a tapered body instead of a brick. */
 function taperBox(
   geo: THREE.BufferGeometry,
@@ -342,7 +367,15 @@ export function createVehicleMesh(
     reflectivity: 1.0,
   });
 
+  bodyMat.roughnessMap = getPaintRoughnessTexture();
+  bodyMat.roughnessMap.repeat.set(2.5, 2.5);
   applyEdgeWear(bodyMat as unknown as THREE.MeshStandardMaterial, 0.4);
+
+  const sillMat = new THREE.MeshStandardMaterial({
+    color: 0x1f2226,
+    roughness: 0.62,
+    metalness: 0.35,
+  });
 
   const secondaryMat = new THREE.MeshStandardMaterial({
     color: kind === 'police' ? 0xf8fafc : 0x18181b,
@@ -463,6 +496,11 @@ export function createVehicleMesh(
   hood.position.set(0, chassisY + bodyH * 0.5 + 0.02, bodyL * 0.3);
   hood.rotation.x = 0.05;
   group.add(hood);
+
+  // Dark rocker panel: a low body line stops the paint reading as one slab.
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.98, bodyH * 0.22, bodyL * 0.94), sillMat);
+  sill.position.set(0, chassisY - bodyH * 0.42, 0);
+  group.add(sill);
 
   // Cabin + Pillars
   const cabinW = bodyW * 0.85;
@@ -1206,11 +1244,24 @@ export function createParkTreeLOD(scale = 1, pool?: ModelAssetPool): THREE.LOD {
   const high = new THREE.Group();
   const trunk = new THREE.Mesh(pool?.parkTrunkGeo ?? new THREE.CylinderGeometry(0.24, 0.34, 2.4, 6), trunkMat);
   trunk.position.y = 1.2;
-  const c1 = new THREE.Mesh(pool?.parkCanopy1Geo ?? new THREE.DodecahedronGeometry(1.5, 0), canopyMat);
-  c1.position.y = 3.1;
-  const c2 = new THREE.Mesh(pool?.parkCanopy2Geo ?? new THREE.DodecahedronGeometry(1.15, 0), canopyMat);
-  c2.position.set(0.7, 3.6, 0.4);
-  high.add(trunk, c1, c2);
+  high.add(trunk);
+  // Canopy built from overlapping lobes so the silhouette is leafy rather than
+  // one faceted ball. Two greens alternate for depth.
+  const leafLight = pool?.palmLeafLightMat ?? canopyMat;
+  const lobes: [number, number, number, number, boolean][] = [
+    [0, 3.25, 0, 1.35, false],
+    [0.85, 3.5, 0.35, 1.05, true],
+    [-0.8, 3.45, 0.3, 1.0, true],
+    [0.25, 3.45, -0.85, 1.0, false],
+    [-0.35, 3.9, 0.5, 0.85, true],
+    [0.55, 3.95, -0.35, 0.8, false],
+  ];
+  lobes.forEach(([x, y, z, r, light]) => {
+    const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), light ? leafLight : canopyMat);
+    lobe.position.set(x, y, z);
+    lobe.rotation.set(x * 0.6, y * 0.4, z * 0.5);
+    high.add(lobe);
+  });
 
   const med = new THREE.Group();
   const mTrunk = new THREE.Mesh(pool?.parkTrunkGeo ?? new THREE.CylinderGeometry(0.24, 0.34, 2.4, 6), trunkMat);

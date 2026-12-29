@@ -113,6 +113,10 @@ export interface BuiltCity {
   buildingMats: THREE.MeshStandardMaterial[];
   neonMats: THREE.MeshStandardMaterial[];
   windowLitMat: THREE.MeshStandardMaterial;
+  lightPoolMat: THREE.MeshBasicMaterial;
+  roadPoolMat: THREE.MeshBasicMaterial;
+  lampGlowMat: THREE.MeshBasicMaterial;
+  roadMats: THREE.MeshStandardMaterial[];
   lods: THREE.LOD[];
   flagUniforms: Array<{ value: number }>;
   waterMesh: THREE.Mesh;
@@ -153,7 +157,13 @@ export function buildCityWorld(
   const garagePads: GaragePad[] = [];
   const lampBulbMats: THREE.MeshStandardMaterial[] = [];
   const neonMats: THREE.MeshStandardMaterial[] = [];
+  const lightPoolPositions: [number, number][] = [];
+  const lampHeadPositions: [number, number][] = [];
+  const roadPoolPositions: { x: number; z: number; alongX: boolean }[] = [];
   let windowLitMat: THREE.MeshStandardMaterial = null as unknown as THREE.MeshStandardMaterial;
+  let lightPoolMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
+  let roadPoolMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
+  let lampGlowMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
   const lods: THREE.LOD[] = [];
   const flagUniforms: Array<{ value: number }> = [];
   const glowMeshes: THREE.Object3D[] = [];
@@ -277,7 +287,7 @@ export function buildCityWorld(
       normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: useNormals ? textures.roadHRough : null,
       roughness: 0.78,
-      color: new THREE.Color(0xc9ccd2),
+      color: new THREE.Color(0xd2d2cf),
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -289,7 +299,7 @@ export function buildCityWorld(
       normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: useNormals ? textures.roadVRough : null,
       roughness: 0.78,
-      color: new THREE.Color(0xc9ccd2),
+      color: new THREE.Color(0xd2d2cf),
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -301,7 +311,7 @@ export function buildCityWorld(
       normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: useNormals ? textures.intersectionRough : null,
       roughness: 0.78,
-      color: new THREE.Color(0xc9ccd2),
+      color: new THREE.Color(0xd2d2cf),
       polygonOffset: true,
       polygonOffsetFactor: -2,
     }),
@@ -424,6 +434,16 @@ export function buildCityWorld(
         scene.add(lod);
         lods.push(lod);
         lampBulbMats.push(bulbMat);
+        lightPoolPositions.push([bx + lp.dx, bz + lp.dz]);
+        lampHeadPositions.push([bx + lp.dx + Math.cos(lp.ry) * 1.1, bz + lp.dz - Math.sin(lp.ry) * 1.1]);
+        // Spill onto the asphalt itself: the lamp sits on a block corner, the
+        // nearest carriageway is ROAD_WIDTH away along one axis.
+        const spillX = bx + lp.dx;
+        const spillZ = bz + lp.dz;
+        const roadZ = ROAD_CENTERS.reduce((a, b) => (Math.abs(b - spillZ) < Math.abs(a - spillZ) ? b : a));
+        const roadX = ROAD_CENTERS.reduce((a, b) => (Math.abs(b - spillX) < Math.abs(a - spillX) ? b : a));
+        roadPoolPositions.push({ x: spillX, z: roadZ, alongX: true });
+        roadPoolPositions.push({ x: roadX, z: spillZ, alongX: false });
       });
 
       addProp((ix + iz) % 2 === 0 ? 'hydrant' : 'trash', bx - 19, bz + 15);
@@ -1468,13 +1488,103 @@ export function buildCityWorld(
   }
 
   // ---------------------------------------------------------------------------
+  if (lightPoolPositions.length) {
+    // Shared radial-gradient texture: warm in the middle, nothing at the rim.
+    const pc = document.createElement('canvas');
+    pc.width = 128;
+    pc.height = 128;
+    const pctx = pc.getContext('2d')!;
+    const grad = pctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,232,182,0.95)');
+    grad.addColorStop(0.3, 'rgba(255,212,148,0.5)');
+    grad.addColorStop(0.65, 'rgba(255,196,124,0.16)');
+    grad.addColorStop(1, 'rgba(255,190,120,0)');
+    pctx.fillStyle = grad;
+    pctx.fillRect(0, 0, 128, 128);
+    const ptex = new THREE.CanvasTexture(pc);
+    ptex.colorSpace = THREE.SRGBColorSpace;
+
+    const makePoolMat = (op: number) =>
+      pool.trackMat(
+        new THREE.MeshBasicMaterial({
+          map: ptex,
+          transparent: true,
+          opacity: op,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -8,
+          polygonOffsetUnits: -8,
+        }),
+      ) as unknown as THREE.MeshBasicMaterial;
+
+    lightPoolMat = makePoolMat(0);
+    roadPoolMat = makePoolMat(0);
+    lampGlowMat = makePoolMat(0);
+
+    const placeInstances = (
+      mat: THREE.Material,
+      items: { x: number; z: number; y: number; sx: number; sz: number }[],
+    ) => {
+      const geo = pool.trackGeo(new THREE.PlaneGeometry(1, 1));
+      const inst = new THREE.InstancedMesh(geo, mat, items.length);
+      const dummy = new THREE.Object3D();
+      items.forEach((it, i) => {
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.scale.set(it.sx, it.sz, 1);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      inst.renderOrder = 2;
+      scene.add(inst);
+    };
+
+    // Pavement pool under each lamp.
+    placeInstances(
+      lightPoolMat,
+      lightPoolPositions.map(([x, z]) => ({ x, z, y: 0.16, sx: 13, sz: 13 })),
+    );
+    // Elongated pool on the asphalt, longer along the road direction.
+    placeInstances(
+      roadPoolMat,
+      roadPoolPositions.map((p) => ({
+        x: p.x,
+        z: p.z,
+        y: 0.15,
+        sx: p.alongX ? 22 : 13,
+        sz: p.alongX ? 13 : 22,
+      })),
+    );
+
+    // Visible source: crossed additive quads at each lamp head.
+    const glowGeo = pool.trackGeo(new THREE.PlaneGeometry(2.4, 2.4));
+    const glow = new THREE.InstancedMesh(glowGeo, lampGlowMat, lampHeadPositions.length * 2);
+    const gd = new THREE.Object3D();
+    lampHeadPositions.forEach(([x, z], i) => {
+      [0, Math.PI / 2].forEach((ry, j) => {
+        gd.position.set(x, 5.34, z);
+        gd.rotation.set(0, ry, 0);
+        gd.scale.set(1, 1, 1);
+        gd.updateMatrix();
+        glow.setMatrixAt(i * 2 + j, gd.matrix);
+      });
+    });
+    glow.instanceMatrix.needsUpdate = true;
+    glow.renderOrder = 3;
+    scene.add(glow);
+  }
+
   // Procedural instancing: grass tufts, beach rocks and street clutter are all
   // placed procedurally and drawn as a single instanced buffer per asset.
   // ---------------------------------------------------------------------------
   if (options.instancing) {
     const rng = makeRng(20261229);
     const detailScale = options.detail >= 2 ? 1.35 : 1;
-    const tuftCount = Math.round(430 * detailScale);
+    const tuftCount = Math.round(900 * detailScale);
     const rockCount = Math.round(140 * detailScale);
 
     // Two crossed alpha planes, built by hand so it is one geometry.
@@ -1488,8 +1598,8 @@ export function buildCityWorld(
       uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
       idx.push(start, start + 1, start + 2, start, start + 2, start + 3);
     };
-    quad(-0.42, 0, 0.42, 0, 0.62);
-    quad(0, -0.42, 0, 0.42, 0.62);
+    quad(-0.2, 0, 0.2, 0, 0.3);
+    quad(0, -0.2, 0, 0.2, 0.3);
     tuftGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     tuftGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     tuftGeo.setIndex(idx);
@@ -1504,7 +1614,7 @@ export function buildCityWorld(
         metalness: 0,
         color: 0x8fae7c,
         emissive: 0x1d2a16,
-        emissiveIntensity: 0.9,
+        emissiveIntensity: 0.35,
       }),
     );
     const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
@@ -1539,8 +1649,8 @@ export function buildCityWorld(
       if (blocked || onRoad) continue;
       dummy2.position.set(x, 0.06, z);
       dummy2.rotation.set(0, rng() * Math.PI, 0);
-      const s = 0.5 + rng() * 0.7;
-      dummy2.scale.set(s, s * (0.7 + rng() * 0.55), s);
+      const s = 0.45 + rng() * 0.5;
+      dummy2.scale.set(s, s * (0.55 + rng() * 0.5), s);
       dummy2.updateMatrix();
       tufts.setMatrixAt(placed, dummy2.matrix);
       color.setHSL(0.25 + rng() * 0.07, 0.28 + rng() * 0.18, 0.3 + rng() * 0.16);
@@ -1588,6 +1698,10 @@ export function buildCityWorld(
     buildingMats,
     neonMats,
     windowLitMat,
+    lightPoolMat,
+    roadPoolMat,
+    lampGlowMat,
+    roadMats: [roadMatH, roadMatV, interMat],
     lods,
     flagUniforms,
     waterMesh,
