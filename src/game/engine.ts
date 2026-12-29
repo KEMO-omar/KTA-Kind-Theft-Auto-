@@ -577,15 +577,15 @@ export class KtaGameEngine {
     // crisper contact shadows at the same texel budget.
     const size = this.quality.shadowMapSize;
     this.sunLight.shadow.mapSize.set(size, size);
-    const span = this.quality.tier === 'high' ? 95 : 115;
+    const span = this.quality.tier === 'high' ? 68 : 88;
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 400;
     this.sunLight.shadow.camera.left = -span;
     this.sunLight.shadow.camera.right = span;
     this.sunLight.shadow.camera.top = span;
     this.sunLight.shadow.camera.bottom = -span;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.035;
+    this.sunLight.shadow.bias = -0.0002;
+    this.sunLight.shadow.normalBias = 0.018;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
   }
@@ -608,21 +608,22 @@ export class KtaGameEngine {
         haze: 0.12,
         envIntensity: 1,
       };
-      fogColor = 0xc0a893;
-      fogDensity = 0.0021;
-      this.sunOffset.set(130, 55, 45);
-      this.sunLight.color.setHex(0xffc78f);
-      this.sunLight.intensity = 2.7;
-      this.hemiLight.color.setHex(0x8fb0e0);
-      this.hemiLight.groundColor.setHex(0x3a2a1e);
-      this.hemiLight.intensity = 0.42;
+      fogColor = 0xb0aca6;
+      fogDensity = 0.003;
+      this.sunOffset.set(142, 34, 54);
+      this.sunLight.color.setHex(0xffd7b4);
+      this.sunLight.intensity = 2.9;
+      // Sunset keeps a real fill: the street is still readable, not a silhouette.
+      this.hemiLight.color.setHex(0x9fb4cc);
+      this.hemiLight.groundColor.setHex(0x453a2e);
+      this.hemiLight.intensity = 0.7;
       this.setGrade({
-        exposure: 1.0,
-        bloom: 0.34,
-        bloomThreshold: 1.2,
-        rays: 0.5,
-        contrast: 1.14,
-        saturation: 0.92,
+        exposure: 1.2,
+        bloom: 0.32,
+        bloomThreshold: 1.22,
+        rays: 0.46,
+        contrast: 1.1,
+        saturation: 0.84,
         vignette: 0.26,
         grain: 0.014,
         lift: [0.004, 0.004, 0.006],
@@ -642,23 +643,26 @@ export class KtaGameEngine {
         haze: 0.22,
         envIntensity: 1,
       };
-      fogColor = 0xa9c6da;
-      fogDensity = 0.0022;
-      // Lower sun angle: longer shadows and a visible lit/shadow side on every face.
-      this.sunOffset.set(78, 92, 64);
-      this.sunLight.color.setHex(0xfff0d2);
-      this.sunLight.intensity = 3.7;
-      this.hemiLight.color.setHex(0x9cc0e8);
-      this.hemiLight.groundColor.setHex(0x2b2419);
-      this.hemiLight.intensity = 0.34;
+      fogColor = 0xb2c3d2;
+      fogDensity = 0.0034;
+      // Low afternoon sun: about 22 degrees up, so shadows run two and a half
+      // times the height of whatever casts them, and every face has a lit side
+      // and a shadow side instead of one even wash.
+      this.sunOffset.set(-124, 58, 92);
+      this.sunLight.color.setHex(0xffe3b6);
+      this.sunLight.intensity = 4.5;
+      // Shade is sky-lit, so it is cool, but not blue enough to tint the road.
+      this.hemiLight.color.setHex(0xb4bec6);
+      this.hemiLight.groundColor.setHex(0x3a332a);
+      this.hemiLight.intensity = 0.55;
       this.setGrade({
-        exposure: 1.02,
-        bloom: 0.3,
-        bloomThreshold: 1.3,
+        exposure: 1.06,
+        bloom: 0.26,
+        bloomThreshold: 1.35,
         rays: 0.42,
-        contrast: 1.15,
-        saturation: 0.97,
-        vignette: 0.22,
+        contrast: 1.18,
+        saturation: 0.93,
+        vignette: 0.24,
         grain: 0.012,
         lift: [0, 0, 0],
         gamma: 1.0,
@@ -682,11 +686,11 @@ export class KtaGameEngine {
       this.sunOffset.set(-80, 90, -60);
       this.sunLight.color.setHex(0xbfc8e2);
       this.sunLight.intensity = 1.35;
-      this.hemiLight.color.setHex(0x555f7d);
-      this.hemiLight.groundColor.setHex(0x20232b);
-      this.hemiLight.intensity = 1.1;
+      this.hemiLight.color.setHex(0x6b7891);
+      this.hemiLight.groundColor.setHex(0x2a2d33);
+      this.hemiLight.intensity = 1.3;
       this.setGrade({
-        exposure: 1.42,
+        exposure: 1.72,
         bloom: 0.34,
         bloomThreshold: 1.45,
         rays: 0.22,
@@ -710,7 +714,7 @@ export class KtaGameEngine {
       this.scene.environment = this.sky.envMap;
       // The procedural sky is dimmer than a studio HDRI, so lift the ambient
       // contribution to keep surfaces readable instead of muddy.
-      this.scene.environmentIntensity = mode === 'night' ? 1.35 : mode === 'day' ? 1.5 : 2.1;
+      this.scene.environmentIntensity = mode === 'night' ? 1.25 : mode === 'day' ? 1.05 : 1.2;
     }
 
     const wu = this.city?.waterUniforms;
@@ -729,6 +733,9 @@ export class KtaGameEngine {
     // Interior lights: dim in daylight, warm at dusk, brightest at night.
     if (this.city?.lightPoolMat) {
       this.city.lightPoolMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.16 : 0.42;
+    }
+    if (this.city?.shopPoolMat) {
+      this.city.shopPoolMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.18 : 0.5;
     }
     if (this.city?.roadPoolMat) {
       this.city.roadPoolMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.1 : 0.3;

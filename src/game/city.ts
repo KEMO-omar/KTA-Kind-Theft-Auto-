@@ -201,6 +201,8 @@ export interface BuiltCity {
   neonMats: THREE.MeshStandardMaterial[];
   windowLitMat: THREE.MeshStandardMaterial;
   lightPoolMat: THREE.MeshBasicMaterial;
+  /** Light a lit shop throws on the pavement; switched on by the time of day. */
+  shopPoolMat: THREE.MeshBasicMaterial | null;
   roadPoolMat: THREE.MeshBasicMaterial;
   lampGlowMat: THREE.MeshBasicMaterial;
   roadMats: THREE.MeshStandardMaterial[];
@@ -1596,6 +1598,10 @@ export function buildCityWorld(
     });
   });
 
+  // Filled in by the street-level pass below and handed back to the engine, so
+  // the time of day can switch the shop light pools on.
+  let shopPoolMat: THREE.MeshBasicMaterial | null = null;
+
   // ------------------------------------------------------------ street level
   // Every ordinary block gets a shopfront strip along its four edges. Nothing at
   // eye level was the biggest thing missing from the city.
@@ -1675,7 +1681,7 @@ export function buildCityWorld(
             closed: hash01(bx + i * 19, bz + 23) > 0.72,
             hasCounter: hash01(bx + i * 29, bz + 31) > 0.45,
             sign,
-            lit: hash01(bx + i * 43, bz + 47) > 0.62,
+            lit: hash01(bx + i * 43, bz + 47) > 0.45,
           };
           // Every edge faces the street that runs along it.
           slots.push({ ...slot, x: bx + t, z: bz - 21.5, yaw: Math.PI });
@@ -1749,8 +1755,35 @@ export function buildCityWorld(
       pool.trackMat(new THREE.MeshStandardMaterial({ map: makeSignTexture(i), roughness: 0.82 })),
     );
     const litMat = pool.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x3a2f24, emissive: 0xffb765, emissiveIntensity: 0.55, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0x3a2f24, emissive: 0xffb765, emissiveIntensity: 0.95, roughness: 0.9 }),
     );
+    // The light a lit shop throws onto the pavement in front of it. Additive, so
+    // it reads as spill and not as a painted patch.
+    // A soft round falloff, not a painted rectangle: light spill has no edge.
+    const poolCanvas = document.createElement('canvas');
+    poolCanvas.width = 128;
+    poolCanvas.height = 128;
+    const poolCtx = poolCanvas.getContext('2d')!;
+    const poolGrad = poolCtx.createRadialGradient(64, 64, 2, 64, 64, 64);
+    poolGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    poolGrad.addColorStop(0.45, 'rgba(255,255,255,0.4)');
+    poolGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    poolCtx.fillStyle = poolGrad;
+    poolCtx.fillRect(0, 0, 128, 128);
+    const poolTex = new THREE.CanvasTexture(poolCanvas);
+    poolTex.colorSpace = THREE.SRGBColorSpace;
+    shopPoolMat = pool.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: poolTex,
+        color: 0xffb765,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    ) as THREE.MeshBasicMaterial;
 
     // Shop glass is nearly black with a faint cool cast: you are looking into a
     // dim interior and the reflection does the work, not the colour.
@@ -1794,7 +1827,7 @@ export function buildCityWorld(
       wall: [], floor: [], counter: [], lamp: [],
       backer: [], shutter: [],
       sign0: [], sign1: [], sign2: [], sign3: [], sign4: [], sign5: [],
-      lit: [],
+      lit: [], pool: [],
     };
 
     for (const s of slots) {
@@ -1851,7 +1884,11 @@ export function buildCityWorld(
       add('floor', 0, 0.06, -1.3, 6.4, 0.12, 2.4);
       if (s.hasCounter) add('counter', -dx * 0.5, 0.55, -1.5, 2.4, 1.1, 0.7);
       add('lamp', 0, 2.34, -1.2, 1.2, 0.08, 0.3);
-      if (s.lit) add('lit', 0, 1.5, -2.36, 4.4, 1.7, 1);
+      if (s.lit) {
+        add('lit', 0, 1.5, -2.36, 4.4, 1.7, 1);
+        // Spill on the pavement, just outside the doorway.
+        add('pool', 0, 0.035, 0.9, 4.6, 0.02, 1.9);
+      }
     }
 
     const mats: Record<string, THREE.Material> = {
@@ -1862,6 +1899,7 @@ export function buildCityWorld(
       sign0: signMats[0], sign1: signMats[1], sign2: signMats[2],
       sign3: signMats[3], sign4: signMats[4], sign5: signMats[5],
       lit: litMat,
+      pool: shopPoolMat,
     };
 
     const dummy = new THREE.Object3D();
@@ -2096,10 +2134,12 @@ export function buildCityWorld(
     const paintMat = pool.trackMat(
       new THREE.MeshStandardMaterial({
         map: textures.paintDecal,
+        // Worn road paint: never the brightest thing in the frame.
+        color: 0xdedad0,
         transparent: true,
-        opacity: 0.82,
-        roughness: 0.62,
-        metalness: 0.02,
+        opacity: 0.5,
+        roughness: 0.75,
+        metalness: 0.0,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
@@ -2546,6 +2586,7 @@ export function buildCityWorld(
     neonMats,
     windowLitMat,
     lightPoolMat,
+    shopPoolMat,
     roadPoolMat,
     lampGlowMat,
     roadMats: [roadMatH, roadMatV, interMat],
