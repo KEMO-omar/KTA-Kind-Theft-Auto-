@@ -2155,7 +2155,23 @@ export class KtaGameEngine {
       return;
     }
     if (this.tryBuyFood()) return;
+    if (this.activeMission) {
+      this.showBanner(
+        this.language === 'ar' ? 'المهمة شغالة، كمّل على العلامة' : 'Mission in progress, follow the marker',
+        'info',
+        1.8,
+      );
+      return;
+    }
     this.tryStartNearbyMission();
+    if (this.activeMission) return;
+    this.showBanner(
+      this.language === 'ar'
+        ? 'مفيش حاجة هنا، قرّب من محل أو مهمة'
+        : 'Nothing here, get closer to a shop or a mission',
+      'info',
+      1.8,
+    );
   }
 
   public tryBuyFood(): boolean {
@@ -2360,7 +2376,14 @@ export class KtaGameEngine {
         best = v;
       }
     }
-    if (!best) return;
+    if (!best) {
+      this.showBanner(
+        this.language === 'ar' ? 'قرّب من العربية الأول' : 'Get closer to a vehicle first',
+        'info',
+        1.6,
+      );
+      return;
+    }
 
     // If hijacking a traffic bike, eject its visible rider onto the street as a fleeing NPC!
     if (best.trafficRider) {
