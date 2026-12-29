@@ -1023,7 +1023,7 @@ export function buildCityWorld(
       if (bx === 28 && bz === 84) {
         const lot = new THREE.Mesh(
           new THREE.BoxGeometry(40, 0.06, 40),
-          new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 }),
+          new THREE.MeshStandardMaterial({ color: 0x4a4a48, roughness: 0.9 }),
         );
         lot.position.set(bx, 0.22, bz);
         lot.receiveShadow = true;
@@ -1314,8 +1314,8 @@ export function buildCityWorld(
             accentColor: 0x14b8a6,
             accentHex: '#2dd4bf',
             bgHex: '#0f172a',
-            wallColor: 0x1e293b,
-            floorColor: 0x0f172a,
+            wallColor: 0xb7ad9e,
+            floorColor: 0x3a3630,
             logoSlot: textures.brandAssets.logoE,
             interiorPosterSlot: textures.brandAssets.amazonPoster,
             pool,
@@ -1678,7 +1678,11 @@ export function buildCityWorld(
           const sign = Math.floor(hash01(bx + i * 37, bz + 41) * 6) % 6;
           const slot: Omit<Slot, 'x' | 'z' | 'yaw'> = {
             // The band is painted in the same paint as the sign panel on it.
-            tone: new THREE.Color(SIGN_TEXT[sign][2]).getHex(),
+            // The sign's own dark background is right for the lettering panel,
+            // but as the fascia's paint it turned whole rows into navy blocks.
+            tone: new THREE.Color(SIGN_TEXT[sign][2])
+              .lerp(new THREE.Color(CITY_PALETTE.sand), 0.55)
+              .getHex(),
             doorSide: hash01(bx + i * 7, bz + 11) > 0.5 ? 1 : -1,
             pier: hash01(bx + i * 13, bz + 5) > 0.6,
             bandH: 0.42 + hash01(bx + i * 3, bz + 17) * 0.3,

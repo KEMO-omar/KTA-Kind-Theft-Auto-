@@ -605,7 +605,7 @@ export class KtaGameEngine {
     this.sunLight.shadow.radius = 3.5;
     // Shade is lit by the sky, not switched off: without this the buildings'
     // shadows read as holes cut in the road.
-    (this.sunLight.shadow as unknown as { intensity: number }).intensity = 0.62;
+    (this.sunLight.shadow as unknown as { intensity: number }).intensity = 0.38;
     this.sunLight.shadow.normalBias = 0.018;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);

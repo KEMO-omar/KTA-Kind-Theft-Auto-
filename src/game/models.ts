@@ -1744,7 +1744,9 @@ export function createRestaurantMesh(
   shopLogoSlot?: BrandAssetSlot,
 ): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+  // A shop wall is stucco, not slate: dark walls turned the whole row into
+  // black blocks in daylight. Warm off-white, with the dark kept for trim.
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd9c7a7, roughness: 0.82 });
   const awningMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0xfef08a,
