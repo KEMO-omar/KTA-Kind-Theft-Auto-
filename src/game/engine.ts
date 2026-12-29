@@ -1369,6 +1369,7 @@ export class KtaGameEngine {
       playerX: Math.round(this.getPlayerPosX() * 10) / 10,
       playerZ: Math.round(this.getPlayerPosZ() * 10) / 10,
       stats: { ...this.stats },
+      activeCheats: Array.from(this.activeCheats),
       savedAt: Date.now(),
     };
   }
@@ -1385,6 +1386,15 @@ export class KtaGameEngine {
     this.completedMissionIds = [...save.completedMissionIds];
     this.stats = { ...save.stats };
     this.applyTimeOfDay(save.timeOfDay);
+
+    // Restore cheat toggles that were on at save time. Unknown ids and the
+    // one-shot chaos mode are dropped, so an old save can never resurrect a
+    // cheat that no longer exists.
+    this.activeCheats.clear();
+    (save.activeCheats ?? []).forEach((id) => {
+      const known = CHEAT_CODES.find((c) => c.id === id);
+      if (known?.isToggle && id !== 'chaosmode') this.activeCheats.add(known.id);
+    });
 
     const col = this.resolveBuildingCollision(save.playerX, save.playerZ, 0.65);
     this.playerX = col.x;

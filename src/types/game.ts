@@ -165,5 +165,7 @@ export interface SavedGameState {
   playerX: number;
   playerZ: number;
   stats: HudSnapshot['stats'];
+  /** Cheat toggles that were on when the game was saved, restored on load. */
+  activeCheats?: string[];
   savedAt: number;
 }
