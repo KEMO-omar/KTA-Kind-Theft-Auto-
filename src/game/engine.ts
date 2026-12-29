@@ -607,18 +607,18 @@ export class KtaGameEngine {
       fogColor = 0xc0a893;
       fogDensity = 0.0021;
       this.sunOffset.set(130, 55, 45);
-      this.sunLight.color.setHex(0xffdcc2);
-      this.sunLight.intensity = 1.95;
-      this.hemiLight.color.setHex(0xbdd2ee);
-      this.hemiLight.groundColor.setHex(0x4a4238);
-      this.hemiLight.intensity = 0.95;
+      this.sunLight.color.setHex(0xffc78f);
+      this.sunLight.intensity = 2.7;
+      this.hemiLight.color.setHex(0x8fb0e0);
+      this.hemiLight.groundColor.setHex(0x3a2a1e);
+      this.hemiLight.intensity = 0.42;
       this.setGrade({
         exposure: 1.0,
         bloom: 0.34,
         bloomThreshold: 1.2,
         rays: 0.5,
-        contrast: 1.05,
-        saturation: 0.82,
+        contrast: 1.14,
+        saturation: 0.92,
         vignette: 0.26,
         grain: 0.014,
         lift: [0.004, 0.004, 0.006],
@@ -638,21 +638,22 @@ export class KtaGameEngine {
         haze: 0.22,
         envIntensity: 1,
       };
-      fogColor = 0xb4d2e6;
-      fogDensity = 0.0029;
-      this.sunOffset.set(70, 140, 80);
-      this.sunLight.color.setHex(0xfffbeb);
-      this.sunLight.intensity = 2.35;
-      this.hemiLight.color.setHex(0xe0f2fe);
-      this.hemiLight.groundColor.setHex(0x334155);
-      this.hemiLight.intensity = 0.82;
+      fogColor = 0xa9c6da;
+      fogDensity = 0.0022;
+      // Lower sun angle: longer shadows and a visible lit/shadow side on every face.
+      this.sunOffset.set(78, 92, 64);
+      this.sunLight.color.setHex(0xfff0d2);
+      this.sunLight.intensity = 3.7;
+      this.hemiLight.color.setHex(0x9cc0e8);
+      this.hemiLight.groundColor.setHex(0x2b2419);
+      this.hemiLight.intensity = 0.34;
       this.setGrade({
-        exposure: 0.98,
-        bloom: 0.26,
-        bloomThreshold: 1.25,
-        rays: 0.45,
-        contrast: 1.05,
-        saturation: 1.0,
+        exposure: 1.02,
+        bloom: 0.3,
+        bloomThreshold: 1.3,
+        rays: 0.42,
+        contrast: 1.15,
+        saturation: 0.97,
         vignette: 0.22,
         grain: 0.012,
         lift: [0, 0, 0],
@@ -1350,11 +1351,11 @@ export class KtaGameEngine {
       this.driveCamRelYaw -= dx * 0.0085;
       this.driveCamRecenterDelay = 2.0;
       const minPitch = this.drivenVehicle.kind === 'tank' || this.drivenVehicle.kind === 'heli' ? -0.45 : 0.05;
-      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0038, minPitch, 0.68);
+      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0038, minPitch, 0.85);
     } else {
       const sens = this.isAimActive() ? 0.0052 : 0.0082;
       this.cameraOrbitYaw -= dx * sens;
-      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * (sens * 0.55), -0.32, 0.72);
+      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * (sens * 0.55), -0.95, 0.95);
     }
   };
 
@@ -4858,7 +4859,12 @@ export class KtaGameEngine {
       // LOD: animate and show the real model near the player, fall back to the
       // primitive body far away so a street of pedestrians stays cheap.
       const near = dist < KtaGameEngine.NPC_MODEL_RANGE;
-      if (entry.instance.root.visible !== near) entry.instance.root.visible = near;
+      if (entry.instance.root.visible !== near) {
+        entry.instance.root.visible = near;
+        // The primitive body is hidden while the model is shown; bring it back as
+        // the far LOD instead of leaving the character with no body at all.
+        entry.instance.setPrimitiveVisible(!near);
+      }
       if (!near) continue;
       const speed = pos ? (pos.dead ? 0 : pos.speed) : 0;
       entry.instance.update(dt, speed);
@@ -5389,7 +5395,10 @@ export class KtaGameEngine {
     this.camera.position.lerp(_vec3A, 1 - Math.exp(-(aiming ? 15 : 10) * dt));
 
     const lookHeight = (aiming ? 1.48 : 1.38) * this.currentPlayerScale;
-    _vec3B.set(px + rightX * shoulderOffset, py + lookHeight, pz + rightZ * shoulderOffset);
+    // Pitch has to move the look target, not only the camera, or the view stays
+    // pinned to the player and the sky is unreachable.
+    const pitchLook = -Math.sin(this.cameraPitch) * dist * 0.95;
+    _vec3B.set(px + rightX * shoulderOffset, py + lookHeight + pitchLook, pz + rightZ * shoulderOffset);
     this.camera.lookAt(_vec3B);
     this.applyCameraShakeOffset();
   }

@@ -94,6 +94,8 @@ export interface CharacterInstance {
   update: (dt: number, speed: number) => void;
   /** Force a pose regardless of speed (used while entering vehicles etc.). */
   setPose: (pose: CharacterPose) => void;
+  /** Show or hide the primitive body this model replaced (far LOD / fallback). */
+  setPrimitiveVisible: (visible: boolean) => void;
   dispose: () => void;
 }
 
@@ -148,12 +150,17 @@ export function createCharacterInstance(
     mixer.update(dt);
   };
 
+  const primitiveMeshes: THREE.Mesh[] = [];
+  const setPrimitiveVisible = (visible: boolean) => {
+    primitiveMeshes.forEach((mesh) => (mesh.visible = visible));
+  };
+
   const dispose = () => {
     mixer.stopAllAction();
     root.remove(body);
   };
 
-  return { root, update, setPose: play, dispose };
+  return { root, update, setPose: play, setPrimitiveVisible, dispose };
 }
 
 /**
@@ -163,12 +170,17 @@ export function createCharacterInstance(
  */
 export function attachInstanceToRig(rigGroup: THREE.Group, instance: CharacterInstance) {
   // The primitive body is nested inside limb pivot groups, so hide recursively.
+  const hidden: THREE.Mesh[] = [];
   rigGroup.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
     const mat = mesh.material as THREE.Material | THREE.Material[];
     const transparent = Array.isArray(mat) ? mat.some((m) => m.transparent) : Boolean(mat && mat.transparent);
-    if (!transparent) mesh.visible = false;
+    if (!transparent) {
+      mesh.visible = false;
+      hidden.push(mesh);
+    }
   });
+  instance.setPrimitiveVisible = (visible: boolean) => hidden.forEach((m) => (m.visible = visible));
   rigGroup.add(instance.root);
 }

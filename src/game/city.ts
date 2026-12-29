@@ -666,7 +666,7 @@ export function buildCityWorld(
       normalMap: useNormals ? withRepeat(textures.grassNormal, 22, 22) : null,
       normalScale: new THREE.Vector2(0.5, 0.5),
       roughness: 0.94,
-      color: new THREE.Color(0xd7dcc8),
+      color: new THREE.Color(0xaeb89a),
     }),
   );
   const roofMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
@@ -2141,6 +2141,8 @@ export function buildCityWorld(
       const merged = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
       if (!merged) return;
+      merged.computeBoundingSphere();
+      merged.computeBoundingBox();
       const mesh = new THREE.Mesh(merged, material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -2153,6 +2155,16 @@ export function buildCityWorld(
       mergedCount += list.length - 1;
     });
     if (mergedCount > 0) console.info(`[city] merged ${mergedCount} static wall/roof meshes`);
+    // An InstancedMesh is frustum-culled against its *base* geometry bounds, so a
+    // city-wide instanced buffer disappears as soon as the origin piece leaves the
+    // view. Disable culling for them; they are few draw calls each.
+    scene.traverse((o) => {
+      const inst = o as THREE.InstancedMesh;
+      if (inst.isInstancedMesh) {
+        inst.frustumCulled = false;
+        if (!inst.geometry.boundingSphere) inst.geometry.computeBoundingSphere();
+      }
+    });
   }
 
   return {
