@@ -471,23 +471,25 @@ function makeSidewalkCanvas(): HTMLCanvasElement {
   const rng = makeRng(777);
   const slab = size / 4;
 
-  // Concrete slabs, each with its own tone.
+  // Concrete slabs. Uniform is the goal: the pavement should never draw the
+  // eye. A narrow tone range per slab and one faint joint, nothing else.
   for (let y = 0; y < 4; y++) {
     for (let x = 0; x < 4; x++) {
-      const v = 158 + Math.floor(rng() * 26);
-      ctx.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
+      const v = 170 + Math.floor(rng() * 12);
+      ctx.fillStyle = `rgb(${v},${v - 3},${v - 9})`;
       ctx.fillRect(x * slab, y * slab, slab, slab);
-      for (let i = 0; i < 220; i++) {
-        const g = v - 12 + Math.floor(rng() * 26);
-        ctx.fillStyle = `rgba(${g},${g - 4},${g - 10},0.6)`;
-        ctx.fillRect(x * slab + rng() * slab, y * slab + rng() * slab, 1.6, 1.6);
+      for (let i = 0; i < 140; i++) {
+        const g = v - 5 + Math.floor(rng() * 10);
+        ctx.fillStyle = `rgba(${g},${g - 3},${g - 8},0.45)`;
+        ctx.fillRect(x * slab + rng() * slab, y * slab + rng() * slab, 1.4, 1.4);
       }
     }
   }
 
-  // Deep joints between slabs (they catch the light through the normal map).
-  ctx.strokeStyle = 'rgba(96, 90, 80, 0.55)';
-  ctx.lineWidth = 2;
+  // One faint joint between slabs. The normal map is built from this same
+  // canvas, so the joint still catches the light without a drawn line.
+  ctx.strokeStyle = 'rgba(132, 128, 120, 0.28)';
+  ctx.lineWidth = 1.5;
   for (let i = 0; i <= 4; i++) {
     ctx.beginPath();
     ctx.moveTo(i * slab, 0);
@@ -498,29 +500,9 @@ function makeSidewalkCanvas(): HTMLCanvasElement {
     ctx.lineTo(size, i * slab);
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(196, 200, 206, 0.35)';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i <= 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(i * slab + 2.5, 0);
-    ctx.lineTo(i * slab + 2.5, size);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, i * slab + 2.5);
-    ctx.lineTo(size, i * slab + 2.5);
-    ctx.stroke();
-  }
 
-  // Stains, gum, and the odd crack.
-  for (let i = 0; i < 26; i++) {
-    ctx.fillStyle = `rgba(40, 40, 44, ${0.05 + rng() * 0.12})`;
-    ctx.beginPath();
-    ctx.ellipse(rng() * size, rng() * size, 6 + rng() * 26, 4 + rng() * 18, rng() * 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (let i = 0; i < 5; i++) {
-    drawCrack(ctx, rng() * size, rng() * size, 40 + rng() * 70, rng() * Math.PI * 2, 1.2, 1, rng);
-  }
+  // No stains and no cracks. A dark blotch reads as a splotch at gameplay
+  // distance and a drawn squiggle reads as a pen scratch, not concrete.
   return c;
 }
 
