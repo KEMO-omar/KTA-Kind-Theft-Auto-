@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WALL_TINTS, CITY_PALETTE } from './palette';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
@@ -293,7 +294,8 @@ export function buildCityWorld(
         roughnessMap: useNormals ? w.roughnessMap : null,
         roughness: 0.92,
         metalness: 0.02,
-        color: new THREE.Color().setHSL(0.08 + i * 0.02, 0.05 + i * 0.03, 0.62 + i * 0.04),
+        // Closed palette: off-white, sand, ochre and cement, never a random hue.
+        color: new THREE.Color(WALL_TINTS[i % WALL_TINTS.length]),
       }),
     ),
   );
@@ -756,8 +758,8 @@ export function buildCityWorld(
         const spire = new THREE.Mesh(
           new THREE.OctahedronGeometry(1.4, 0),
           new THREE.MeshStandardMaterial({
-            color: 0xfacc15,
-            emissive: 0xf59e0b,
+            color: CITY_PALETTE.ochre,
+            emissive: CITY_PALETTE.ochre,
             emissiveIntensity: 0.5,
             metalness: 0.8,
             roughness: 0.2,

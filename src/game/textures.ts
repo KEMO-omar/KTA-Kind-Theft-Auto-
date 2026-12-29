@@ -637,13 +637,14 @@ function makeRoofTileCanvas(): HTMLCanvasElement {
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#9a3412';
+  // Fired clay, muted: terracotta and dust rather than postcard orange.
+  ctx.fillStyle = '#8a5544';
   ctx.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 128; y += 16) {
-    ctx.fillStyle = '#7c2d12';
+    ctx.fillStyle = '#71463a';
     ctx.fillRect(0, y, 128, 3);
     for (let x = y % 32 === 0 ? 0 : 8; x < 128; x += 16) {
-      ctx.fillStyle = '#c2410c';
+      ctx.fillStyle = '#a9694f';
       ctx.fillRect(x + 2, y + 4, 12, 10);
     }
   }

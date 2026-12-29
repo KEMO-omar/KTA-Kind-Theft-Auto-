@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FOLIAGE } from './palette';
 import { ShopOption, VehicleKind, WeaponId } from '../types/game';
 import { BrandAssetSlot, makeShopSignTexture } from './textures';
 import { applyEdgeWear } from './materials';
@@ -111,9 +112,9 @@ export class ModelAssetPool {
       }),
     );
     this.trunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x78553a, roughness: 0.9 }));
-    this.palmLeafMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x2f855a, roughness: 0.65, side: THREE.DoubleSide }));
-    this.canopyMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.78 }));
-    this.palmLeafLightMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x4f9d6a, roughness: 0.6 }));
+    this.palmLeafMat = this.trackMat(new THREE.MeshStandardMaterial({ color: FOLIAGE.palm, roughness: 0.65, side: THREE.DoubleSide }));
+    this.canopyMat = this.trackMat(new THREE.MeshStandardMaterial({ color: FOLIAGE.canopy, roughness: 0.78 }));
+    this.palmLeafLightMat = this.trackMat(new THREE.MeshStandardMaterial({ color: FOLIAGE.palmLight, roughness: 0.6 }));
     this.redHydrantMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.4 }));
     this.trashMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65 }));
     this.coneOrangeMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 }));
@@ -1209,7 +1210,7 @@ export function createHouseLOD(
     emissiveIntensity: 0.55,
     roughness: 0.2,
   });
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.88 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: FOLIAGE.hedge, roughness: 0.88 });
   if (pool) {
     pool.trackMat(wallMat);
     pool.trackMat(roofMat);
@@ -1512,7 +1513,7 @@ export function createCafeSet(umbrellaColor: number): THREE.Group {
 export function createPalmTreeLOD(scale = 1, pool?: ModelAssetPool): THREE.LOD {
   const lod = new THREE.LOD();
   const trunkMat = pool?.trunkMat ?? new THREE.MeshStandardMaterial({ color: 0x78553a, roughness: 0.9 });
-  const leafMat = pool?.palmLeafMat ?? new THREE.MeshStandardMaterial({ color: 0x2f855a, roughness: 0.65, side: THREE.DoubleSide });
+  const leafMat = pool?.palmLeafMat ?? new THREE.MeshStandardMaterial({ color: FOLIAGE.palm, roughness: 0.65, side: THREE.DoubleSide });
 
   const high = new THREE.Group();
   const segs = 5;
@@ -1584,7 +1585,7 @@ export function createPalmTreeLOD(scale = 1, pool?: ModelAssetPool): THREE.LOD {
 export function createParkTreeLOD(scale = 1, pool?: ModelAssetPool): THREE.LOD {
   const lod = new THREE.LOD();
   const trunkMat = pool?.trunkMat ?? new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
-  const canopyMat = pool?.canopyMat ?? new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.78 });
+  const canopyMat = pool?.canopyMat ?? new THREE.MeshStandardMaterial({ color: FOLIAGE.canopy, roughness: 0.78 });
 
   const high = new THREE.Group();
   const trunk = new THREE.Mesh(pool?.parkTrunkGeo ?? new THREE.CylinderGeometry(0.24, 0.34, 2.4, 6), trunkMat);
