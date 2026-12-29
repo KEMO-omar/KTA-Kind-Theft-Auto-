@@ -6,9 +6,12 @@ import { makeRng } from './noise';
 import {
   createAspectBillboard,
   createAspectTexturedPlane,
+  createAtmKiosk,
   createAutoGarageBay,
   createBreakableProp,
+  createBusStopShelter,
   createCafeSet,
+  createCityOverpass,
   createEgyptFlagPole,
   createEnterableInteriorBuilding,
   createHouseLOD,
@@ -16,19 +19,33 @@ import {
   createParkTreeLOD,
   createPickupMesh,
   createRestaurantMesh,
+  createRooftopDetails,
+  createRooftopHelipad,
+  createSpeedBump,
   createStreetFestiveBanner,
   createStreetLampLOD,
   createStuntRamp,
+  createSuspensionBridge,
   createTrafficLight,
   createWallBanner,
   EnterableInteriorResult,
   ModelAssetPool,
 } from './models';
 
-export const ROAD_CENTERS = [-112, -56, 0, 56, 112];
-export const BLOCK_CENTERS = [-84, -28, 28, 84];
+export const ROAD_CENTERS = [-168, -112, -56, 0, 56, 112, 168];
+export const BLOCK_CENTERS = [-140, -84, -28, 28, 84, 140];
 export const ROAD_WIDTH = 12;
-export const WORLD_LIMIT = 132;
+export const WORLD_LIMIT = 188;
+export const WORLD_MIN_X = -188;
+export const WORLD_MAX_X = 310;
+export const WORLD_LIMIT_Z = 188;
+export const MAINLAND_SHORE_X = 186;
+export const ISLAND_BOUNDS = {
+  minX: 244,
+  maxX: 308,
+  minZ: -132,
+  maxZ: 132,
+};
 
 export interface BuildingCollider {
   x: number;
@@ -36,8 +53,45 @@ export interface BuildingCollider {
   w: number;
   d: number;
   h: number;
+  roofY?: number;
   isHouse?: boolean;
 }
+
+export interface RooftopSurface {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  y: number;
+}
+
+export interface BridgeDeckCollider {
+  centerX: number;
+  centerZ: number;
+  axis: 'x' | 'z';
+  flatLen: number;
+  rampLen: number;
+  width: number;
+  deckY: number;
+  kind: 'suspension' | 'overpass';
+}
+
+export interface BridgeMapRect {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  kind: 'suspension' | 'overpass';
+}
+
+export const BRIDGE_MAP_RECTS: BridgeMapRect[] = [
+  // Twin Suspension Bridges crossing the sea channel cleanly between x=175 and x=257
+  { x: 216, z: -56, w: 82, d: 12, kind: 'suspension' },
+  { x: 216, z: 56, w: 82, d: 12, kind: 'suspension' },
+  // Elevated Downtown City Overpasses (ramps land cleanly between intersections)
+  { x: -56, z: 0, w: 92, d: 11, kind: 'overpass' },
+  { x: 56, z: -56, w: 11, d: 92, kind: 'overpass' },
+];
 
 export interface RampCollider {
   x: number;
@@ -53,6 +107,7 @@ export interface WorldPickup {
   kind: 'health' | 'armor' | 'cash' | 'wanted';
   x: number;
   z: number;
+  y?: number;
   mesh: THREE.Group;
   cooldown: number;
   temporary?: boolean;
@@ -101,8 +156,23 @@ export interface GaragePad {
   z: number;
 }
 
+export interface SpeedBumpSpot {
+  x: number;
+  z: number;
+  axis: 'x' | 'z';
+}
+
+export interface AtmSpot {
+  id: string;
+  x: number;
+  z: number;
+  cooldown: number;
+}
+
 export interface BuiltCity {
   buildings: BuildingCollider[];
+  rooftops: RooftopSurface[];
+  bridges: BridgeDeckCollider[];
   ramps: RampCollider[];
   pickups: WorldPickup[];
   restaurants: RestaurantSpot[];
@@ -110,6 +180,8 @@ export interface BuiltCity {
   missionSpots: MissionSpot[];
   interiors: EnterableInteriorResult[];
   garagePads: GaragePad[];
+  speedBumps: SpeedBumpSpot[];
+  atms: AtmSpot[];
   lampBulbMats: THREE.MeshStandardMaterial[];
   buildingMats: THREE.MeshStandardMaterial[];
   neonMats: THREE.MeshStandardMaterial[];
@@ -149,6 +221,8 @@ export function buildCityWorld(
 ): BuiltCity {
   const pool = new ModelAssetPool();
   const buildings: BuildingCollider[] = [];
+  const rooftops: RooftopSurface[] = [];
+  const bridges: BridgeDeckCollider[] = [];
   const ramps: RampCollider[] = [];
   const pickups: WorldPickup[] = [];
   const restaurants: RestaurantSpot[] = [];
@@ -156,6 +230,8 @@ export function buildCityWorld(
   const missionSpots: MissionSpot[] = [];
   const interiors: EnterableInteriorResult[] = [];
   const garagePads: GaragePad[] = [];
+  const speedBumps: SpeedBumpSpot[] = [];
+  const atms: AtmSpot[] = [];
   const lampBulbMats: THREE.MeshStandardMaterial[] = [];
   const neonMats: THREE.MeshStandardMaterial[] = [];
   const lightPoolPositions: [number, number][] = [];
@@ -169,6 +245,13 @@ export function buildCityWorld(
   const flagUniforms: Array<{ value: number }> = [];
   const glowMeshes: THREE.Object3D[] = [];
   const useNormals = options.normalMaps;
+
+  const addBuilding = (b: BuildingCollider) => {
+    const roofY = b.roofY ?? 0.2 + b.h + 0.6;
+    const entry: BuildingCollider = { ...b, roofY };
+    buildings.push(entry);
+    rooftops.push({ x: b.x, z: b.z, w: b.w + 0.4, d: b.d + 0.4, y: roofY });
+  };
 
   const buildingMats = textures.facades.map((f) =>
     pool.trackMat(
@@ -239,7 +322,7 @@ export function buildCityWorld(
   baseGround.receiveShadow = true;
   scene.add(baseGround);
 
-  // Beach & Ocean
+  // Mainland Beach & Sea Channel + Open Ocean
   const sandMesh = new THREE.Mesh(
     pool.trackGeo(new THREE.PlaneGeometry(46, 800)),
     pool.trackMat(
@@ -252,7 +335,7 @@ export function buildCityWorld(
     ),
   );
   sandMesh.rotation.x = -Math.PI / 2;
-  sandMesh.position.set(140, -0.02, 0);
+  sandMesh.position.set(181, -0.02, 0);
   sandMesh.receiveShadow = true;
   scene.add(sandMesh);
 
@@ -265,20 +348,152 @@ export function buildCityWorld(
   waterMesh.frustumCulled = false;
   scene.add(waterMesh);
 
-  // Waterfront boardwalk + umbrellas
+  // Waterfront Corniche Boardwalk along x = 178.5 (east of 168 road)
   const boardwalk = new THREE.Mesh(
-    pool.trackGeo(new THREE.BoxGeometry(7, 0.25, 250)),
+    pool.trackGeo(new THREE.BoxGeometry(6.5, 0.25, 360)),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x926239, roughness: 0.85 })),
   );
-  boardwalk.position.set(123.5, 0.08, 0);
+  boardwalk.position.set(178.5, 0.08, 0);
   boardwalk.receiveShadow = true;
   scene.add(boardwalk);
 
-  [-68, -42, -16, 16, 42, 68].forEach((cz, idx) => {
+  [-142, -108, -82, -26, 0, 26, 82, 108, 142].forEach((cz, idx) => {
     const cafe = createCafeSet(idx % 2 === 0 ? 0xf59e0b : 0x0d9488);
-    cafe.position.set(123.5, 0.2, cz);
+    cafe.position.set(178.5, 0.2, cz);
     scene.add(cafe);
   });
+
+  // Palm Island ("جزيرة النخيل") across the sea channel at x = 244..308
+  const islandSand = new THREE.Mesh(
+    pool.trackGeo(new THREE.BoxGeometry(66, 0.4, 268)),
+    pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.sand, roughness: 0.9 })),
+  );
+  islandSand.position.set(276, -0.1, 0);
+  islandSand.receiveShadow = true;
+  scene.add(islandSand);
+
+  const islandLawn = new THREE.Mesh(
+    pool.trackGeo(new THREE.BoxGeometry(56, 0.2, 246)),
+    pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.88 })),
+  );
+  islandLawn.position.set(276, 0.06, 0);
+  islandLawn.receiveShadow = true;
+  scene.add(islandLawn);
+
+  const islandAsphaltMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.roadV, roughness: 0.85 }));
+  const islandRoadNS = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(12, 0.14, 234)), islandAsphaltMat);
+  islandRoadNS.position.set(264, 0.12, 0);
+  islandRoadNS.receiveShadow = true;
+  scene.add(islandRoadNS);
+
+  [-56, 56].forEach((bz) => {
+    const link = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(46, 0.14, 12)), islandAsphaltMat);
+    link.position.set(269, 0.12, bz);
+    link.receiveShadow = true;
+    scene.add(link);
+  });
+
+  // 2 Suspension Bridges connecting Mainland Corniche (x=175) to Palm Island (x=257)
+  [
+    { cx: 216, cz: -56 },
+    { cx: 216, cz: 56 },
+  ].forEach((sb) => {
+    const bridge = createSuspensionBridge(sb.cx, sb.cz, 82, 12, 3.4, pool);
+    scene.add(bridge);
+    bridges.push({
+      centerX: sb.cx,
+      centerZ: sb.cz,
+      axis: 'x',
+      flatLen: 50,
+      rampLen: 16,
+      width: 12,
+      deckY: 3.4,
+      kind: 'suspension',
+    });
+  });
+
+  // 2 Elevated City Overpasses ("كباري علوية") drivable on top AND open underneath
+  [
+    { cx: -56, cz: 0, axis: 'x' as const },
+    { cx: 56, cz: -56, axis: 'z' as const },
+  ].forEach((ov) => {
+    const overpass = createCityOverpass(ov.cx, ov.cz, ov.axis, 36, 28, 11, 6.2, pool);
+    scene.add(overpass);
+    bridges.push({
+      centerX: ov.cx,
+      centerZ: ov.cz,
+      axis: ov.axis,
+      flatLen: 36,
+      rampLen: 28,
+      width: 11,
+      deckY: 6.2,
+      kind: 'overpass',
+    });
+  });
+
+  // Palm Island Resort Towers, Helipad, Villas, Flag & Stunt Ramps
+  const resortBuildings = [
+    { x: 290, z: -86, w: 18, d: 20, h: 32, helipad: true },
+    { x: 290, z: 0, w: 20, d: 24, h: 24, helipad: true },
+    { x: 290, z: 86, w: 18, d: 20, h: 30, helipad: false },
+  ];
+  resortBuildings.forEach((rb, rIdx) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(rb.w, rb.h, rb.d), buildingMats[(rIdx + 1) % buildingMats.length]);
+    mesh.position.set(rb.x, 0.2 + rb.h / 2, rb.z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    const cap = new THREE.Mesh(
+      new THREE.BoxGeometry(rb.w + 0.5, 0.6, rb.d + 0.5),
+      pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })),
+    );
+    cap.position.set(rb.x, 0.2 + rb.h + 0.3, rb.z);
+    scene.add(mesh, cap);
+    const roofY = 0.2 + rb.h + 0.6;
+    if (rb.helipad) {
+      const pad = createRooftopHelipad(10, pool);
+      pad.position.set(rb.x, roofY, rb.z);
+      scene.add(pad);
+    } else {
+      const rp = createRooftopDetails(rb.w, rb.d, roofY, pool);
+      rp.position.set(rb.x, 0, rb.z);
+      scene.add(rp);
+    }
+    const adFace = createWallBanner(rIdx === 0 ? textures.brandAssets.alarabiyaAd : textures.brandAssets.ogBanner, 4.4, false);
+    adFace.position.set(rb.x - rb.w / 2 - 0.1, 10, rb.z);
+    adFace.rotation.y = -Math.PI / 2;
+    scene.add(adFace);
+    addBuilding({ x: rb.x, z: rb.z, w: rb.w, d: rb.d, h: rb.h, roofY });
+  });
+
+  // Palm Island Houses + Egyptian Flag + Stunt Ramps
+  [-28, 28].forEach((vz, vIdx) => {
+    const houseLod = createHouseLOD(textures.houseWall, textures.roofTile, vIdx === 0 ? 0xfef3c7 : 0xd1fae5, true, pool);
+    houseLod.position.set(288, 0.2, vz);
+    houseLod.rotation.y = -Math.PI / 2;
+    scene.add(houseLod);
+    lods.push(houseLod);
+    addBuilding({ x: 288, z: vz, w: 10.2, d: 11.6, h: 7, roofY: 7.4, isHouse: true });
+  });
+
+  const islandFlag = createEgyptFlagPole(textures.egyptFlag, 1.4, flagUniforms, pool);
+  islandFlag.position.set(274, 0.2, 0);
+  scene.add(islandFlag);
+
+  const islandRamp = createStuntRamp();
+  islandRamp.position.set(264, 0.2, -16);
+  islandRamp.rotation.y = 0;
+  scene.add(islandRamp);
+  ramps.push({ x: 264, z: -16, yaw: 0, width: 5.5, length: 7.5, height: 2.3 });
+
+  for (let pz = -115; pz <= 115; pz += 26) {
+    const pW = createPalmTreeLOD(1.15, pool);
+    pW.position.set(250, 0.16, pz);
+    const pE = createPalmTreeLOD(1.15, pool);
+    pE.position.set(303, 0.16, pz);
+    scene.add(pW, pE);
+    lods.push(pW, pE);
+  }
+  // Helipad ready for interactive flyable helicopter spawned in engine!
 
   // Roads (shared PlaneGeometries & Materials)
   const roadMatH = pool.trackMat(
@@ -348,7 +563,7 @@ export function buildCityWorld(
       inter.receiveShadow = true;
       scene.add(inter);
 
-      if (Math.abs(rx) <= 56 && Math.abs(rz) <= 56) {
+      if (Math.abs(rx) <= 112 && Math.abs(rz) <= 112) {
         const tl = createTrafficLight(pool);
         tl.position.set(rx - 7.5, 0.2, rz - 7.5);
         scene.add(tl);
@@ -356,12 +571,12 @@ export function buildCityWorld(
     }
   }
 
-  // Festive & Ad Street Banners along Main Boulevards
+  // Festive & Ad Street Banners along Main Boulevards (clear of elevated overpasses)
   const festivePlacements = [
     { slot: textures.brandAssets.eidBanner, x: -28, z: -56, ry: Math.PI / 2 },
     { slot: textures.brandAssets.festiveBanner, x: 28, z: -56, ry: Math.PI / 2 },
-    { slot: textures.brandAssets.alarabiyaAd, x: 56, z: -28, ry: 0 },
-    { slot: textures.brandAssets.rowadAd, x: -56, z: 28, ry: 0 },
+    { slot: textures.brandAssets.alarabiyaAd, x: 112, z: -28, ry: 0 },
+    { slot: textures.brandAssets.rowadAd, x: -56, z: 84, ry: 0 },
   ];
   festivePlacements.forEach((fp) => {
     const arch = createStreetFestiveBanner(fp.slot, 12.6, 2.6, pool);
@@ -370,10 +585,67 @@ export function buildCityWorld(
     scene.add(arch);
   });
 
+  // Realistic Speed Bumps ("مطبات صناعية")
+  const bumpDefs: SpeedBumpSpot[] = [
+    { x: -84, z: 56, axis: 'z' },
+    { x: -28, z: 56, axis: 'z' },
+    { x: -28, z: -56, axis: 'z' },
+    { x: 0, z: -28, axis: 'x' },
+    { x: 112, z: 28, axis: 'x' },
+  ];
+  bumpDefs.forEach((bd) => {
+    const bump = createSpeedBump(11.4, pool);
+    bump.position.set(bd.x, 0.04, bd.z);
+    if (bd.axis === 'x') bump.rotation.y = Math.PI / 2;
+    scene.add(bump);
+    speedBumps.push(bd);
+  });
+
+  // Realistic Bus Stop Shelters with Lightbox Framed Posters
+  const busStops = [
+    { x: -6, z: -20, ry: -Math.PI / 2, slot: textures.brandAssets.poster1 },
+    { x: 6, z: 20, ry: Math.PI / 2, slot: textures.brandAssets.poster2 },
+    { x: 62, z: -18, ry: Math.PI / 2, slot: textures.brandAssets.fbBanner1 },
+    { x: -62, z: 18, ry: -Math.PI / 2, slot: textures.brandAssets.amazonPoster },
+  ];
+  busStops.forEach((bs) => {
+    const shelter = createBusStopShelter(bs.slot, pool);
+    shelter.position.set(bs.x, 0.2, bs.z);
+    shelter.rotation.y = bs.ry;
+    scene.add(shelter);
+  });
+
+  // Realistic Downtown ATMs ("ماكينات صراف آلي")
+  const atmDefs = [
+    { id: 'atm-1', x: -7, z: -22, ry: Math.PI / 2 },
+    { id: 'atm-2', x: 7, z: 22, ry: -Math.PI / 2 },
+    { id: 'atm-3', x: -50, z: 6, ry: 0 },
+  ];
+  atmDefs.forEach((ad) => {
+    const kiosk = createAtmKiosk(pool);
+    kiosk.position.set(ad.x, 0.2, ad.z);
+    kiosk.rotation.y = ad.ry;
+    scene.add(kiosk);
+    atms.push({ id: ad.id, x: ad.x, z: ad.z, cooldown: 0 });
+  });
+
   const registerInterior = (res: EnterableInteriorResult) => {
     scene.add(res.group);
     interiors.push(res);
-    res.wallColliders.forEach((wc) => buildings.push(wc));
+    const isPolice = res.kind === 'police';
+    const isHospital = res.kind === 'hospital';
+    const roofTopY = isPolice ? 6.78 : isHospital ? 6.18 : 5.18;
+    const w = res.kind === 'house' ? 11.6 : isPolice ? 26.0 : isHospital ? 13.6 : 10.6;
+    const d = res.kind === 'house' ? 9.6 : isPolice ? 22.0 : isHospital ? 11.2 : 8.8;
+    res.wallColliders.forEach((wc) => buildings.push({ ...wc, roofY: roofTopY }));
+    const cx = (res.bounds.minX + res.bounds.maxX) * 0.5;
+    const cz = (res.bounds.minZ + res.bounds.maxZ) * 0.5;
+    rooftops.push({ x: cx, z: cz, w: w + 0.5, d: d + 0.5, y: roofTopY });
+    if (isPolice || isHospital) {
+      const pad = createRooftopHelipad(isPolice ? 11.5 : 7.2, pool);
+      pad.position.set(cx, roofTopY, cz - 0.8);
+      scene.add(pad);
+    }
   };
 
   // Sidewalks, Curbs, Blocks & Street Props
@@ -451,7 +723,7 @@ export function buildCityWorld(
       addProp((ix + iz) % 2 === 0 ? 'cone' : 'bench', bx + 18, bz - 16, Math.PI / 2);
 
       // 1. Main Liberty Square & Fountain Park (-28, -28) -> Raised Egyptian Flag!
-      if (ix === 1 && iz === 1) {
+      if (bx === -28 && bz === -28) {
         const lawn = new THREE.Mesh(new THREE.BoxGeometry(38, 0.08, 38), grassMat);
         lawn.position.set(bx, 0.22, bz);
         lawn.receiveShadow = true;
@@ -479,7 +751,7 @@ export function buildCityWorld(
         );
         spire.position.set(bx, 2.4, bz);
         scene.add(basin, poolWater, spire);
-        buildings.push({ x: bx, z: bz, w: 11, d: 11, h: 3 });
+        addBuilding({ x: bx, z: bz, w: 11, d: 11, h: 3, roofY: 1.1 });
 
         // Prominent Egyptian Flagpole + Official Frame + Ad Stand in Main Square!
         const squareFlag = createEgyptFlagPole(textures.egyptFlag, 1.35, flagUniforms, pool);
@@ -515,7 +787,7 @@ export function buildCityWorld(
       }
 
       // 2. City School ("مدرسة عبقرينو الثانوية") at (-28, -84) -> Egyptian Flag + Square Fence Banners
-      if (ix === 1 && iz === 0) {
+      if (bx === -28 && bz === -84) {
         const yard = new THREE.Mesh(new THREE.BoxGeometry(40, 0.08, 40), sidewalkMat);
         yard.position.set(bx, 0.22, bz);
         yard.receiveShadow = true;
@@ -527,7 +799,7 @@ export function buildCityWorld(
         schoolMain.castShadow = true;
         schoolMain.receiveShadow = true;
         scene.add(schoolMain);
-        buildings.push({ x: bx, z: bz - 8, w: 26, d: 12, h: 9, isHouse: true });
+        addBuilding({ x: bx, z: bz - 8, w: 26, d: 12, h: 9, roofY: 9.2, isHouse: true });
 
         // School Entrance + Egyptian Flag in Courtyard
         const schoolFlag = createEgyptFlagPole(textures.egyptFlag, 1.25, flagUniforms, pool);
@@ -560,7 +832,7 @@ export function buildCityWorld(
       }
 
       // 3. Government Office Complex ("المجمع الحكومي") at (-84, 84) -> Prominent Egyptian Flags!
-      if (ix === 0 && iz === 3) {
+      if (bx === -84 && bz === 84) {
         const plaza = new THREE.Mesh(new THREE.BoxGeometry(40, 0.08, 40), sidewalkMat);
         plaza.position.set(bx, 0.22, bz);
         plaza.receiveShadow = true;
@@ -572,7 +844,7 @@ export function buildCityWorld(
         govBody.castShadow = true;
         govBody.receiveShadow = true;
         scene.add(govBody);
-        buildings.push({ x: bx, z: bz - 3, w: 24, d: 18, h: 15 });
+        addBuilding({ x: bx, z: bz - 3, w: 24, d: 18, h: 15, roofY: 15.2 });
 
         // Classical Columns
         const colGeo = pool.trackGeo(new THREE.CylinderGeometry(0.45, 0.5, 9, 8));
@@ -604,8 +876,13 @@ export function buildCityWorld(
         return;
       }
 
-      // 4. Residential Coastal Houses + Enterable Player Safehouse ("بيت البطل") in block (-84, -28)!
-      if ((ix === 0 && (iz === 0 || iz === 1)) || (ix === 3 && iz === 0)) {
+      // 4. Residential Coastal & Outer-Ring Villas + Enterable Player Safehouse ("بيت البطل") in block (-84, -28)!
+      if (
+        (bx === -84 && (bz === -84 || bz === -28)) ||
+        (bx === 84 && bz === -84) ||
+        (bx === -140 && (bz === -84 || bz === 28 || bz === 84)) ||
+        (bx === 140 && (bz === -84 || bz === 84))
+      ) {
         const yard = new THREE.Mesh(new THREE.BoxGeometry(39, 0.08, 39), grassMat);
         yard.position.set(bx, 0.22, bz);
         yard.receiveShadow = true;
@@ -619,7 +896,7 @@ export function buildCityWorld(
         ];
         housePositions.forEach((hp, hIdx) => {
           // Put Player's walkable interior Safehouse right at (-74, -38) facing North (-Z toward spawn street)
-          if (ix === 0 && iz === 1 && hIdx === 1) {
+          if (bx === -84 && bz === -28 && hIdx === 1) {
             registerInterior(
               createEnterableInteriorBuilding({
                 id: 'player-house',
@@ -670,7 +947,15 @@ export function buildCityWorld(
           houseLod.rotation.y = hp.rot;
           scene.add(houseLod);
           lods.push(houseLod);
-          buildings.push({ x: bx + hp.dx, z: bz + hp.dz, w: 11.6, d: 10.2, h: 7, isHouse: true });
+          addBuilding({
+            x: bx + hp.dx,
+            z: bz + hp.dz,
+            w: 11.6,
+            d: 10.2,
+            h: 7,
+            roofY: hp.twoStory ? 7.2 : 4.6,
+            isHouse: true,
+          });
         });
 
         const palm = createPalmTreeLOD(0.95, pool);
@@ -681,7 +966,7 @@ export function buildCityWorld(
       }
 
       // 5. Stunt Arena & Drive-In Auto Garage ("جراج الحريف") at (28, 84)
-      if (ix === 2 && iz === 3) {
+      if (bx === 28 && bz === 84) {
         const lot = new THREE.Mesh(
           new THREE.BoxGeometry(40, 0.06, 40),
           new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 }),
@@ -722,7 +1007,7 @@ export function buildCityWorld(
       }
 
       // 6. Enterable Aseela's Corniche Café ("كافيه أصيلة") at (84, -28)
-      if (ix === 3 && iz === 1) {
+      if (bx === 84 && bz === -28) {
         const plaza = new THREE.Mesh(
           new THREE.BoxGeometry(38, 0.08, 38),
           new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 }),
@@ -810,7 +1095,7 @@ export function buildCityWorld(
       }
 
       // 7. Enterable Koshary El-Sultan ("كشري السلطان") + Tower Ads at (28, -28)
-      if (ix === 2 && iz === 1) {
+      if (bx === 28 && bz === -28) {
         registerInterior(
           createEnterableInteriorBuilding({
             id: 'sultan-koshary-interior',
@@ -869,7 +1154,7 @@ export function buildCityWorld(
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         scene.add(mesh);
-        buildings.push({ x: bx + 10, z: bz + 4, w: 16, d: 20, h: 26 });
+        addBuilding({ x: bx + 10, z: bz + 4, w: 16, d: 20, h: 26, roofY: 26.8 });
 
         const ogFacade = createAspectTexturedPlane(textures.brandAssets.ogBanner, 5.2, { polygonOffset: true });
         ogFacade.position.set(bx + 10, 12, bz - 6.08);
@@ -882,11 +1167,11 @@ export function buildCityWorld(
       }
 
       // 8. Bay Shawarma & Grill Plaza at (-28, 28)
-      if (ix === 1 && iz === 2) {
+      if (bx === -28 && bz === 28) {
         const rest = createRestaurantMesh(0xef4444, 'شاورما الباي', textures.brandAssets.logoE);
         rest.position.set(bx + 8, 0.22, bz - 8);
         scene.add(rest);
-        buildings.push({ x: bx + 8, z: bz - 8, w: 8.8, d: 6.8, h: 4.5, isHouse: true });
+        addBuilding({ x: bx + 8, z: bz - 8, w: 8.8, d: 6.8, h: 4.5, roofY: 4.7, isHouse: true });
 
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(1.7, 2.2, 20),
@@ -910,7 +1195,7 @@ export function buildCityWorld(
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         scene.add(mesh);
-        buildings.push({ x: bx - 10, z: bz + 3, w: 15, d: 24, h: 22 });
+        addBuilding({ x: bx - 10, z: bz + 3, w: 15, d: 24, h: 22, roofY: 22.8 });
 
         // Festive Banner + Poster 2 on Tower Wall
         const wallFest = createAspectTexturedPlane(textures.brandAssets.festiveBanner, 4.5, { polygonOffset: true });
@@ -924,7 +1209,7 @@ export function buildCityWorld(
       }
 
       // 8b. Downtown Shopping Strip (Armory + Abqarino Tech & Apparel) at (28, 28)
-      if (ix === 2 && iz === 2) {
+      if (bx === 28 && bz === 28) {
         registerInterior(
           createEnterableInteriorBuilding({
             id: 'moallem-armory',
@@ -1002,22 +1287,139 @@ export function buildCityWorld(
         tower.castShadow = true;
         tower.receiveShadow = true;
         scene.add(tower);
-        buildings.push({ x: bx, z: bz + 9, w: 30, d: 15, h: 28 });
+        addBuilding({ x: bx, z: bz + 9, w: 30, d: 15, h: 28, roofY: 28.8 });
 
-        const mallAlarabiya = createAspectTexturedPlane(textures.brandAssets.alarabiyaAd, 4.6, { polygonOffset: true });
+        const mallAlarabiya = createWallBanner(textures.brandAssets.alarabiyaAd, 4.4, false);
         mallAlarabiya.position.set(bx - 7, 10, bz + 1.4);
         mallAlarabiya.rotation.y = Math.PI;
-        const mallFb1 = createAspectTexturedPlane(textures.brandAssets.fbBanner1, 4.2, { polygonOffset: true });
+        const mallFb1 = createWallBanner(textures.brandAssets.fbBanner1, 4.0, false);
         mallFb1.position.set(bx + 7, 10, bz + 1.4);
         mallFb1.rotation.y = Math.PI;
-        const mallAmazon = createAspectTexturedPlane(textures.brandAssets.amazonPoster, 4.2, { polygonOffset: true });
+        const mallAmazon = createWallBanner(textures.brandAssets.amazonPoster, 4.0, false);
         mallAmazon.position.set(bx + 15.1, 8, bz + 9);
         mallAmazon.rotation.y = Math.PI / 2;
         scene.add(mallAlarabiya, mallFb1, mallAmazon);
         return;
       }
 
-      // 9. Downtown High-Rises with Giant Rooftop & Wall Ads (All 14 URLs Featured!)
+      // 8c. Enterable City Hospital ("مستشفى المدينة العام") at (-84, 28)
+      if (bx === -84 && bz === 28) {
+        const plaza = new THREE.Mesh(
+          new THREE.BoxGeometry(40, 0.08, 40),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }),
+        );
+        plaza.position.set(bx, 0.22, bz);
+        plaza.receiveShadow = true;
+        scene.add(plaza);
+
+        registerInterior(
+          createEnterableInteriorBuilding({
+            id: 'city-hospital',
+            kind: 'hospital',
+            cx: bx,
+            cz: bz + 4,
+            facing: 'north',
+            name: { en: 'City General Hospital', ar: 'مستشفى المدينة العام' },
+            roleTitle: { en: 'Emergency ER & Recovery Desk', ar: 'استقبال الطوارئ والإسعافات' },
+            signTitleAr: 'مستشفى المدينة العام · طوارئ',
+            signSubAr: 'علاج فوري · إنعاش 100% · دروع طبية',
+            accentColor: 0xef4444,
+            accentHex: '#f87171',
+            bgHex: '#0f172a',
+            wallColor: 0xf8fafc,
+            floorColor: 0xe2e8f0,
+            logoSlot: textures.brandAssets.logoE,
+            interiorPosterSlot: textures.brandAssets.sisiPortrait,
+            pool,
+            options: [
+              {
+                id: 'hospital-heal',
+                label: { en: 'Emergency Full Treatment', ar: 'كشف وعلاج طوارئ كامل' },
+                cost: 40,
+                effectLabel: { en: '+100% Health', ar: 'شفا 100%' },
+              },
+              {
+                id: 'hospital-pack',
+                label: { en: 'ER Trauma Kit + Vest', ar: 'باقة إسعاف كاملة + درع حماية' },
+                cost: 110,
+                effectLabel: { en: '100% HP + 60 Armor', ar: 'صحة 100% + 60 درع' },
+              },
+            ],
+          }),
+        );
+
+        const hospFlag = createEgyptFlagPole(textures.egyptFlag, 1.2, flagUniforms, pool);
+        hospFlag.position.set(bx - 13, 0.26, bz - 10);
+        const hospWallAd = createWallBanner(textures.brandAssets.bannerSquare, 2.5, true);
+        hospWallAd.position.set(bx + 13, 1.7, bz - 12);
+        const hospPalm = createPalmTreeLOD(1.0, pool);
+        hospPalm.position.set(bx + 14, 0.24, bz + 12);
+        scene.add(hospFlag, hospWallAd, hospPalm);
+        lods.push(hospPalm);
+        addProp('bench', bx - 12, bz - 5, 0);
+        addProp('cone', bx + 11, bz - 14, 0);
+        return;
+      }
+
+      // 8d. Massive 5-Room Enterable Police HQ ("مقر قيادة شرطة المدينة المركزي") at (-28, 84)
+      if (bx === -28 && bz === 84) {
+        const plaza = new THREE.Mesh(
+          new THREE.BoxGeometry(42, 0.08, 42),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 }),
+        );
+        plaza.position.set(bx, 0.22, bz);
+        plaza.receiveShadow = true;
+        scene.add(plaza);
+
+        registerInterior(
+          createEnterableInteriorBuilding({
+            id: 'police-station',
+            kind: 'police',
+            cx: bx,
+            cz: bz + 6,
+            facing: 'north',
+            name: { en: 'Metro Police Headquarters', ar: 'مقر قيادة شرطة المدينة المركزي' },
+            roleTitle: { en: '5-Room HQ: Lobby, Cells, Interrogation, Armory & Captain Office', ar: 'مقر ضخم: مكتب الضابط، الزنازين، التحقيق، مخزن السلاح، ومكتب المأمور' },
+            signTitleAr: 'مقر قيادة شرطة المدينة المركزي',
+            signSubAr: 'استقبال · زنازين · غرفة تحقيق · تسليح · كفالة',
+            accentColor: 0x3b82f6,
+            accentHex: '#60a5fa',
+            bgHex: '#0f172a',
+            wallColor: 0x475569,
+            floorColor: 0x1e293b,
+            logoSlot: textures.brandAssets.logoA,
+            interiorPosterSlot: textures.brandAssets.sisiPortrait,
+            pool,
+            options: [
+              {
+                id: 'police-bail',
+                label: { en: 'Pay Bail & Clear Record', ar: 'دفع كفالة ومسح نجوم الشرطة' },
+                cost: 150,
+                effectLabel: { en: '0 Wanted Stars', ar: 'براءة تامة' },
+              },
+              {
+                id: 'police-vest',
+                label: { en: 'Tactical Riot Armor', ar: 'شراء درع تكتيكي ثقيل' },
+                cost: 130,
+                effectLabel: { en: '+100 Armor', ar: '+100 درع' },
+              },
+            ],
+          }),
+        );
+
+        const polFlag1 = createEgyptFlagPole(textures.egyptFlag, 1.35, flagUniforms, pool);
+        polFlag1.position.set(bx - 16, 0.26, bz - 14);
+        const polFlag2 = createEgyptFlagPole(textures.egyptFlag, 1.35, flagUniforms, pool);
+        polFlag2.position.set(bx + 16, 0.26, bz - 14);
+        const polBanner = createAspectBillboard(textures.brandAssets.ogBanner, 3.2, pool, true);
+        polBanner.position.set(bx - 15, 0.24, bz + 19);
+        scene.add(polFlag1, polFlag2, polBanner);
+        addProp('cone', bx - 7, bz - 17);
+        addProp('cone', bx + 7, bz - 17);
+        return;
+      }
+
+      // 9. Downtown High-Rises with Giant Rooftop & Framed Wall Ads (All 14 URLs Featured!)
       const seed = (ix * 7 + iz * 13) % 4;
       const subLayouts = [
         [
@@ -1066,6 +1468,17 @@ export function buildCityWorld(
         cap.position.set(bx + b.dx, 0.2 + b.h + 0.3, bz + b.dz);
         scene.add(cap);
 
+        const roofY = 0.2 + b.h + 0.6;
+        if (b.h >= 30 && bIdx === 0) {
+          const helipad = createRooftopHelipad(Math.min(b.w, b.d) * 0.62, pool);
+          helipad.position.set(bx + b.dx, roofY, bz + b.dz);
+          scene.add(helipad);
+        } else {
+          const roofProps = createRooftopDetails(b.w, b.d, roofY, pool);
+          roofProps.position.set(bx + b.dx, 0, bz + b.dz);
+          scene.add(roofProps);
+        }
+
         if (b.h >= 26) {
           const neonColor = neonColors[(ix + iz + bIdx) % neonColors.length];
           const neonMat = pool.trackMat(
@@ -1089,79 +1502,84 @@ export function buildCityWorld(
           scene.add(shopSign);
 
           const wallAd = wallAdCycle[(ix * 3 + iz) % wallAdCycle.length];
-          const wallPlane = createAspectTexturedPlane(wallAd, 4.2, { polygonOffset: true });
-          wallPlane.position.set(bx + b.dx + b.w / 2 + 0.08, 6.5, bz + b.dz);
+          const wallPlane = createWallBanner(wallAd, 4.0, false);
+          wallPlane.position.set(bx + b.dx + b.w / 2 + 0.09, 6.5, bz + b.dz);
           wallPlane.rotation.y = Math.PI / 2;
           scene.add(wallPlane);
 
           if (b.h >= 28) {
             const roofSlot = wideAdCycle[(ix + iz) % wideAdCycle.length];
             const roofOg = createAspectBillboard(roofSlot, 4.2, pool, false);
-            roofOg.position.set(bx + b.dx, 0.8 + b.h, bz + b.dz);
+            roofOg.position.set(bx + b.dx, roofY, bz + b.dz - b.d * 0.22);
             scene.add(roofOg);
           }
         } else if (bIdx === 1) {
           const posterSlot = wallAdCycle[(ix + iz * 2 + 1) % wallAdCycle.length];
-          const wallPoster = createAspectTexturedPlane(posterSlot, 4.0, { polygonOffset: true });
-          wallPoster.position.set(bx + b.dx, 5.2, bz + b.dz - b.d / 2 - 0.08);
+          const wallPoster = createWallBanner(posterSlot, 3.8, false);
+          wallPoster.position.set(bx + b.dx, 5.2, bz + b.dz - b.d / 2 - 0.09);
           wallPoster.rotation.y = Math.PI;
           scene.add(wallPoster);
         }
 
-        buildings.push({ x: bx + b.dx, z: bz + b.dz, w: b.w, d: b.d, h: b.h });
+        addBuilding({ x: bx + b.dx, z: bz + b.dz, w: b.w, d: b.d, h: b.h, roofY });
       });
 
-      if (ix === 2 && iz === 0) {
+      if (bx === 28 && bz === -84) {
         const bb = createAspectBillboard(textures.brandAssets.rowadAd, 3.8, pool, true);
         bb.position.set(bx, 0.24, bz + 18);
         scene.add(bb);
       }
-      if (ix === 0 && iz === 2) {
-        const bbFest = createAspectBillboard(textures.brandAssets.fbBanner2, 3.8, pool, true);
-        bbFest.position.set(bx, 0.24, bz - 17);
-        scene.add(bbFest);
-      }
-      if (ix === 3 && iz === 2) {
+      if (bx === 84 && bz === 28) {
         const bbAmazon = createAspectBillboard(textures.brandAssets.amazonPoster, 4.0, pool, true);
         bbAmazon.position.set(bx, 0.24, bz - 18);
         scene.add(bbAmazon);
       }
+      if (bx === 140 && bz === -28) {
+        const flagCorniche = createEgyptFlagPole(textures.egyptFlag, 1.35, flagUniforms, pool);
+        flagCorniche.position.set(bx + 14, 0.24, bz);
+        scene.add(flagCorniche);
+      }
     });
   });
 
-  // Beach palms & perimeter forest using LOD
-  for (let z = -115; z <= 115; z += 22) {
+  // Beach palms & outer perimeter forest using LOD
+  for (let z = -170; z <= 170; z += 26) {
+    if (Math.abs(Math.abs(z) - 56) < 10) continue; // Keep Suspension Bridge entrances clear!
     const palm = createPalmTreeLOD(0.95 + (Math.abs(z) % 5) * 0.08, pool);
-    palm.position.set(129, 0.0, z);
+    palm.position.set(176, 0.0, z);
     scene.add(palm);
     lods.push(palm);
   }
-  for (let i = -140; i <= 140; i += 24) {
+  for (let i = -182; i <= 182; i += 28) {
     const pNorth = createParkTreeLOD(1.2, pool);
-    pNorth.position.set(i, 0, -138 - (Math.abs(i) % 7));
+    pNorth.position.set(i, 0, -182 - (Math.abs(i) % 6));
     const pSouth = createParkTreeLOD(1.25, pool);
-    pSouth.position.set(i, 0, 138 + (Math.abs(i) % 7));
+    pSouth.position.set(i, 0, 182 + (Math.abs(i) % 6));
     const pWest = createPalmTreeLOD(1.15, pool);
-    pWest.position.set(-138 - (Math.abs(i) % 6), 0, i);
+    pWest.position.set(-182 - (Math.abs(i) % 6), 0, i);
     scene.add(pNorth, pSouth, pWest);
     lods.push(pNorth, pSouth, pWest);
   }
 
-  // Pickups
-  const pickupDefs: Array<{ id: string; kind: WorldPickup['kind']; x: number; z: number }> = [
+  // Pickups (Street + Rooftop + Palm Island!)
+  const pickupDefs: Array<{ id: string; kind: WorldPickup['kind']; x: number; z: number; y?: number }> = [
     { id: 'p-hp-1', kind: 'health', x: -28, z: -40 },
     { id: 'p-arm-1', kind: 'armor', x: -28, z: -16 },
     { id: 'p-cash-1', kind: 'cash', x: 0, z: 0 },
     { id: 'p-cash-2', kind: 'cash', x: 84, z: -28 },
     { id: 'p-cash-3', kind: 'cash', x: 28, z: 84 },
     { id: 'p-want-1', kind: 'wanted', x: -56, z: 56 },
-    { id: 'p-hp-2', kind: 'health', x: 56, z: -56 },
+    { id: 'p-hp-2', kind: 'health', x: 56, z: -56, y: 7.35 },
     { id: 'p-arm-2', kind: 'armor', x: 28, z: 68 },
+    { id: 'p-cash-island', kind: 'cash', x: 264, z: 0 },
+    { id: 'p-arm-island', kind: 'armor', x: 264, z: 64 },
+    { id: 'p-hp-west', kind: 'health', x: -140, z: -28 },
+    { id: 'p-cash-bridge', kind: 'cash', x: 216, z: -56, y: 4.5 },
   ];
 
   pickupDefs.forEach((pd) => {
     const mesh = createPickupMesh(pd.kind);
-    mesh.position.set(pd.x, 1.15, pd.z);
+    mesh.position.set(pd.x, pd.y ?? 1.15, pd.z);
     scene.add(mesh);
     pickups.push({ ...pd, mesh, cooldown: 0 });
   });
@@ -1739,6 +2157,8 @@ export function buildCityWorld(
 
   return {
     buildings,
+    rooftops,
+    bridges,
     ramps,
     pickups,
     restaurants,
@@ -1746,6 +2166,8 @@ export function buildCityWorld(
     missionSpots,
     interiors,
     garagePads,
+    speedBumps,
+    atms,
     lampBulbMats,
     buildingMats,
     neonMats,

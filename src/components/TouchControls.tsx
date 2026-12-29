@@ -142,7 +142,10 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               setBoosting(false);
               onMove(stickVectorRef.current.x, stickVectorRef.current.y, false);
             }}
-            onPointerCancel={() => setBoosting(false)}
+            onPointerCancel={() => {
+              setBoosting(false);
+              onMove(stickVectorRef.current.x, stickVectorRef.current.y, false);
+            }}
             className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full border text-[10px] sm:text-[11px] font-bold flex flex-col items-center justify-center ${
               boosting
                 ? 'bg-amber-500 text-neutral-950 border-white'
@@ -150,7 +153,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             }`}
           >
             <Flame className="w-4 h-4" />
-            <span>{t.nitroBtn}</span>
+            <span>{hud.vehicleKind === 'heli' ? t.descendBtn : t.nitroBtn}</span>
           </button>
 
           <button
@@ -179,10 +182,12 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-neutral-950/85 active:bg-teal-400 active:text-neutral-950 border border-white/20 text-teal-300 text-[10px] sm:text-[11px] font-bold flex flex-col items-center justify-center"
           >
             <ArrowUp className="w-4 h-4" />
-            <span>{hud.inVehicle ? t.driftBtn : t.jumpBtn}</span>
+            <span>
+              {hud.vehicleKind === 'heli' ? t.climbBtn : hud.inVehicle ? t.driftBtn : t.jumpBtn}
+            </span>
           </button>
 
-          {!hud.inVehicle ? (
+          {!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli' ? (
             <button
               type="button"
               onPointerDown={(e) => {
@@ -197,7 +202,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-rose-600 active:bg-rose-400 border-2 border-white/40 text-white text-xs font-bold flex flex-col items-center justify-center shadow-lg"
             >
               <Crosshair className="w-4 h-4 sm:w-5 sm:h-5" />
-              <span>{t.fireBtn}</span>
+              <span>{hud.inVehicle ? t.cannonBtn : t.fireBtn}</span>
             </button>
           ) : (
             <button

@@ -4,6 +4,7 @@ import { CharacterProfile, HudSnapshot, Language, SavedGameState, TimeOfDay } fr
 import { IntroScreen } from './components/IntroScreen';
 import { GameHud } from './components/GameHud';
 import { PauseMenu } from './components/PauseMenu';
+import { CheatModal } from './components/CheatModal';
 import { KtaGameEngine } from './game/engine';
 import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
 
@@ -13,6 +14,7 @@ export function App() {
   const [activeCharacter, setActiveCharacter] = useState<CharacterProfile | null>(null);
   const [sessionSeed, setSessionSeed] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [cheatsOpen, setCheatsOpen] = useState(false);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -65,12 +67,25 @@ export function App() {
 
   const handleResume = () => {
     setPaused(false);
+    setCheatsOpen(false);
     engineRef.current?.setPaused(false);
   };
 
   const handleOpenPause = () => {
+    setCheatsOpen(false);
     setPaused(true);
     engineRef.current?.setPaused(true);
+  };
+
+  const handleOpenCheats = () => {
+    setPaused(false);
+    setCheatsOpen(true);
+    engineRef.current?.setPaused(true);
+  };
+
+  const handleCloseCheats = () => {
+    setCheatsOpen(false);
+    engineRef.current?.setPaused(false);
   };
 
   const handleRestart = () => {
@@ -149,6 +164,7 @@ export function App() {
           character={activeCharacter}
           language={language}
           onPause={handleOpenPause}
+          onOpenCheats={handleOpenCheats}
           onCycleWeapon={(dir: 1 | -1) => engineRef.current?.cycleWeapon(dir)}
           onCycleRadio={() => engineRef.current?.cycleRadio()}
           onCycleTime={() => engineRef.current?.cycleTimeOfDay()}
@@ -173,6 +189,7 @@ export function App() {
           hasSave={Boolean(savedGame)}
           onLanguageChange={setLanguage}
           onResume={handleResume}
+          onOpenCheats={handleOpenCheats}
           onChangeCharacter={handleChangeCharacter}
           onRestart={handleRestart}
           onSetTimeOfDay={(mode: TimeOfDay) => {
@@ -181,6 +198,15 @@ export function App() {
           onSaveNow={handleSaveNow}
           onLoadSave={handleLoadSave}
           onClearSave={handleClearSave}
+        />
+      )}
+
+      {cheatsOpen && hud && (
+        <CheatModal
+          language={language}
+          activeCheats={hud.activeCheats}
+          onActivateCheat={(codeOrId) => engineRef.current?.activateCheat(codeOrId) ?? { ok: false }}
+          onClose={handleCloseCheats}
         />
       )}
     </div>

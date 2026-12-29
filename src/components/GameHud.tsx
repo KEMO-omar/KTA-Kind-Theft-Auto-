@@ -15,6 +15,7 @@ import {
   Radio,
   Shield,
   ShoppingBag,
+  Smartphone,
   Star,
   Sun,
   Sunset,
@@ -36,6 +37,7 @@ interface GameHudProps {
   character: CharacterProfile;
   language: Language;
   onPause: () => void;
+  onOpenCheats: () => void;
   onCycleWeapon: (dir: 1 | -1) => void;
   onCycleRadio: () => void;
   onCycleTime: () => void;
@@ -66,6 +68,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   character,
   language,
   onPause,
+  onOpenCheats,
   onCycleWeapon,
   onCycleRadio,
   onCycleTime,
@@ -104,6 +107,15 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5">
+      {hud.damageFlash > 0 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-0"
+          style={{
+            background: 'radial-gradient(circle, transparent 58%, rgba(220, 38, 38, 0.55) 100%)',
+            opacity: Math.min(1, hud.damageFlash),
+          }}
+        />
+      )}
       {/* Top Row: Left Utility + Radar | Right Stats */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex flex-col gap-2 pointer-events-auto max-w-[62vw] sm:max-w-md">
@@ -116,6 +128,14 @@ export const GameHud: React.FC<GameHudProps> = ({
             >
               <Menu className="w-4 h-4 text-amber-400" />
               <span>{t.pauseTitle}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCheats}
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-xs font-bold text-amber-300 cursor-pointer whitespace-nowrap"
+            >
+              <Smartphone className="w-4 h-4 text-amber-400" />
+              <span>{t.cheatsBtn}</span>
             </button>
             <button
               type="button"
@@ -385,8 +405,8 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       </div>
 
-      {/* Precision Aiming Crosshair Reticle (On Foot) */}
-      {!hud.inVehicle && !hud.isWasted && (
+      {/* Precision Aiming Crosshair Reticle (On Foot, Tank & Helicopter) */}
+      {(!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli') && !hud.isWasted && (
         <div className="pointer-events-none fixed inset-0 flex items-center justify-center z-0">
           <div className="relative flex flex-col items-center">
             <div
