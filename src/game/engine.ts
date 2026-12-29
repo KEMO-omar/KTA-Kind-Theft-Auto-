@@ -660,7 +660,7 @@ export class KtaGameEngine {
         exposure: 1.06,
         bloom: 0.1,
         bloomThreshold: 1.55,
-        rays: 0.42,
+        rays: 0.1,
         contrast: 1.18,
         saturation: 0.93,
         vignette: 0.24,
