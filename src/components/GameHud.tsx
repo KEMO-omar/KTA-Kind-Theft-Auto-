@@ -407,10 +407,17 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Precision Aiming Crosshair Reticle (On Foot, Tank & Helicopter) */}
       {(!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli') && !hud.isWasted && (
-        <div className="pointer-events-none fixed inset-0 flex items-center justify-center z-0">
-          <div className="relative flex flex-col items-center">
+        <div className="pointer-events-none fixed inset-0 z-0">
+          <div
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{
+              left: `${(hud.aimTargetScreen?.x ?? 0.5) * 100}%`,
+              top: `${(hud.aimTargetScreen?.y ?? 0.5) * 100}%`,
+              transition: 'left 70ms linear, top 70ms linear',
+            }}
+          >
             <div
-              className={`transition-transform duration-100 flex items-center justify-center ${
+              className={`flex items-center justify-center ${
                 hud.isAiming ? 'scale-90' : 'scale-100'
               }`}
             >
@@ -437,7 +444,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               </svg>
             </div>
             {hud.aimTargetName && (
-              <span className="mt-1 px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40">
+              <span className="absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40">
                 {hud.aimTargetName}
               </span>
             )}

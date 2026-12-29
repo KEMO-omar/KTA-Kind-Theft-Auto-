@@ -331,6 +331,7 @@ export class KtaGameEngine {
   private rightMouseAiming = false;
   private isAimingToggle = false;
   private aimTarget: { x: number; y: number; z: number; label: string; isEnemy: boolean } | null = null;
+  private aimTargetScreen: { x: number; y: number } | null = null;
 
   private driveCamMode: DriveCameraMode = 'chase';
   private driveCamRelYaw = 0;
@@ -5651,6 +5652,18 @@ export class KtaGameEngine {
       }
     }
 
+    this.aimTargetScreen = null;
+    if (this.aimTarget) {
+      _vec3A.set(this.aimTarget.x, this.aimTarget.y, this.aimTarget.z).project(this.camera);
+      if (_vec3A.z < 1) {
+        const sx = _vec3A.x * 0.5 + 0.5;
+        const sy = 0.5 - _vec3A.y * 0.5;
+        if (sx > 0.02 && sx < 0.98 && sy > 0.02 && sy < 0.98) {
+          this.aimTargetScreen = { x: sx, y: sy };
+        }
+      }
+    }
+
     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
     if (!this.activeMission) {
       for (const m of this.city.missionSpots) {
@@ -5742,6 +5755,7 @@ export class KtaGameEngine {
       interiorPrompt,
       aimLocked: Boolean(this.aimTarget),
       aimTargetName: this.aimTarget?.label ?? null,
+      aimTargetScreen: this.aimTargetScreen,
       isAiming: this.isAimActive(),
       driveCamMode: this.driveCamMode,
       activeCheats: Array.from(this.activeCheats),

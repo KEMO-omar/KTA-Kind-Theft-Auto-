@@ -140,6 +140,7 @@ export interface HudSnapshot {
   interiorPrompt: InteriorInteractPrompt | null;
   aimLocked: boolean;
   aimTargetName: string | null;
+  aimTargetScreen: { x: number; y: number } | null;
   isAiming: boolean;
   driveCamMode: DriveCameraMode;
   damageFlash: number;
