@@ -9,7 +9,7 @@ import type { VoiceCharacterId } from '../game/voices';
  * or Abqarino.
  */
 
-export type ScriptSpeaker = 'kimo' | 'abqarino' | VoiceCharacterId;
+export type ScriptSpeaker = 'kimo' | 'abqarino' | 'aseela' | VoiceCharacterId;
 
 export interface ScriptLine {
   speaker: ScriptSpeaker;
@@ -128,6 +128,7 @@ export const MISSION_11_TOWER: ScriptLine[] = [
 export const SPEAKER_NAME: Record<ScriptSpeaker, { en: string; ar: string }> = {
   kimo: { en: 'Kimo', ar: 'كيمو' },
   abqarino: { en: 'Abqarino', ar: 'عبقرينو' },
+  aseela: { en: 'Aseela', ar: 'أصيلة' },
   tamer: { en: 'Tamer El-Gayyar', ar: 'تامر الجيار' },
   rafai: { en: "Master Refa'i", ar: 'رفاعي الدسوقي' },
   mostashar: { en: 'The Counsellor', ar: 'سيادة المستشار' },
@@ -139,6 +140,7 @@ export const SPEAKER_NAME: Record<ScriptSpeaker, { en: string; ar: string }> = {
 export const SPEAKER_COLOR: Record<ScriptSpeaker, string> = {
   kimo: '#f59e0b',
   abqarino: '#14b8a6',
+  aseela: '#ec4899',
   tamer: '#94a3b8',
   rafai: '#a16207',
   mostashar: '#b45309',

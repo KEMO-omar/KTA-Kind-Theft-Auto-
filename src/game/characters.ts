@@ -502,10 +502,10 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
       const brow = new THREE.Mesh(new THREE.BoxGeometry(r * 0.44, r * 0.12, r * 0.18), browMat);
       brow.position.set(side * r * 0.37, up(0.96), fwd(1.16));
       brow.rotation.z = side * -0.07;
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(r * 0.3, r * 0.18, r * 0.1), eyeMat);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(r * 0.34, r * 0.26, r * 0.1), eyeMat);
       eye.position.set(side * r * 0.35, up(0.75), fwd(1.16));
-      const pupil = new THREE.Mesh(new THREE.BoxGeometry(r * 0.13, r * 0.15, r * 0.06), pupilMat);
-      pupil.position.set(side * r * 0.35, up(0.75), fwd(1.22));
+      const pupil = new THREE.Mesh(new THREE.BoxGeometry(r * 0.14, r * 0.17, r * 0.06), pupilMat);
+      pupil.position.set(side * r * 0.35, up(0.75), fwd(1.21));
       head.add(brow, eye, pupil);
     });
   }

@@ -63,6 +63,10 @@ import {
   SPEAKER_NAME,
   type ScriptLine,
 } from '../data/voiceLines';
+import { campaignMissionInfo, type CampaignMission } from '../data/campaignMission';
+import { MISSION_10 } from '../data/mission10TowerKeeper';
+import { MISSION_11 } from '../data/mission11HajSelim';
+import { MISSION_12 } from '../data/mission12SecondPulse';
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
 import { PlanarReflection } from './reflection';
@@ -352,6 +356,8 @@ export class KtaGameEngine {
   /** A recorded story scene: who speaks next, and how long the current take runs. */
   private storyScene: { lines: ScriptLine[]; index: number; timer: number } | null = null;
   private storyActors: THREE.Group[] = [];
+  /** Story actors a campaign mission has already put in the world, by character and spot. */
+  private campaignCastSpawned = new Set<string>();
   private subtitleTimer = 0;
   private hudEmitTimer = 0;
   private autoSaveTimer = 0;
@@ -3176,6 +3182,20 @@ export class KtaGameEngine {
     }
   }
 
+  /** Play a campaign mission as a recorded scene, the way mission 9 plays. */
+  private startCampaignMission(mission: CampaignMission) {
+    mission.cast.forEach((actor) => {
+      const spot = `${actor.key}@${actor.x},${actor.z}`;
+      if (this.campaignCastSpawned.has(spot)) return;
+      this.campaignCastSpawned.add(spot);
+      this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw);
+    });
+    const lines = mission.lines({ characterId: this.character.id });
+    this.activeMission = campaignMissionInfo(mission, lines);
+    this.startStoryScene(lines);
+    this.emitHud();
+  }
+
   private startMission(id: string) {
     this.clearMissionMarkers();
     const partnerName = this.getPartnerName();
@@ -3248,6 +3268,21 @@ export class KtaGameEngine {
         );
       }
       this.emitHud();
+      return;
+    }
+
+    if (id === MISSION_10.id) {
+      this.startCampaignMission(MISSION_10);
+      return;
+    }
+
+    if (id === MISSION_11.id) {
+      this.startCampaignMission(MISSION_11);
+      return;
+    }
+
+    if (id === MISSION_12.id) {
+      this.startCampaignMission(MISSION_12);
       return;
     }
 

@@ -1,0 +1,212 @@
+import type { ScriptLine } from './voiceLines';
+import { abq, aseela, kimo, type CampaignMission } from './campaignMission';
+
+/**
+ * Mission 12 — «النبضة التانية» — the City Hospital, before dawn.
+ *
+ * The text is the dialogue document's, line for line and in play order. The
+ * mission is written twice, once on Kimo's route and once on Abqarino's, and
+ * the two share the hospital room: MISSION_12_ROOM is defined once below and
+ * both routes play that same array, so the room can never drift between them.
+ *
+ * Which route plays: the one that matches the character the player started as
+ * (Abqarino gets his own route, everyone else gets Kimo's). That is the only
+ * difference the game already draws between routes, and it is called out in the
+ * notes for review.
+ *
+ * Aseela speaks here for the first time in the campaign, and she has no
+ * recorded takes, so her lines are text only. The room itself has no bed, no
+ * monitor and no lying-down pose yet; see the missing-assets note.
+ */
+
+/**
+ * مهمة 12 · النبضة التانية · مسار كيمو — مستشفى المدينة، الرسبشن، قبل الفجر
+ * scene: الرسبشن فاضي، والدور اللي فوق نوره هادي. كيمو واقف عند السلم، وعبقرينو وراه.
+ * camera: الكاميرا على السلم، وبعدين على إيد كيمو وهي ماسكة الدرابزين.
+ */
+export const MISSION_12_KIMO_RECEPTION: ScriptLine[] = [
+  abq('الدور التالت. أوضة 12.'),
+  kimo('هي في العناية.'),
+  abq('نقلوها امبارح.'),
+  kimo('ومحدش قالي.'),
+  abq('إنت كنت مشغول.'),
+  kimo('أنا جاي أودعها.'),
+  abq('الوقت مش معانا. العربية تحت.'),
+  kimo('أنا داخل.'),
+  abq('أنا معاك لحد الباب.'),
+  kimo('لو الأوضة فاضية؟'),
+  abq('الأوضة مش فاضية.'),
+  kimo('عرفت منين؟'),
+  abq('اطلع. الوقت بيعدي.'),
+];
+
+/**
+ * مهمة 12 · الأوضة — مستشفى المدينة، أوضة 12، قبل الفجر
+ * scene: أوضة 12، نور خفيف، وأصيلة في السرير وعينها مفتوحة. كيمو واقف عند الباب، وعبقرينو وراه.
+ * camera: الكاميرا على إيدها على الغطا، وبعدين على الباب وهو بيتفتح.
+ */
+export const MISSION_12_ROOM: ScriptLine[] = [
+  kimo('أصيلة.'),
+  aseela('صوتك عالي.'),
+  kimo('أنا كنت جاي أودعك.'),
+  aseela('تودعني؟'),
+  kimo('قالوا إنك...'),
+  aseela('قالوا إيه؟'),
+  kimo('مش مهم.'),
+  aseela('وإنت بتبص على المونيتور كده ليه؟'),
+  abq('أنا؟'),
+  aseela('إنت. من أول ما دخلت.'),
+  abq('أنا مبصيتش.'),
+  aseela('بصيت، وأنا شفته.'),
+  kimo('هو كان عارف.'),
+  aseela('عارف إيه؟'),
+  kimo('إنك عايشة.'),
+  aseela('وعرفت من إمتى؟'),
+  abq('من أول ليلة.'),
+  aseela('وقلتله؟'),
+  abq('لأ.'),
+  aseela('ليه؟'),
+  abq('لأنه كان هيتورّ.'),
+  kimo('وأنا كنت هتورّ؟'),
+  aseela('إنت كنت هتورّ.'),
+  aseela('وأنا كنت هقوم لوحدي.'),
+];
+
+/**
+ * مهمة 12 · الخروج · مسار كيمو — مستشفى المدينة، السلم والرسبشن، قبل الفجر
+ * scene: كيمو نازل السلم، وعبقرينو وراه، وباب أوضة 12 مفتوح وراهم.
+ * camera: الكاميرا على الباب وهو بيتقفل، وبعدين من فوق على الاتنين وهما نازلين.
+ */
+export const MISSION_12_KIMO_EXIT: ScriptLine[] = [
+  kimo('إنت عارف من أول ليلة.'),
+  abq('عارف.'),
+  kimo('وإنت ساكت.'),
+  abq('ساكت.'),
+  kimo('ليه؟'),
+  abq('عشان متتهورش.'),
+  kimo('وأنا كنت هتهور.'),
+  abq('كنت هتودعها.'),
+  kimo('أنا كنت جاي أودعها.'),
+  abq('وأنا كنت جاي أوصلك قبل ما توصل.'),
+  kimo('هات المفتاح.'),
+  abq('إنت هتسوق؟'),
+  kimo('أنا هتسوق.'),
+  abq('الوقت مش معانا.'),
+  kimo('أنا عارف.'),
+  // PLACEHOLDER (missing prop/anim): كيمو بيفتح باب العربية، وعبقرينو بيركب جنبه.
+];
+
+/**
+ * مهمة 12 · آخر سطر
+ */
+export const MISSION_12_KIMO_LAST_LINE: ScriptLine[] = [
+  kimo('أنا كنت هخسرها مرتين.'),
+];
+
+/**
+ * مهمة 12 · النبضة التانية · مسار عبقرينو — مستشفى المدينة، تحت عند البوابة، قبل الفجر
+ * scene: عبقرينو واقف عند بوابة المستشفى، والموبايل على ودنه. عربية كيمو لسه جاية في آخر الشارع.
+ * camera: الكاميرا على البوابة، وبعدين على العربية وهي بتقف.
+ */
+export const MISSION_12_ABQARINO_GATE: ScriptLine[] = [
+  kimo('أنا عند البوابة.'),
+  abq('اتأخرت.'),
+  kimo('الطريق كان مقفول من ناحية الكوبري.'),
+  abq('وأنا قاعد هنا من ساعة.'),
+  kimo('أنا داخل أشوفها.'),
+  abq('مش هتقدر. الوقت اللي فاضل مش كفاية.'),
+  kimo('يبقى أمشي دلوقتي.'),
+  abq('الدور التالت. أنا طالع معاك.'),
+  kimo('إنت مالك واقف هنا من ساعة؟'),
+  abq('مستني.'),
+  kimo('مستني إيه؟'),
+  abq('مستني أوصلك. اطلع.'),
+];
+
+/**
+ * مهمة 12 · الخروج · مسار عبقرينو — مستشفى المدينة، الشارع اللي قدام المستشفى، قبل الفجر
+ * scene: عبقرينو جوّه العربية وبيدوّر المفتاح، وكيمو واقف عند الشباك اللي جنبه.
+ * camera: الكاميرا على المفتاح في إيد عبقرينو، وبعدين من بره على العربية وهي واقفة.
+ */
+export const MISSION_12_ABQARINO_EXIT: ScriptLine[] = [
+  kimo('بتدور؟'),
+  abq('لأ.'),
+  kimo('والوقت؟'),
+  abq('خلص.'),
+  kimo('إحداشر مهمة.'),
+  abq('إحداشر.'),
+  kimo('وإنت ساكت.'),
+  abq('ساكت.'),
+  kimo('عشاني؟'),
+  abq('عشان توصل.'),
+  kimo('وأنا وصلت.'),
+  abq('وصلت.'),
+  // PLACEHOLDER (missing prop/anim): عبقرينو بيفتح الكبوت، وكيمو واقف جنبه.
+  kimo('محتاج حاجة؟'),
+  abq('محتاج نص دقيقة.'),
+  kimo('عندك نص دقيقة.'),
+  // PLACEHOLDER (missing prop/anim): عبقرينو بيقفل الكبوت، والعربية بتدور.
+  abq('اركب.'),
+];
+
+/**
+ * مهمة 12 · آخر سطر
+ */
+export const MISSION_12_ABQARINO_LAST_LINE: ScriptLine[] = [
+  abq('وأنا كنت هخسرك إنت كمان.'),
+];
+
+
+/** Kimo's route: the reception, the room, the way out, his last line. */
+export const MISSION_12_KIMO_LINES: ScriptLine[] = [
+  MISSION_12_KIMO_RECEPTION,
+  MISSION_12_ROOM,
+  MISSION_12_KIMO_EXIT,
+  MISSION_12_KIMO_LAST_LINE,
+].flat();
+
+/** Abqarino's route: the hospital gate, the same room, the way out, his last line. */
+export const MISSION_12_ABQARINO_LINES: ScriptLine[] = [
+  MISSION_12_ABQARINO_GATE,
+  MISSION_12_ROOM,
+  MISSION_12_ABQARINO_EXIT,
+  MISSION_12_ABQARINO_LAST_LINE,
+].flat();
+
+/**
+ * Mission 12 as the engine runs it.
+ *
+ * The design doc pays nothing for this one, so rewardCash is 0 on purpose and
+ * the mission-passed banner will read +$0; hide the reward for a 0 mission if
+ * you would rather it did not say that. The doc's "fail if time runs out before
+ * you arrive" is not built, so timeLeft stays 0 and the mission is the scene.
+ */
+export const MISSION_12: CampaignMission = {
+  id: 'second-pulse',
+  title: { en: 'The Second Pulse', ar: 'النبضة التانية' },
+  objective: {
+    en: 'Stand and listen: the reception, then the room, then the way out.',
+    ar: 'اقف واسمع: الرسبشن، وبعده الأوضة، وبعده الخروج.',
+  },
+  rewardCash: 0,
+  timeLeft: 0,
+  spot: {
+    id: 'second-pulse',
+    title: { en: 'The Second Pulse', ar: 'النبضة التانية' },
+    description: {
+      en: 'Back to the City Hospital before dawn: Aseela is awake.',
+      ar: 'ارجع لمستشفى المدينة قبل الفجر: أصيلة صحيت.',
+    },
+    // In the hospital plaza, in front of the north-facing door.
+    x: -84,
+    z: 18,
+    reward: 0,
+    color: 0xec4899,
+  },
+  // No cast: Aseela is meant to be lying in the room and there is no rig, no
+  // bed and no pose for her. Kimo and Abqarino are the player and the buddy.
+  // PLACEHOLDER — see the missing-assets note.
+  cast: [],
+  lines: (ctx) =>
+    ctx.characterId === 'abqarino' ? MISSION_12_ABQARINO_LINES : MISSION_12_KIMO_LINES,
+};

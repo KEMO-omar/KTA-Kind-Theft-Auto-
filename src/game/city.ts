@@ -5,6 +5,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
 import { makeRng } from './noise';
+import { MISSION_10 } from '../data/mission10TowerKeeper';
+import { MISSION_11 } from '../data/mission11HajSelim';
+import { MISSION_12 } from '../data/mission12SecondPulse';
 import {
   createAspectBillboard,
   createAspectTexturedPlane,
@@ -2058,6 +2061,10 @@ export function buildCityWorld(
       reward: 950,
       color: 0x14b8a6,
     },
+    // Campaign mission spots.
+    MISSION_10.spot,
+    MISSION_11.spot,
+    MISSION_12.spot,
   ];
 
   missionConfigs.forEach((mc) => {

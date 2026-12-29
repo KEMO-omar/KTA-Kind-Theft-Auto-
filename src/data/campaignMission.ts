@@ -1,0 +1,71 @@
+import type { CharacterId, MissionInfo } from '../types/game';
+import type { ScriptLine } from './voiceLines';
+
+/**
+ * A campaign mission in the shape the engine needs to run it.
+ *
+ * These play as recorded scenes, the same way mission 9 does: the player stands
+ * at the spot, the lines play in order, and the mission is complete when the
+ * last line lands. Nothing here adds a new mission type to the engine.
+ */
+export interface CampaignMission {
+  /** Mission id, the same string the city spot and engine.startMission use. */
+  id: string;
+  title: { en: string; ar: string };
+  objective: { en: string; ar: string };
+  /** Cash paid by completeMission(). 0 is a real value, not a missing one. */
+  rewardCash: number;
+  /** Seconds on the clock; 0 means no timer, like mission 9. */
+  timeLeft: number;
+  /** The ring in the world, and the prompt shown before the mission starts. */
+  spot: CampaignSpot;
+  /** Story cast to stand in the scene, wearing their own clothes. */
+  cast: CampaignCast[];
+  /** The lines, in play order. */
+  lines: (ctx: CampaignContext) => ScriptLine[];
+}
+
+export interface CampaignContext {
+  characterId: CharacterId;
+}
+
+export interface CampaignSpot {
+  id: string;
+  title: { en: string; ar: string };
+  description: { en: string; ar: string };
+  x: number;
+  z: number;
+  reward: number;
+  color: number;
+}
+
+export interface CampaignCast {
+  /** A key from CHARACTER_LOOKS. */
+  key: string;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/** The MissionInfo the HUD shows, with the scene length as the total. */
+export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[]): MissionInfo {
+  return {
+    id: mission.id,
+    title: mission.title,
+    objective: mission.objective,
+    progress: 0,
+    total: lines.length,
+    timeLeft: mission.timeLeft,
+    rewardCash: mission.rewardCash,
+  };
+}
+
+/**
+ * Line helpers. A line with no recorded take is text only, and the scene holds
+ * it for a readable moment, exactly like a Kimo or Abqarino line.
+ */
+export const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
+export const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
+export const mostashar = (text: string): ScriptLine => ({ speaker: 'mostashar', text });
+export const aseela = (text: string): ScriptLine => ({ speaker: 'aseela', text });
+export const selim = (text: string): ScriptLine => ({ speaker: 'selim', text });

@@ -1,0 +1,129 @@
+import { MISSION_11_TOWER, type ScriptLine } from './voiceLines';
+import { abq, kimo, mostashar, selim, type CampaignMission } from './campaignMission';
+
+/**
+ * Mission 11 — «الحاج سليم» — the Palm Tower: the entrance, the service lift,
+ * the top floor, and the helicopter outside it.
+ *
+ * The text is the dialogue document's, line for line and in play order. The top
+ * floor scene is not repeated here: it lives in voiceLines.ts as
+ * MISSION_11_TOWER with the Counsellor's takes L11-L19 and Selim's L01-L07.
+ *
+ * The lobby, the lift and the beat after the helicopter have no takes yet, so
+ * their lines are text only and the scene holds each one for a readable moment.
+ * Mostashar L20-L25 and selim L08-L11 are the lines still to be recorded; they
+ * are listed in the missing-assets note and marked where they fall.
+ */
+
+/**
+ * مهمة 11 · الحاج سليم — برج النخيل، المدخل من جوه، قبل الفجر
+ * scene: مدخل البرج من جوه، وتلات لمبات حمرا على السلم. صوت الهليكوبتر جاي من فوق.
+ * camera: الكاميرا على السلم، وبعدين على السقف وهو بيهتز.
+ */
+export const MISSION_11_LOBBY: ScriptLine[] = [
+  abq('خمس دقايق.'),
+  kimo('وآخر دور؟'),
+  abq('سبعتاشر دور، والسلم مقفول من تحت.'),
+  kimo('يعني مفيش سلم.'),
+  abq('فيه مصعد خدمة بيفتح على الستاشر.'),
+  kimo('والدور اللي بعده؟'),
+  abq('سلم واحد، عليه راجل واحد.'),
+  kimo('والمستشار؟'),
+  abq('فوق معاه. بقاله ساعة.'),
+  kimo('والهليكوبتر؟'),
+  abq('بتلف. لسه مش نازلة.'),
+  kimo('خمس دقايق.'),
+  abq('أربع، من أول ما المصعد يفتح.'),
+];
+
+/**
+ * مهمة 11 · المصعد والراجل — برج النخيل، مصعد الخدمة والسلم، قبل الفجر
+ * scene: مصعد خدمة صغير، والباب بيتفتح على دور ضلمة، والسلم طالع منه. راجل واقف على البسطة، والراديو بتاعه على الدرجة اللي تحته.
+ * camera: الكاميرا من جوّه المصعد على الباب وهو بيتفتح، وبعدين من تحت على الراجل واقف على البسطة.
+ */
+export const MISSION_11_ELEVATOR: ScriptLine[] = [
+  abq('الستاشر. الباب اللي قصادك سلم، وبعده دور واحد.'),
+  kimo('والراجل؟'),
+  abq('على البسطة، والراديو بتاعه على الدرجة اللي تحته.'),
+  kimo('يعني مش سامع.'),
+  abq('بيسمع. بس بيسمع الراديو.'),
+  kimo('بيستنى إيه؟'),
+  abq('بيستنى المصعد. لو ناديته، هيجي.'),
+  kimo('وأنا واقف في المصعد.'),
+  abq('إنت واقف في نص المصعد، والنور مش بيوصلك.'),
+  kimo('والوقت؟'),
+  abq('تلات دقايق.'),
+  kimo('طالع.'),
+  abq('سيب باب المصعد مفتوح.'),
+  kimo('ليه؟'),
+  abq('عشان لو حد بص، يشوف مصعد فاضي ومش يشوف سلم.'),
+  kimo('ولو اتقفل؟'),
+  abq('الباب اللي فوق بيتقفل من جوّه. لو اتقفل، أنا مش هعرف أفتحه من هنا.'),
+];
+
+/**
+ * مهمة 11 · بعد الهليكوبتر — برج النخيل، آخر دور، الفجر
+ * scene: الشباك الزجاجي مفتوح، والهليكوبتر بتنزل على البسطة بره. الحاج سليم واقف، والمستشار جنبه، والورق في إيد كيمو.
+ * camera: الكاميرا على الهليكوبتر وهي بتنزل، وبعدين من جوّه على الورق في إيد كيمو.
+ */
+export const MISSION_11_AFTER_HELI: ScriptLine[] = [
+  mostashar('الهليكوبتر بتنزل. وقتها مش وقتنا.'),
+  kimo('ووقتي؟'),
+  mostashar('إنت جبت ورق. الورق بيفضل، وإحنا بنمشي.'),
+  kimo('إنت مش ماشي.'),
+  mostashar('أنا محامي. المحامي مبيجريش.'),
+  selim('أنا ماشي.'),
+  kimo('ومعايا الورق.'),
+  selim('عارف. الورق مش هو اللي بيمشي.'),
+  kimo('الورق هو اللي بيفضل.'),
+  selim('أيوه.'),
+  mostashar('الاسم محتاج تلات ورقات. الاسم مش بيقف على ورقتين.'),
+  kimo('اللي يكفي.'),
+  mostashar('اللي يكفي مش رقم. الرقم تلاتة.'),
+  selim('إنت جاي؟'),
+  mostashar('لأ. أنا هقعد.'),
+  // PLACEHOLDER (missing prop/anim): الحاج سليم بيمشي ناحية الهليكوبتر، والمستشار واقف مكانه.
+  mostashar('تصبح على خير.'),
+  // PLACEHOLDER (missing prop/anim): الهليكوبتر بترتفع، ونورها بيلف على الأوضة، والمستشار واقف عند الشباك.
+];
+
+
+/**
+ * Mission 11 as the engine runs it.
+ *
+ * The design doc's gameplay (reach him before the helicopter leaves, five
+ * minutes, fail when it takes off) is not built yet, so this plays as the scene
+ * the document writes and timeLeft stays 0. The doc's 3,500 reward is kept.
+ */
+export const MISSION_11: CampaignMission = {
+  id: 'haj-selim',
+  title: { en: 'Haj Selim', ar: 'الحاج سليم' },
+  objective: {
+    en: 'Stand and listen: the entrance, the service lift, then the top floor.',
+    ar: 'اقف واسمع: المدخل، وبعده المصعد، وبعده آخر دور.',
+  },
+  rewardCash: 3500,
+  timeLeft: 0,
+  spot: {
+    id: 'haj-selim',
+    title: { en: 'Haj Selim', ar: 'الحاج سليم' },
+    description: {
+      en: 'Get up to the Palm Tower entrance before dawn.',
+      ar: 'اطلع على مدخل برج النخيل قبل الفجر.',
+    },
+    // At the foot of the resort tower the top-floor scene happens in.
+    x: 276,
+    z: -86,
+    reward: 3500,
+    color: 0xb45309,
+  },
+  cast: [
+    // The Counsellor is at the same gate spot as mission 10, so the engine
+    // places him once, not twice. Selim waits beside the tower door.
+    // PLACEHOLDER: no lift, no stairs, no glass top-floor window and no
+    // helicopter landing exist yet. See the missing-assets note.
+    { key: 'mostashar', x: 279, z: -84, yaw: -Math.PI / 2 },
+    { key: 'selim', x: 277.5, z: -88, yaw: -Math.PI / 2 },
+  ],
+  lines: () => [MISSION_11_LOBBY, MISSION_11_ELEVATOR, MISSION_11_TOWER, MISSION_11_AFTER_HELI].flat(),
+};
