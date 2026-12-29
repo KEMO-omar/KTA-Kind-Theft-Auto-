@@ -248,6 +248,7 @@ export class KtaGameEngine {
   private onAutoSave?: (state: SavedGameState) => void;
 
   private playerRig!: CharacterRig;
+  private playerLight?: THREE.PointLight;
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
   private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity }[] = [];
@@ -708,9 +709,9 @@ export class KtaGameEngine {
       this.sunOffset.set(-80, 90, -60);
       this.sunLight.color.setHex(0xbfc8e2);
       this.sunLight.intensity = 1.35;
-      this.hemiLight.color.setHex(0x626a78);
-      this.hemiLight.groundColor.setHex(0x2b2a27);
-      this.hemiLight.intensity = 1.15;
+      this.hemiLight.color.setHex(0x585f6b);
+      this.hemiLight.groundColor.setHex(0x26251f);
+      this.hemiLight.intensity = 0.92;
       this.setGrade({
         exposure: 1.72,
         bloom: 0.34,
@@ -727,6 +728,10 @@ export class KtaGameEngine {
       });
     }
 
+    if (this.playerLight) {
+      this.playerLight.intensity = mode === 'night' ? 7 : mode === 'sunset' ? 1.2 : 0;
+    }
+
     this.sunLight.position.copy(this.sunOffset);
     this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     this.scene.background = new THREE.Color(fogColor);
@@ -736,7 +741,7 @@ export class KtaGameEngine {
       this.scene.environment = this.sky.envMap;
       // The procedural sky is dimmer than a studio HDRI, so lift the ambient
       // contribution to keep surfaces readable instead of muddy.
-      this.scene.environmentIntensity = mode === 'night' ? 1.12 : mode === 'day' ? 1.05 : 1.2;
+      this.scene.environmentIntensity = mode === 'night' ? 0.86 : mode === 'day' ? 1.05 : 1.2;
     }
 
     const wu = this.city?.waterUniforms;
@@ -760,7 +765,7 @@ export class KtaGameEngine {
       this.city.shopPoolMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.18 : 0.5;
     }
     if (this.city?.roadPoolMat) {
-      this.city.roadPoolMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.1 : 0.3;
+      this.city.roadPoolMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.1 : 0.17;
     }
     if (this.city?.lampGlowMat) {
       this.city.lampGlowMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.35 : 0.95;
@@ -778,6 +783,11 @@ export class KtaGameEngine {
         m.emissive.setHex(mode === 'night' ? 0x23262c : 0x000000);
         m.emissiveIntensity = mode === 'night' ? 0.55 : 0;
       });
+    }
+    // Pavement keeps its daylight albedo otherwise, which is why the kerb read
+    // as a bright grey ribbon at night. Tint the material, not the map.
+    if (this.city?.sidewalkMat) {
+      this.city.sidewalkMat.color.setHex(mode === 'night' ? 0x4f545d : 0xffffff);
     }
     if (this.city?.windowLitMat) {
       this.city.windowLitMat.emissiveIntensity = mode === 'day' ? 0.18 : mode === 'sunset' ? 0.62 : 0.85;
@@ -849,6 +859,10 @@ export class KtaGameEngine {
       .catch(() => {
         /* keep the primitive body if the model cannot load */
       });
+
+    this.playerLight = new THREE.PointLight(0xffd9a8, 0, 11, 2);
+    this.playerLight.position.set(0, 2.1, 0.4);
+    this.playerRig.group.add(this.playerLight);
 
     this.muzzleFlashMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.18, 6, 6),

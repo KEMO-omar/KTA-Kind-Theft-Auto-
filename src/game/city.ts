@@ -208,6 +208,8 @@ export interface BuiltCity {
   /** Crossed quads at the lamp heads; they have no business showing in daylight. */
   lampGlowMesh: THREE.Object3D | null;
   roadMats: THREE.MeshStandardMaterial[];
+  /** The pavement material, so night can darken it without touching the map. */
+  sidewalkMat: THREE.MeshStandardMaterial;
   lods: THREE.LOD[];
   flagUniforms: Array<{ value: number }>;
   waterMesh: THREE.Mesh;
@@ -2621,6 +2623,7 @@ export function buildCityWorld(
     lampGlowMat,
     lampGlowMesh,
     roadMats: [roadMatH, roadMatV, interMat],
+    sidewalkMat,
     lods,
     flagUniforms,
     waterMesh,
