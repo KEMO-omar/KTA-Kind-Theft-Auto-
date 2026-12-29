@@ -201,6 +201,8 @@ export interface CharacterLook {
   /** Build scaling on the whole body, [x, y, z]. */
   build?: [number, number, number];
   glasses?: boolean;
+  /** Hide the model's hair meshes (Tamer is bald on the sheet). */
+  bald?: boolean;
   /** Extra pieces parented to bones, so they move with the body. */
   props?: CharacterProps;
 }
@@ -250,6 +252,7 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
       Eyebrows: 0x17120f,
       LightBrown: 0x3a3f47,
     },
+    bald: true,
     props: { moustache: 0x16120f, beard: 0x16120f, watch: 0xc9ccd2, shmagh: 0xe8e5dc },
   },
   // Master Refa'i El-Desouki: older, heavy, suit and tie, big moustache.
@@ -258,7 +261,7 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
     height: 1.76,
     build: [1.26, 0.97, 1.22],
     tints: {
-      Suit: 0x34373c,
+      Suit: 0x4a3a2e,
       White: 0xe4e1d8,
       Tie: 0x4a2b2b,
       Black: 0x141414,
@@ -376,11 +379,61 @@ export function applyLook(instance: CharacterInstance, look: CharacterLook) {
       });
     });
   }
+  if (look.bald) {
+    instance.root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!material) return;
+      const names = (Array.isArray(material) ? material : [material]).map((m) => m.name || '');
+      if (names.some((n) => /hair/i.test(n)) || /hair/i.test(mesh.name || '')) mesh.visible = false;
+    });
+  }
   if (look.glasses) addGlasses(instance.root, 0.036);
   if (look.props) addProps(instance.root, look.props);
 }
 
 const HEAD_RADIUS = 0.105;
+
+/**
+ * A shmagh is not a white sheet: it is woven cloth with a red check running
+ * through it. A small repeating canvas keeps the folds readable at a distance
+ * instead of a flat white plank across the chest.
+ */
+function makeShmaghCloth(base: number): THREE.Texture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const cloth = `#${base.toString(16).padStart(6, '0')}`;
+  ctx.fillStyle = cloth;
+  ctx.fillRect(0, 0, size, size);
+  // Woven threads: fine warm lines so the cloth is not one flat colour.
+  ctx.strokeStyle = 'rgba(120,100,80,0.18)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < size; i += 4) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, size);
+    ctx.moveTo(0, i);
+    ctx.lineTo(size, i);
+    ctx.stroke();
+  }
+  // The red check: two crossing bands, the way a shmagh is woven.
+  ctx.fillStyle = 'rgba(150,32,32,0.42)';
+  ctx.fillRect(0, size * 0.36, size, size * 0.13);
+  ctx.fillRect(size * 0.36, 0, size * 0.13, size);
+  ctx.fillStyle = 'rgba(150,32,32,0.26)';
+  ctx.fillRect(0, size * 0.72, size, size * 0.06);
+  ctx.fillRect(size * 0.72, 0, size * 0.06, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 
 function boneScaleOf(bone: THREE.Object3D): number {
   return bone.getWorldScale(new THREE.Vector3()).x || 1;
@@ -396,8 +449,8 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
 
   if (props.moustache !== undefined) {
     const mat = new THREE.MeshStandardMaterial({ color: props.moustache, roughness: 0.85 });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, r * 0.2, r * 0.22), mat);
-    m.position.set(0, -r * 0.24, r * 1.02);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(r * 1.24, r * 0.26, r * 0.3), mat);
+    m.position.set(0, -r * 0.2, r * 1.06);
     m.rotation.x = 0.12;
     head.add(m);
   }
@@ -443,7 +496,8 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
     if (chest) {
       const cs = boneScaleOf(chest);
       const mat = new THREE.MeshStandardMaterial({
-        color: props.shmagh,
+        color: 0xffffff,
+        map: makeShmaghCloth(props.shmagh),
         roughness: 0.96,
         side: THREE.DoubleSide,
       });
