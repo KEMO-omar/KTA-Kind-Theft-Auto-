@@ -27,6 +27,12 @@ import {
   WORLD_MIN_X,
 } from './city';
 import { applyEdgeWear } from './materials';
+import { VoicePlayer, type VoiceCharacterId } from './voices';
+
+export interface VoiceLine {
+  character: VoiceCharacterId;
+  line: number;
+}
 import {
   CharacterRig,
   createCharacterMesh,
@@ -334,6 +340,7 @@ export class KtaGameEngine {
   private bannerMessage: HudSnapshot['bannerMessage'] = null;
   private bannerTimer = 0;
   private subtitle: DialogueSubtitle | null = null;
+  private voices = new VoicePlayer();
   private subtitleTimer = 0;
   private hudEmitTimer = 0;
   private autoSaveTimer = 0;
@@ -3360,9 +3367,26 @@ export class KtaGameEngine {
     this.bannerTimer = sec;
   }
 
-  private speak(speaker: string, text: string, color: string, sec = 3.5) {
+  /** Play one recorded line outside a scene; returns the take's length in seconds. */
+  public playVoice(character: VoiceCharacterId, line: number): Promise<number> {
+    return this.voices.play(character, line);
+  }
+
+  /** Which recorded line is playing right now, for tests and for the debug HUD. */
+  public get voiceNow(): string | null {
+    return this.voices.playingKey;
+  }
+
+  private speak(speaker: string, text: string, color: string, sec = 3.5, voice?: VoiceLine) {
     this.subtitle = { speaker, text, color };
     this.subtitleTimer = sec;
+    // A recorded line owns the subtitle timing: it stays up for as long as the
+    // take runs, not for a guessed three and a half seconds.
+    if (voice) {
+      void this.voices.play(voice.character, voice.line).then((seconds) => {
+        if (seconds > 0.2) this.subtitleTimer = Math.max(seconds, 1);
+      });
+    }
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed = 8, gravity = 14) {

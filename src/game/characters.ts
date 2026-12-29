@@ -283,6 +283,24 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
     },
     glasses: true,
   },
+  // Bilal: he speaks in mission 9 and leads the gang in mission 7. His face was
+  // cancelled, so this is a temporary stand-in body - an ordinary man - until
+  // Kimo decides what he looks like. Nothing here is his final design.
+  bilal: {
+    modelId: 'ped_casual',
+    height: 1.74,
+    tints: {
+      Red_Dark: 0x4a4640,
+      LightBlue: 0x2f3236,
+      White: 0x9c978a,
+      LightBrown: 0x6b6459,
+      Hair: 0x8d8a84,
+      Skin: 0xb98255,
+      Skin_Darker: 0xae7a4f,
+      Eyebrows: 0x8d8a84,
+    },
+    props: { moustache: 0x8d8a84 },
+  },
   // Selim El-Ansary (Haj Selim): forties, sharp, black suit and dark glasses.
   selim: {
     modelId: 'char_bouncer',

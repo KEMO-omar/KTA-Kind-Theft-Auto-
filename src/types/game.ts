@@ -16,7 +16,8 @@ export type CharacterId =
   | 'tamer'
   | 'refai'
   | 'mostashar'
-  | 'selim';
+  | 'selim'
+  | 'bilal';
 
 export interface CharacterProfile {
   id: CharacterId;

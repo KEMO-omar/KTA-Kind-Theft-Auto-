@@ -238,6 +238,28 @@ export const CHARACTERS: CharacterProfile[] = [
     stats: { speedMultiplier: 0.98, handlingMultiplier: 1.05, maxHealth: 120, cashBonus: 1.35, damageMultiplier: 1.05 },
     displayStats: { speed: 70, style: 96, toughness: 82 },
   },
+  {
+    id: 'bilal',
+    selectable: false,
+    name: { en: 'Bilal', ar: 'بلال' },
+    title: { en: 'Bilal the Big', ar: 'بلال الكبير' },
+    bio: {
+      en: 'Gang boss with a print works in downtown. Took the money and left a name in a file.',
+      ar: 'زعيم العصابة، وله مطبعة في وسط البلد. خد الفلوس وساب اسمه في ملف.',
+    },
+    perk: { en: 'Runs the print works', ar: 'صاحب المطبعة' },
+    accentHex: '#7F1D1D',
+    outfitColors: {
+      jacket: 0x4a4640,
+      shirt: 0x9c978a,
+      pants: 0x2f3236,
+      skin: 0xb98255,
+      hair: 0x8d8a84,
+      sunglasses: false,
+    },
+    stats: { speedMultiplier: 0.95, handlingMultiplier: 1.0, maxHealth: 130, cashBonus: 1.2, damageMultiplier: 1.1 },
+    displayStats: { speed: 68, style: 76, toughness: 92 },
+  },
 ];
 
 /** Leads the player can start as. Asila and Tarek stay in the world, not in the picker. */
