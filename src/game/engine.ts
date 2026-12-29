@@ -16,6 +16,7 @@ import {
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
 import {
+  BLOCK_CENTERS,
   buildCityWorld,
   BuiltCity,
   ISLAND_BOUNDS,
@@ -1627,6 +1628,45 @@ export class KtaGameEngine {
     soundEngine.playHorn(this.drivenVehicle.isPolice);
   }
 
+  /**
+   * The pavement pads and lawns stand about 0.2 above the road, and a vehicle
+   * sits on the road surface. A car or bike placed half on a kerb therefore
+   * sinks a wheel and reads as tilted, so spawns keep to open road.
+   */
+  private isOnPavement(x: number, z: number): boolean {
+    for (const bx of BLOCK_CENTERS) {
+      if (Math.abs(x - bx) > 22.2) continue;
+      for (const bz of BLOCK_CENTERS) {
+        if (Math.abs(z - bz) <= 22.2) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Nearest open road around the player, clear of buildings and of the player himself. */
+  private findVehicleSpawnSpot(yaw: number, radius: number): { x: number; z: number } {
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const fallback = {
+      x: px + Math.sin(yaw) * 5.8,
+      z: pz + Math.cos(yaw) * 5.8,
+    };
+    const angles = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.9, -1.9, 2.6, -2.6, Math.PI];
+    for (const dist of [5.8, 7.2, 8.8, 10.5]) {
+      for (const a of angles) {
+        const cx = px + Math.sin(yaw + a) * dist;
+        const cz = pz + Math.cos(yaw + a) * dist;
+        if (this.isOnPavement(cx, cz)) continue;
+        const col = this.resolveBuildingCollision(cx, cz, radius, 0);
+        if (col.hit) continue;
+        // Never drop it in the player's lap: he must be able to walk round it.
+        if (Math.hypot(col.x - px, col.z - pz) < 3.6) continue;
+        return { x: col.x, z: col.z };
+      }
+    }
+    return fallback;
+  }
+
   private spawnCheatVehicle(kind: VehicleKind, color: number) {
     // Keep vehicle count bounded for smooth 60+ FPS on mobile
     if (this.vehicles.length >= 26) {
@@ -1640,13 +1680,8 @@ export class KtaGameEngine {
       }
     }
 
-    const px = this.getPlayerPosX();
-    const pz = this.getPlayerPosZ();
     const yaw = this.drivenVehicle ? this.drivenVehicle.yaw : this.playerYaw;
-    const dist = this.drivenVehicle ? 6.5 : 4.2;
-    const targetX = px + Math.sin(yaw) * dist;
-    const targetZ = pz + Math.cos(yaw) * dist;
-    const col = this.resolveBuildingCollision(targetX, targetZ, 2.0);
+    const col = this.findVehicleSpawnSpot(yaw, kind === 'bike' ? 1.1 : 2.0);
     const spawned = this.createVehicle(
       `cheat-${kind}-${Date.now()}`,
       kind,
