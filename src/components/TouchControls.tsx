@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Camera, Car, Crosshair, Eye, Flame } from 'lucide-react';
 import { HudSnapshot, Language } from '../types/game';
 import { STRINGS } from '../data/i18n';
@@ -60,13 +60,30 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     onMove(0, 0, boosting);
   };
 
+  // A finger that lifts outside the stick (or a cancelled touch, or the app losing
+  // focus) must never leave the character running on its own.
+  useEffect(() => {
+    const end = (e: PointerEvent) => {
+      if (activePointerId.current !== null && e.pointerId === activePointerId.current) resetStick();
+    };
+    const blind = () => resetStick();
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    window.addEventListener('blur', blind);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('blur', blind);
+    };
+  }, [boosting]);
+
   return (
     <div
       dir="ltr"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-3 pb-3 sm:px-5 sm:pb-5"
     >
       {/* Bottom-Left Virtual Analog Joystick */}
-      <div className="pointer-events-auto flex flex-col items-center">
+      <div className="pointer-events-auto flex flex-col items-center" data-ui-block>
         <div
           ref={stickRef}
           onPointerDown={(e) => {
@@ -98,7 +115,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       </div>
 
       {/* Bottom-Right Action Pad */}
-      <div className="pointer-events-auto flex flex-col items-end gap-2 touch-none select-none">
+      <div className="pointer-events-auto flex flex-col items-end gap-2 touch-none select-none" data-ui-block>
         {hud.inVehicle ? (
           <button
             type="button"

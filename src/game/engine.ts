@@ -298,6 +298,7 @@ export class KtaGameEngine {
   private cameraOrbitYaw = 0;
   private cameraPitch = 0.28;
   private draggingCam = false;
+  private camPointerId: number | null = null;
   private pointerDownX = 0;
   private pointerDownY = 0;
   private pointerMoved = false;
@@ -1259,7 +1260,11 @@ export class KtaGameEngine {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
-    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    // Camera drags start anywhere on the game surface, not just on the canvas:
+    // on a phone the thumb often lands on a HUD panel or a toast, and those used
+    // to swallow the touch so the view could not be turned at all.
+    window.addEventListener('pointerdown', this.handlePointerDown);
+    window.addEventListener('pointercancel', this.handlePointerCancel);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
@@ -1321,6 +1326,11 @@ export class KtaGameEngine {
   private handlePointerDown = (e: PointerEvent) => {
     soundEngine.unlock();
     if (this.paused || this.isWasted) return;
+    // Real controls keep their own touches; everything else turns the camera.
+    const target = e.target as HTMLElement | null;
+    if (target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea, [data-ui-block]')) return;
+    if (this.camPointerId !== null) return;
+    this.camPointerId = e.pointerId;
     if (e.button === 2) {
       this.rightMouseAiming = true;
       this.draggingCam = true;
@@ -1341,6 +1351,9 @@ export class KtaGameEngine {
 
   private handlePointerMove = (e: PointerEvent) => {
     if (!this.draggingCam) return;
+    // Only the finger that started the drag turns the camera; a second thumb on
+    // the stick or the fire button must not fight it.
+    if (this.camPointerId !== null && e.pointerId !== this.camPointerId) return;
     const dx = e.clientX - this.pointerDownX;
     const dy = e.clientY - this.pointerDownY;
     if (Math.hypot(dx, dy) > 5) this.pointerMoved = true;
@@ -1359,7 +1372,14 @@ export class KtaGameEngine {
     }
   };
 
+  private handlePointerCancel = (e: PointerEvent) => {
+    if (this.camPointerId !== null && e.pointerId !== this.camPointerId) return;
+    this.camPointerId = null;
+    this.draggingCam = false;
+  };
+
   private handlePointerUp = (e: PointerEvent) => {
+    if (this.camPointerId !== null && e.pointerId === this.camPointerId) this.camPointerId = null;
     if (e.button === 2) {
       this.rightMouseAiming = false;
       this.draggingCam = false;
@@ -5545,7 +5565,8 @@ export class KtaGameEngine {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
-    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    window.removeEventListener('pointerdown', this.handlePointerDown);
+    window.removeEventListener('pointercancel', this.handlePointerCancel);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     soundEngine.stopEngine();

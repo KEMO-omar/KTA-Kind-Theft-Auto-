@@ -118,9 +118,9 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
       {/* Top Row: Left Utility + Radar | Right Stats */}
       <div className="flex items-start justify-between gap-2.5">
-        <div className="flex flex-col gap-2 pointer-events-auto max-w-[62vw] sm:max-w-md">
+        <div className="flex flex-col gap-2 pointer-events-none max-w-[62vw] sm:max-w-md">
           {/* Well-spaced Top Utility Controls */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
             <button
               type="button"
               onClick={onPause}

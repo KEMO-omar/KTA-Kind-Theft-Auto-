@@ -52,6 +52,9 @@ export function App() {
       },
     });
     engineRef.current = engine;
+    if (new URLSearchParams(location.search).has('debug')) {
+      (window as unknown as { __kta: KtaGameEngine }).__kta = engine;
+    }
 
     return () => {
       engine.dispose();
