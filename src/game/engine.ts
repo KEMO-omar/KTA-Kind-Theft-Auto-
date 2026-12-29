@@ -670,9 +670,9 @@ export class KtaGameEngine {
       this.sunLight.color.setHex(0xfff4e6);
       this.sunLight.intensity = 4.4;
       // Shade is sky-lit, so it is cool, but not blue enough to tint the road.
-      this.hemiLight.color.setHex(0xbcc4c9);
-      this.hemiLight.groundColor.setHex(0x53514a);
-      this.hemiLight.intensity = 0.98;
+      this.hemiLight.color.setHex(0xc6ccd2);
+      this.hemiLight.groundColor.setHex(0x5d594f);
+      this.hemiLight.intensity = 1.05;
       this.setGrade({
         exposure: 1.06,
         bloom: 0.1,

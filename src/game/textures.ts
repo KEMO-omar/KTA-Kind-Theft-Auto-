@@ -434,7 +434,9 @@ function makeLanePaintCanvas(): HTMLCanvasElement {
   c.height = 128;
   const ctx = c.getContext('2d')!;
   const rng = makeRng(5150);
-  ctx.fillStyle = '#eef2f6';
+  // Worn, grey-white paint: bright enough to read as a marking, never the
+  // brightest thing on the road.
+  ctx.fillStyle = '#c2c6c4';
   ctx.fillRect(0, 0, 64, 128);
   // Edges of real lane paint crumble first: chip the two long borders so the
   // line never has a razor-straight silhouette.

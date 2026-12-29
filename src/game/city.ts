@@ -706,8 +706,9 @@ export function buildCityWorld(
       normalMap: useNormals ? textures.sidewalkNormal : null,
       normalScale: new THREE.Vector2(0.6, 0.6),
       roughnessMap: useNormals ? textures.sidewalkRough : null,
-      roughness: 0.95,
-      color: new THREE.Color(0x8b8f90),
+      roughness: 1.0,
+      envMapIntensity: 0.35,
+      color: new THREE.Color(0x7d8182),
     }),
   );
   const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6e7073, roughness: 0.92 }));
@@ -1715,16 +1716,16 @@ export function buildCityWorld(
     // Interiors get a low emissive of their own: there is no bounce light in the
     // renderer, so without it a shop reads as a black hole in daylight.
     const interiorMat = pool.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x2b2723, roughness: 0.95, emissive: 0x2a2621, emissiveIntensity: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x2b2723, roughness: 0.95, emissive: 0x3a332b, emissiveIntensity: 1.2 }),
     );
     const floorMat = pool.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x3b342d, roughness: 0.9, emissive: 0x2f2a24, emissiveIntensity: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0x3b342d, roughness: 0.9, emissive: 0x40382f, emissiveIntensity: 1.0 }),
     );
     const counterMat = pool.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x4e4236, roughness: 0.85, emissive: 0x3a3229, emissiveIntensity: 0.55 }),
+      new THREE.MeshStandardMaterial({ color: 0x4e4236, roughness: 0.85, emissive: 0x4a3f33, emissiveIntensity: 0.9 }),
     );
     const lampMat = pool.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc477, emissiveIntensity: 1.1, roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc477, emissiveIntensity: 1.7, roughness: 0.4 }),
     );
     // Painted shop signs, drawn here so the row can say something without
     // pulling in artwork: Arabic over Latin, worn, and inside the closed
@@ -1803,11 +1804,11 @@ export function buildCityWorld(
     glassCanvas.height = 128;
     const glassCtx = glassCanvas.getContext('2d')!;
     const glassGrad = glassCtx.createLinearGradient(0, 0, 0, 128);
-    glassGrad.addColorStop(0, '#4e4d4a');
-    glassGrad.addColorStop(0.16, '#373634');
-    glassGrad.addColorStop(0.34, '#262523');
-    glassGrad.addColorStop(0.6, '#1b1a19');
-    glassGrad.addColorStop(1, '#141414');
+    glassGrad.addColorStop(0, '#8b9297');
+    glassGrad.addColorStop(0.16, '#6b7276');
+    glassGrad.addColorStop(0.34, '#4d5457');
+    glassGrad.addColorStop(0.6, '#3a4043');
+    glassGrad.addColorStop(1, '#2e3335');
     glassCtx.fillStyle = glassGrad;
     glassCtx.fillRect(0, 0, 64, 128);
     const glassTex = new THREE.CanvasTexture(glassCanvas);
@@ -1816,13 +1817,13 @@ export function buildCityWorld(
       new THREE.MeshStandardMaterial({
         map: glassTex,
         color: 0xffffff,
-        roughness: 0.4,
-        metalness: 0,
-        envMapIntensity: 0.22,
-        emissive: 0x24282b,
-        emissiveIntensity: 0.7,
+        roughness: 0.12,
+        metalness: 0.2,
+        envMapIntensity: 0.85,
+        emissive: 0x3c4348,
+        emissiveIntensity: 0.5,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.76,
       }),
     );
 
@@ -2241,9 +2242,10 @@ export function buildCityWorld(
     const laneMat = pool.trackMat(
       new THREE.MeshStandardMaterial({
         map: textures.lanePaint,
+        color: 0x9ea09a,
         transparent: true,
-        opacity: 0.9,
-        roughness: 0.7,
+        opacity: 0.5,
+        roughness: 0.97,
         metalness: 0.0,
         depthWrite: false,
         polygonOffset: true,
@@ -2265,7 +2267,7 @@ export function buildCityWorld(
       BLOCK_CENTERS.forEach((bc) => {
         // Horizontal roads (run along x at z = rc).
         [-1, 1].forEach((side) => {
-          lane.position.set(bc, 0.05, rc + side * 5.1);
+          lane.position.set(bc, 0.05, rc + side * 4.86);
           lane.rotation.set(-Math.PI / 2, 0, 0);
           lane.scale.set(segmentSpan, 0.16, 1);
           lane.updateMatrix();
@@ -2280,7 +2282,7 @@ export function buildCityWorld(
         }
         // Vertical roads (run along z at x = rc).
         [-1, 1].forEach((side) => {
-          lane.position.set(rc + side * 5.1, 0.05, bc);
+          lane.position.set(rc + side * 4.86, 0.05, bc);
           lane.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
           lane.scale.set(segmentSpan, 0.16, 1);
           lane.updateMatrix();
