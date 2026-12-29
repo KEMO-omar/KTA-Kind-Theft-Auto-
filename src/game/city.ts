@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WALL_TINTS, CITY_PALETTE } from './palette';
+import { DISTRICTS, districtAt, type DistrictId } from './districts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
@@ -300,6 +301,31 @@ export function buildCityWorld(
     ),
   );
   const wallTiles = [1.389, 1.389, 2.0, 1.6];
+
+  // One material set per district, so a corniche block and a downtown block do
+  // not build in the same colour. Shared and pooled, so this costs no extra
+  // draw calls per building.
+  const wallMatsByDistrict = new Map<string, THREE.MeshStandardMaterial[]>();
+  const wallsForDistrict = (district: string): THREE.MeshStandardMaterial[] => {
+    const cached = wallMatsByDistrict.get(district);
+    if (cached) return cached;
+    const tints = DISTRICTS[district as DistrictId].tints;
+    const built = textures.walls.map((w, i) =>
+      pool.trackMat(
+        new THREE.MeshStandardMaterial({
+          map: w.map,
+          normalMap: useNormals ? w.normalMap : null,
+          normalScale: new THREE.Vector2(0.9, 0.9),
+          roughnessMap: useNormals ? w.roughnessMap : null,
+          roughness: 0.92,
+          metalness: 0.02,
+          color: new THREE.Color(tints[i % tints.length]),
+        }),
+      ),
+    );
+    wallMatsByDistrict.set(district, built);
+    return built;
+  };
   const makeWallBox = (w: number, h: number, d: number, idx: number) => {
     const geo = new THREE.BoxGeometry(w, h, d);
     const uv = geo.attributes.uv as THREE.BufferAttribute;
@@ -1474,7 +1500,8 @@ export function buildCityWorld(
       subLayouts.forEach((b, bIdx) => {
         const matIdx = (ix * 5 + iz * 3 + bIdx * 7) % buildingMats.length;
         const wallIdx = matIdx % wallMats.length;
-        const mesh = new THREE.Mesh(makeWallBox(b.w, b.h, b.d, wallIdx), wallMats[wallIdx]);
+        const districtWalls = wallsForDistrict(districtAt(bx + b.dx, bz + b.dz));
+        const mesh = new THREE.Mesh(makeWallBox(b.w, b.h, b.d, wallIdx), districtWalls[wallIdx]);
         mesh.position.set(bx + b.dx, 0.2 + b.h / 2, bz + b.dz);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
