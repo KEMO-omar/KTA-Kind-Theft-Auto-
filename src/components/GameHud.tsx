@@ -194,7 +194,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           {/* Top-Left Radar + Contextual Action Prompts Side-by-Side so Bottom-Left stays 100% open for Joystick */}
           <div className="flex items-start gap-2.5">
             <div className="shrink-0">
-              <MinimapCanvas hud={hud} size={showTouch ? 102 : 132} range={88} />
+              <MinimapCanvas hud={hud} size={showTouch ? 88 : 132} range={88} />
             </div>
 
             <div className="flex flex-col gap-1.5 min-w-0">
@@ -467,7 +467,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Bottom Center: Subtitles + Speedometer + Compact Weapon & Angle Switcher */}
       <div className="flex flex-col items-center gap-2 pb-1">
         {hud.subtitle && (
-          <div className="max-w-lg px-4 py-2 rounded-lg bg-neutral-950/92 border border-white/15 text-center shadow-lg">
+          <div className="max-w-[min(28rem,50vw)] px-3 py-1.5 rounded-lg bg-neutral-950/92 border border-white/15 text-center shadow-lg">
             <span className="text-xs sm:text-sm font-bold" style={{ color: hud.subtitle.color }}>
               {hud.subtitle.speaker}:{' '}
             </span>
