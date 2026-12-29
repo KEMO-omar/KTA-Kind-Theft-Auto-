@@ -3256,6 +3256,27 @@ export class KtaGameEngine {
     this.emitHud();
   }
 
+  /** The story mission the marker will start right now, chapter by chapter. */
+  private storyMissionPrompt(): { title: { en: string; ar: string }; reward: number } {
+    const partnerName = this.getPartnerName();
+    if (this.storyChapter === 2) {
+      return {
+        title: { en: `Chapter 2: Protect ${partnerName}`, ar: `القصة 2: احمي ${partnerName}` },
+        reward: 1400,
+      };
+    }
+    if (this.storyChapter >= 3) {
+      return {
+        title: { en: 'Chapter 3: Coastal Villa Escape', ar: 'القصة 3: الهروب لفيلا الساحل' },
+        reward: 2200,
+      };
+    }
+    return {
+      title: { en: `Chapter 1: Meet ${partnerName}`, ar: `القصة 1: ميعاد مع ${partnerName}` },
+      reward: 900,
+    };
+  }
+
   private startMission(id: string) {
     this.clearMissionMarkers();
     const partnerName = this.getPartnerName();
@@ -5726,7 +5747,16 @@ export class KtaGameEngine {
     if (!this.activeMission) {
       for (const m of this.city.missionSpots) {
         if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
-          availableMissionPrompt = { title: m.title, reward: m.reward, isStory: m.isStory, isCoop: m.isCoop };
+          // The story marker used to advertise its own hardcoded copy, so it
+          // promised 1,500 for a mission that pays 900 and never changed after
+          // a chapter ended. Show what pressing E will actually launch.
+          const shown = m.id === 'story' ? this.storyMissionPrompt() : { title: m.title, reward: m.reward };
+          availableMissionPrompt = {
+            title: shown.title,
+            reward: shown.reward,
+            isStory: m.isStory,
+            isCoop: m.isCoop,
+          };
           break;
         }
       }
