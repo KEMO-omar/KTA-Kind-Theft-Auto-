@@ -674,10 +674,11 @@ export class KtaGameEngine {
       };
       fogColor = 0xb2c3d2;
       fogDensity = 0.0034;
-      // Low afternoon sun: about 22 degrees up, so shadows run two and a half
-      // times the height of whatever casts them, and every face has a lit side
-      // and a shadow side instead of one even wash.
-      this.sunOffset.set(-124, 58, 92);
+      // Late-morning sun, about 38 degrees up. It was at 22 and that put the
+      // whole street in the shadow of the buildings along it: the road came out
+      // near black in daylight. This still throws a real shadow, but the road
+      // is lit.
+      this.sunOffset.set(-124, 170, 92);
       this.sunLight.color.setHex(0xfff4e6);
       this.sunLight.intensity = 3.7;
       // Shade is sky-lit, so it is cool, but not blue enough to tint the road.
