@@ -35,6 +35,18 @@ import {
 export const ROAD_CENTERS = [-168, -112, -56, 0, 56, 112, 168];
 export const BLOCK_CENTERS = [-140, -84, -28, 28, 84, 140];
 export const ROAD_WIDTH = 12;
+// Surface heights, in the one place that owns them. Everything that stands on
+// the city - props, scatter, decals - reads these instead of guessing a y and
+// ending up a few centimetres inside the pavement.
+export const ROAD_SURFACE_Y = 0.02;
+export const PAVEMENT_TOP = 0.2;
+export const LAWN_TOP = 0.28;
+const PARK_X = -28;
+const PARK_Z = -28;
+const LAWN_HALF = 19;
+const onLawn = (x: number, z: number) =>
+  Math.abs(x - PARK_X) <= LAWN_HALF && Math.abs(z - PARK_Z) <= LAWN_HALF;
+export const groundTopAt = (x: number, z: number) => (onLawn(x, z) ? LAWN_TOP : PAVEMENT_TOP);
 export const WORLD_LIMIT = 188;
 export const WORLD_MIN_X = -188;
 export const WORLD_MAX_X = 310;
@@ -679,7 +691,7 @@ export function buildCityWorld(
 
   const addProp = (kind: BreakablePropEntity['kind'], x: number, z: number, ry = 0) => {
     const mesh = createBreakableProp(kind, pool);
-    mesh.position.set(x, 0.2, z);
+    mesh.position.set(x, groundTopAt(x, z), z);
     mesh.rotation.y = ry;
     scene.add(mesh);
     props.push({ kind, x, z, mesh, broken: false, vx: 0, vy: 0, vz: 0, life: 5 });
@@ -725,7 +737,7 @@ export function buildCityWorld(
       // 1. Main Liberty Square & Fountain Park (-28, -28) -> Raised Egyptian Flag!
       if (bx === -28 && bz === -28) {
         const lawn = new THREE.Mesh(new THREE.BoxGeometry(38, 0.08, 38), grassMat);
-        lawn.position.set(bx, 0.22, bz);
+        lawn.position.set(bx, LAWN_TOP - 0.04, bz);
         lawn.receiveShadow = true;
         scene.add(lawn);
 
@@ -1775,16 +1787,16 @@ export function buildCityWorld(
             let rot = qFlat;
             if (side === 0) {
               x = rx + off;
-              z = rz - (ROAD_WIDTH / 2 + 2.2);
+              z = rz - (ROAD_WIDTH / 2 - 0.9);
             } else if (side === 1) {
               x = rx + off;
-              z = rz + (ROAD_WIDTH / 2 + 2.2);
+              z = rz + (ROAD_WIDTH / 2 - 0.9);
             } else if (side === 2) {
-              x = rx - (ROAD_WIDTH / 2 + 2.2);
+              x = rx - (ROAD_WIDTH / 2 - 0.9);
               z = rz + off;
               rot = qFlatY;
             } else {
-              x = rx + (ROAD_WIDTH / 2 + 2.2);
+              x = rx + (ROAD_WIDTH / 2 - 0.9);
               z = rz + off;
               rot = qFlatY;
             }
@@ -2031,9 +2043,9 @@ export function buildCityWorld(
         side: THREE.DoubleSide,
         roughness: 0.95,
         metalness: 0,
-        color: 0x8fae7c,
+        color: 0xa8b98c,
         emissive: 0x1d2a16,
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.18,
       }),
     );
     const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
@@ -2066,13 +2078,17 @@ export function buildCityWorld(
       const blocked = buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + 1 && Math.abs(z - b.z) < b.d / 2 + 1);
       const onRoad = ROAD_CENTERS.some((rc) => Math.abs(x - rc) < ROAD_WIDTH / 2 + 1) || ROAD_CENTERS.some((rc) => Math.abs(z - rc) < ROAD_WIDTH / 2 + 1);
       if (blocked || onRoad) continue;
-      dummy2.position.set(x, 0.06, z);
+      // Tufts on pavement were the dark patches growing out of the slabs. They
+      // only belong on the park lawn or the beach now.
+      const onSand = x > 158;
+      if (!onSand && !onLawn(x, z)) continue;
+      dummy2.position.set(x, onSand ? ROAD_SURFACE_Y : groundTopAt(x, z), z);
       dummy2.rotation.set(0, rng() * Math.PI, 0);
       const s = 0.45 + rng() * 0.5;
       dummy2.scale.set(s, s * (0.55 + rng() * 0.5), s);
       dummy2.updateMatrix();
       tufts.setMatrixAt(placed, dummy2.matrix);
-      color.setHSL(0.25 + rng() * 0.07, 0.28 + rng() * 0.18, 0.3 + rng() * 0.16);
+      color.setHSL(0.24 + rng() * 0.06, 0.22 + rng() * 0.14, 0.42 + rng() * 0.14);
       tufts.setColorAt(placed, color);
       placed++;
     }
@@ -2088,9 +2104,10 @@ export function buildCityWorld(
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     for (let i = 0; i < rockCount; i++) {
       const onBeach = rng() > 0.35;
-      const x = onBeach ? 130 + rng() * 20 : -28 + (rng() - 0.5) * 40;
-      const z = onBeach ? -175 + rng() * 350 : -28 + (rng() - 0.5) * 40;
-      dummy2.position.set(x, 0.02 + rng() * 0.1, z);
+      const x = onBeach ? 165 + rng() * 28 : PARK_X + (rng() - 0.5) * 36;
+      const z = onBeach ? -175 + rng() * 350 : PARK_Z + (rng() - 0.5) * 36;
+      if (!onBeach && !onLawn(x, z)) continue;
+      dummy2.position.set(x, onBeach ? ROAD_SURFACE_Y : groundTopAt(x, z), z);
       dummy2.rotation.set(rng() * 3, rng() * 3, rng() * 3);
       const s = 0.5 + rng() * 1.1;
       dummy2.scale.set(s, s * (0.6 + rng() * 0.5), s);
