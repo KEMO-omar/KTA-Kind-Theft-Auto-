@@ -555,30 +555,31 @@ function makeGrassCanvas(): HTMLCanvasElement {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  // Base: mown turf, mid green with a slight yellow cast.
-  ctx.fillStyle = '#4a6b3a';
+  // Dry Mediterranean grass: olive and khaki, not lawn green. The city palette
+  // sits around #A8AF6D, so the ground reads dusty in the sun instead of vivid.
+  ctx.fillStyle = '#6b6f47';
   ctx.fillRect(0, 0, 256, 256);
   // Broad tonal patches so the lawn is not one flat colour.
   for (let i = 0; i < 90; i++) {
     const r = 18 + Math.random() * 40;
     const g = ctx.createRadialGradient(Math.random() * 256, Math.random() * 256, 0, 0, 0, r);
     const tone = Math.random();
-    const col = tone > 0.55 ? '91,122,62' : tone > 0.25 ? '62,88,48' : '108,133,70';
+    const col = tone > 0.55 ? '124,124,82' : tone > 0.25 ? '84,88,56' : '146,142,96';
     g.addColorStop(0, `rgba(${col},0.35)`);
     g.addColorStop(1, `rgba(${col},0)`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
   }
-  // Individual blades: short strokes, lighter and darker greens, never black.
+  // Individual blades: short strokes in olive and dry straw, never black.
   for (let i = 0; i < 2600; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     const len = 2 + Math.random() * 4;
     const t = Math.random();
-    const r = Math.round(58 + t * 52);
-    const g = Math.round(88 + t * 58);
-    const b = Math.round(40 + t * 34);
-    ctx.strokeStyle = `rgba(${r},${g},${b},0.75)`;
+    const r = Math.round(104 + t * 46);
+    const g = Math.round(106 + t * 40);
+    const b = Math.round(62 + t * 34);
+    ctx.strokeStyle = `rgba(${r},${g},${b},0.7)`;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, y);

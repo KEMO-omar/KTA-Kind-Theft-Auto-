@@ -677,8 +677,10 @@ export function buildCityWorld(
       map: withRepeat(textures.grass, 22, 22),
       normalMap: useNormals ? withRepeat(textures.grassNormal, 22, 22) : null,
       normalScale: new THREE.Vector2(0.5, 0.5),
-      roughness: 0.94,
-      color: new THREE.Color(0xaeb89a),
+      roughness: 0.96,
+      // The olive tone lives in the texture now; keep the tint neutral so the
+      // lawn is not darkened twice.
+      color: new THREE.Color(0xffffff),
     }),
   );
   const roofMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
@@ -2015,7 +2017,10 @@ export function buildCityWorld(
   if (options.instancing) {
     const rng = makeRng(20261229);
     const detailScale = options.detail >= 2 ? 1.35 : 1;
-    const tuftCount = Math.round(900 * detailScale);
+    // Scattered tufts read as burnt weeds sitting on the lawn rather than as
+    // grass. The lawn texture and colour carry the ground at this scale, so the
+    // scatter stays off until there is a tuft that reads as unevenness.
+    const tuftCount = 0;
     const rockCount = Math.round(140 * detailScale);
 
     // Two crossed alpha planes, built by hand so it is one geometry.
