@@ -74,16 +74,16 @@ varying float vCrest;
 #include <fog_pars_fragment>
 
 void main() {
-  vec2 uv = vWorldPos.xz * 0.018;
+  vec2 uv = vWorldPos.xz * 0.22;
   vec3 nA = texture2D(tNormalA, uv + vec2(uTime * 0.012, uTime * 0.007)).xyz * 2.0 - 1.0;
   vec3 nB = texture2D(tNormalB, uv * 1.63 - vec2(uTime * 0.009, uTime * 0.015)).xyz * 2.0 - 1.0;
   vec2 detail = (nA.xy + nB.xy) * 0.5;
 
-  vec3 N = normalize(vNormalW + vec3(detail.x, 0.0, detail.y) * 0.85);
+  vec3 N = normalize(vNormalW + vec3(detail.x, 0.0, detail.y) * 1.15);
   vec3 V = normalize(cameraPosition - vWorldPos);
 
-  float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.5);
-  fresnel = mix(0.05, 1.0, fresnel);
+  float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+  fresnel = mix(0.35, 1.0, fresnel);
 
   vec2 ruv = vReflectCoord.xy / max(vReflectCoord.w, 0.0001);
   ruv += detail * 0.05;
@@ -93,9 +93,12 @@ void main() {
   }
 
   vec3 base = mix(uDeep, uShallow, clamp(vCrest * 0.55 + 0.45, 0.0, 1.0));
-  base *= texture2D(tWaterColor, uv * 2.0).rgb * 1.6;
+  base *= 0.55 + texture2D(tWaterColor, uv * 0.35).rgb * 1.4;
 
-  vec3 color = mix(base, reflection, clamp(fresnel * uReflectionStrength, 0.0, 1.0));
+  // The mirrored render is a hard, dark mirror at grazing angles, so pull it
+  // toward the sky tint: water reads as water instead of a black void.
+  reflection = mix(reflection, uSkyColor * 1.1, 0.45);
+  vec3 color = mix(base * 1.15, reflection, clamp(fresnel * uReflectionStrength, 0.0, 1.0));
 
   vec3 H = normalize(normalize(uSunDir) + V);
   float spec = pow(max(dot(N, H), 0.0), 240.0);
@@ -132,7 +135,7 @@ export function createWaterMaterial(textures: CityTextures): {
   const uniforms: WaterUniforms = {
     uTime: { value: 0 },
     uDisplacement: { value: 1 },
-    uWaveHeight: { value: 0.55 },
+    uWaveHeight: { value: 0.22 },
     uTextureMatrix: { value: new THREE.Matrix4() },
     uHasReflect: { value: 0 },
     uReflect: { value: null },
@@ -141,7 +144,7 @@ export function createWaterMaterial(textures: CityTextures): {
     uShallow: { value: new THREE.Color(0x1a7f8c) },
     uDeep: { value: new THREE.Color(0x08313f) },
     uSkyColor: { value: new THREE.Color(0x9fc4d8) },
-    uReflectionStrength: { value: 0.92 },
+    uReflectionStrength: { value: 0.75 },
   };
 
   const material = new THREE.ShaderMaterial({

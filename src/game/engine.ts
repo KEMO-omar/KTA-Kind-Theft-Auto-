@@ -587,8 +587,8 @@ export class KtaGameEngine {
     if (wu) {
       (wu.uSunColor.value as THREE.Color).copy(this.sunLight.color);
       (wu.uSkyColor.value as THREE.Color).setHex(fogColor).multiplyScalar(mode === 'night' ? 0.35 : 1.0);
-      (wu.uShallow.value as THREE.Color).setHex(mode === 'night' ? 0x0a3b4a : 0x1c8593);
-      (wu.uDeep.value as THREE.Color).setHex(mode === 'night' ? 0x030f18 : 0x07303d);
+      (wu.uShallow.value as THREE.Color).setHex(mode === 'night' ? 0x0d4256 : 0x2f9aa8);
+      (wu.uDeep.value as THREE.Color).setHex(mode === 'night' ? 0x04121c : 0x0d4a5c);
       wu.uReflectionStrength.value = mode === 'night' ? 0.55 : 0.92;
     }
 
@@ -2339,7 +2339,7 @@ export class KtaGameEngine {
     for (let i = 0; i < this.city.flagUniforms.length; i++) {
       this.city.flagUniforms[i].value = elapsed;
     }
-    this.city.waterMesh.position.y = -0.25 + Math.sin(elapsed * 1.4) * 0.05;
+    this.city.waterMesh.position.y = -0.45 + Math.sin(elapsed * 1.4) * 0.04;
 
     // Keep the shadow frustum wrapped around the player so it stays crisp.
     const spx = this.getPlayerPosX();

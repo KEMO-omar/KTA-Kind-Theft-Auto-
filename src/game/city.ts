@@ -175,12 +175,14 @@ export function buildCityWorld(
   );
 
   // Base terrain
+  // The ground stops at the waterline so the sea is actually visible instead of
+  // being covered by a giant green plane.
   const baseGround = new THREE.Mesh(
-    pool.trackGeo(new THREE.PlaneGeometry(900, 900)),
+    pool.trackGeo(new THREE.PlaneGeometry(640, 900)),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x263529, roughness: 0.95 })),
   );
   baseGround.rotation.x = -Math.PI / 2;
-  baseGround.position.set(-80, -0.05, 0);
+  baseGround.position.set(-170, -0.05, 0);
   baseGround.receiveShadow = true;
   scene.add(baseGround);
 
@@ -206,7 +208,7 @@ export function buildCityWorld(
   const waterGeo = pool.trackGeo(new THREE.PlaneGeometry(600, 900, options.displacement ? 96 : 1, options.displacement ? 128 : 1));
   const waterMesh = new THREE.Mesh(waterGeo, water.material);
   waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(450, -0.25, 0);
+  waterMesh.position.set(450, -0.45, 0);
   waterMesh.frustumCulled = false;
   scene.add(waterMesh);
 
@@ -1326,9 +1328,11 @@ export function buildCityWorld(
         x = -28 + (rng() - 0.5) * 36;
         z = -28 + (rng() - 0.5) * 36;
       } else if (pick < 0.8) {
-        // Coastal strip.
-        x = 132 + rng() * 16;
-        z = -170 + rng() * 340;
+        // Green verges between the boulevards.
+        const bx = BLOCK_CENTERS[Math.floor(rng() * BLOCK_CENTERS.length)];
+        const bz = BLOCK_CENTERS[Math.floor(rng() * BLOCK_CENTERS.length)];
+        x = bx + (rng() - 0.5) * 40;
+        z = bz + (rng() - 0.5) * 40;
       } else {
         // Green verges along the boulevards.
         const bx = BLOCK_CENTERS[Math.floor(rng() * BLOCK_CENTERS.length)];
@@ -1357,7 +1361,7 @@ export function buildCityWorld(
     scene.add(tufts);
 
     const rockGeo = pool.trackGeo(new THREE.DodecahedronGeometry(0.42, 0));
-    const rockMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b7d6b, roughness: 0.95, flatShading: true }));
+    const rockMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xa8998a, roughness: 0.95, flatShading: true }));
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     for (let i = 0; i < rockCount; i++) {
       const onBeach = rng() > 0.35;
@@ -1369,7 +1373,7 @@ export function buildCityWorld(
       dummy2.scale.set(s, s * (0.6 + rng() * 0.5), s);
       dummy2.updateMatrix();
       rocks.setMatrixAt(i, dummy2.matrix);
-      color.setHSL(0.08, 0.05 + rng() * 0.06, 0.4 + rng() * 0.18);
+      color.setHSL(0.08, 0.08 + rng() * 0.08, 0.55 + rng() * 0.18);
       rocks.setColorAt(i, color);
     }
     rocks.instanceMatrix.needsUpdate = true;
