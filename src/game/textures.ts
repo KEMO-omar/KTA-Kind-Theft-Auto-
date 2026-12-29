@@ -355,50 +355,24 @@ function makeRoadCanvas(vertical: boolean): HTMLCanvasElement {
     ctx.fillRect(rng() * size, rng() * size, s2, s2);
   }
 
-  // Repair patches: rectangles of newer, darker asphalt with a tar border.
-  for (let i = 0; i < 4; i++) {
-    const w = 60 + rng() * 130;
-    const h = 50 + rng() * 110;
+  // A few barely-there tone shifts, as if the surface was laid in bays. No dark
+  // islands and no hard edges: at gameplay distance the road should read as one
+  // uniform surface with aggregate in it.
+  for (let i = 0; i < 5; i++) {
+    const w = 90 + rng() * 160;
+    const h = 70 + rng() * 130;
     const x = rng() * (size - w);
     const y = rng() * (size - h);
-    ctx.fillStyle = `rgba(${74 + rng() * 10}, ${72 + rng() * 10}, ${68 + rng() * 8}, 0.35)`;
+    const v = 84 + rng() * 12;
+    ctx.fillStyle = `rgba(${v}, ${v - 2}, ${v - 6}, 0.12)`;
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = 'rgba(62, 60, 56, 0.45)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x, y, w, h);
-    for (let k = 0; k < 90; k++) {
-      const v = 22 + Math.floor(rng() * 20);
-      ctx.fillStyle = `rgb(${v},${v},${v + 3})`;
-      ctx.fillRect(x + rng() * w, y + rng() * h, 1.6, 1.6);
-    }
   }
 
-  // Tar seams: long wavy snakes of sealant.
-  for (let i = 0; i < 3; i++) {
+  // Very light grime so nothing looks freshly painted.
+  for (let i = 0; i < 26; i++) {
+    ctx.fillStyle = `rgba(70, 68, 64, ${0.04 + rng() * 0.06})`;
     ctx.beginPath();
-    let x = rng() * size;
-    let y = 0;
-    ctx.moveTo(x, y);
-    while (y < size) {
-      y += 18;
-      x += (rng() - 0.5) * 26;
-      ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = 'rgba(8, 8, 10, 0.55)';
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
-  }
-
-  // Cracks.
-  for (let i = 0; i < 9; i++) {
-    drawCrack(ctx, rng() * size, rng() * size, 60 + rng() * 130, rng() * Math.PI * 2, 1.6 + rng(), 2, rng);
-  }
-
-  // Grime over everything so nothing looks freshly painted.
-  for (let i = 0; i < 40; i++) {
-    ctx.fillStyle = `rgba(12, 13, 16, ${0.05 + rng() * 0.12})`;
-    ctx.beginPath();
-    ctx.ellipse(rng() * size, rng() * size, 20 + rng() * 70, 10 + rng() * 40, rng() * 3, 0, Math.PI * 2);
+    ctx.ellipse(rng() * size, rng() * size, 24 + rng() * 70, 14 + rng() * 40, rng() * 3, 0, Math.PI * 2);
     ctx.fill();
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WALL_TINTS, CITY_PALETTE } from './palette';
-import { DISTRICTS, districtAt, type DistrictId } from './districts';
+import { DISTRICTS, districtAt, DISTRICT_HEIGHT_SCALE, MIN_BUILDING_HEIGHT, type DistrictId } from './districts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
@@ -1504,9 +1504,14 @@ export function buildCityWorld(
       ];
 
       subLayouts.forEach((b, bIdx) => {
+        // District height: the same layout built in the residential streets comes
+        // out as a two-storey house, downtown as a mid-rise, on the island as a
+        // tower. One multiplier, so nothing else about the block changes.
+        const blockDistrict = districtAt(bx + b.dx, bz + b.dz);
+        b.h = Math.max(MIN_BUILDING_HEIGHT, b.h * DISTRICT_HEIGHT_SCALE[blockDistrict]);
         const matIdx = (ix * 5 + iz * 3 + bIdx * 7) % buildingMats.length;
         const wallIdx = matIdx % wallMats.length;
-        const districtWalls = wallsForDistrict(districtAt(bx + b.dx, bz + b.dz));
+        const districtWalls = wallsForDistrict(blockDistrict);
         const mesh = new THREE.Mesh(makeWallBox(b.w, b.h, b.d, wallIdx), districtWalls[wallIdx]);
         mesh.position.set(bx + b.dx, 0.2 + b.h / 2, bz + b.dz);
         mesh.castShadow = true;

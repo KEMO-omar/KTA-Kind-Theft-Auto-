@@ -72,3 +72,20 @@ export function districtAt(x: number, z: number): DistrictId {
 }
 
 export const districtOf = (x: number, z: number): District => DISTRICTS[districtAt(x, z)];
+
+/**
+ * Height multiplier per district, applied to the block layout's base heights so
+ * the skyline changes across the map instead of every block going as tall as the
+ * one next to it: 3-5 storeys on the corniche, 4-6 downtown, 2-3 in the
+ * residential streets, 1-2 in the port, towers only on the island.
+ */
+export const DISTRICT_HEIGHT_SCALE: Record<DistrictId, number> = {
+  corniche: 0.4,
+  downtown: 0.5,
+  residential: 0.25,
+  industrial: 0.18,
+  island: 1.0,
+};
+
+/** Nothing in the city is shorter than a two-storey building. */
+export const MIN_BUILDING_HEIGHT = 6.4;
