@@ -44,6 +44,8 @@ import {
   CharacterModelId,
   attachInstanceToRig,
   createCharacterInstance,
+  applyLook,
+  CHARACTER_LOOKS,
   loadCharacterModel,
 } from './characters';
 import { calculateLevel } from './saveSystem';
@@ -801,12 +803,15 @@ export class KtaGameEngine {
     this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
     this.scene.add(this.playerRig.group);
     // Real rigged body for the hero; the primitive rig stays as the fallback and
-    // keeps owning movement, collision and the weapon mount.
-    void loadCharacterModel('asila')
+    // keeps owning movement, collision and the weapon mount. The body follows the
+    // character the player actually picked instead of always loading Asila.
+    const look = CHARACTER_LOOKS[this.character.id] ?? CHARACTER_LOOKS.aseela;
+    void loadCharacterModel(look.modelId)
       .then((model) => {
         if (this.disposed) return;
-        const instance = createCharacterInstance(model, 1.8);
+        const instance = createCharacterInstance(model, look.height);
         attachInstanceToRig(this.playerRig.group, instance);
+        applyLook(instance, look);
         this.heroCharacter = instance;
       })
       .catch(() => {

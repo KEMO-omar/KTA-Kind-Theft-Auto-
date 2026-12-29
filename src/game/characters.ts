@@ -184,3 +184,99 @@ export function attachInstanceToRig(rigGroup: THREE.Group, instance: CharacterIn
   instance.setPrimitiveVisible = (visible: boolean) => hidden.forEach((m) => (m.visible = visible));
   rigGroup.add(instance.root);
 }
+
+/**
+ * How each playable character is built from the models we own.
+ *
+ * The design sheet fixes the silhouette, not the face: Kimo is the shorter,
+ * wider one and Abqarino the taller, narrower one, and Kimo wears the round
+ * glasses. We do not have sculpted heads, so the build, the clothes and the
+ * glasses carry the likeness and the stock face is left alone.
+ */
+export interface CharacterLook {
+  modelId: CharacterModelId;
+  height: number;
+  /** GLB material name -> colour from the city palette. */
+  tints?: Record<string, number>;
+  /** Build scaling on the whole body, [x, y, z]. */
+  build?: [number, number, number];
+  glasses?: boolean;
+}
+
+export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
+  kimo: {
+    modelId: 'ped_hoodie',
+    height: 1.78,
+    tints: { Purple: 0x96976c, LightBlue: 0x2f5fa8, White: 0xe2e0d8, Black: 0x1a1a1a },
+    build: [1.1, 0.97, 1.1],
+    glasses: true,
+  },
+  abqarino: {
+    modelId: 'ped_casual',
+    height: 1.85,
+    tints: { Red_Dark: 0x8a8a8c, LightBrown: 0x2c2c2c, White: 0xd5d5d5 },
+    build: [0.92, 1.03, 0.92],
+  },
+  aseela: { modelId: 'asila', height: 1.8 },
+  tarek: { modelId: 'char_bouncer', height: 1.82 },
+};
+
+const GLASSES_RIM = 0x4a4e57;
+
+/** Round metal glasses, parented to the head bone so they survive a head turn. */
+function addGlasses(root: THREE.Object3D, radiusMetres: number) {
+  const head = root.getObjectByName('Head');
+  if (!head) return false;
+  root.updateMatrixWorld(true);
+  const boneScale = head.getWorldScale(new THREE.Vector3()).x || 1;
+  const r = radiusMetres / boneScale;
+  const group = new THREE.Group();
+  const rimMat = new THREE.MeshStandardMaterial({ color: GLASSES_RIM, metalness: 0.55, roughness: 0.42 });
+  const lensMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdfe9f0,
+    transparent: true,
+    opacity: 0.16,
+    roughness: 0.08,
+    metalness: 0,
+    depthWrite: false,
+  });
+  [-1, 1].forEach((side) => {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.11, 8, 18), rimMat);
+    rim.position.x = side * r * 1.08;
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(r * 0.94, 18), lensMat);
+    lens.position.set(side * r * 1.08, 0, -r * 0.02);
+    group.add(rim, lens);
+  });
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(r * 0.3, r * 0.1, r * 0.1), rimMat);
+  group.add(bridge);
+  // Sit them on the face, slightly forward of the head bone origin.
+  group.position.set(0, r * 0.15, r * 1.35);
+  group.rotation.x = -0.08;
+  head.add(group);
+  return true;
+}
+
+/** Apply a character look to a freshly built instance. */
+export function applyLook(instance: CharacterInstance, look: CharacterLook) {
+  if (look.build) {
+    const [bx, by, bz] = look.build;
+    instance.root.scale.set(bx, by, bz);
+  }
+  if (look.tints) {
+    instance.root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!material) return;
+      const list = Array.isArray(material) ? material : [material];
+      list.forEach((mat, index) => {
+        const target = (look.tints as Record<string, number>)[mat.name];
+        if (target === undefined) return;
+        const clone = mat.clone() as THREE.MeshStandardMaterial;
+        clone.color = new THREE.Color(target);
+        if (Array.isArray(mesh.material)) mesh.material[index] = clone;
+        else mesh.material = clone;
+      });
+    });
+  }
+  if (look.glasses) addGlasses(instance.root, 0.036);
+}
