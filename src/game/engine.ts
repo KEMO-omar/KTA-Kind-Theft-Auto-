@@ -469,37 +469,37 @@ export class KtaGameEngine {
 
     if (mode === 'sunset') {
       palette = {
-        zenith: 0x1b2b52,
-        horizon: 0xe08a5a,
-        ground: 0x1b1a2a,
-        sun: 0xffd39a,
-        sunIntensity: 14,
-        cloud: 0xffb98a,
-        cloudCoverage: 0.6,
-        haze: 0.32,
+        zenith: 0x22406f,
+        horizon: 0xd9976e,
+        ground: 0x1b2230,
+        sun: 0xffe0b8,
+        sunIntensity: 12,
+        cloud: 0xf6d7bd,
+        cloudCoverage: 0.55,
+        haze: 0.2,
         envIntensity: 1,
       };
-      fogColor = 0xa8836d;
-      fogDensity = 0.0024;
+      fogColor = 0xb9ada2;
+      fogDensity = 0.0021;
       this.sunOffset.set(130, 55, 45);
-      this.sunLight.color.setHex(0xffb36b);
-      this.sunLight.intensity = 2.15;
-      this.hemiLight.color.setHex(0xfdba74);
-      this.hemiLight.groundColor.setHex(0x1e1b4b);
-      this.hemiLight.intensity = 0.72;
+      this.sunLight.color.setHex(0xffcda4);
+      this.sunLight.intensity = 2.25;
+      this.hemiLight.color.setHex(0xc9dcf5);
+      this.hemiLight.groundColor.setHex(0x2b2620);
+      this.hemiLight.intensity = 0.6;
       this.setGrade({
-        exposure: 1.08,
-        bloom: 0.5,
-        bloomThreshold: 1.05,
-        rays: 0.55,
-        contrast: 1.09,
-        saturation: 1.05,
-        vignette: 0.3,
-        grain: 0.018,
-        lift: [0.008, 0.004, 0.014],
+        exposure: 1.0,
+        bloom: 0.34,
+        bloomThreshold: 1.2,
+        rays: 0.5,
+        contrast: 1.07,
+        saturation: 0.97,
+        vignette: 0.26,
+        grain: 0.014,
+        lift: [0.004, 0.004, 0.006],
         gamma: 1.0,
-        gain: [1.02, 1.0, 0.97],
-        tint: [1.02, 1.0, 0.97],
+        gain: [1.0, 1.0, 1.0],
+        tint: [1.0, 1.0, 1.0],
       });
     } else if (mode === 'day') {
       palette = {
@@ -522,12 +522,12 @@ export class KtaGameEngine {
       this.hemiLight.groundColor.setHex(0x334155);
       this.hemiLight.intensity = 0.82;
       this.setGrade({
-        exposure: 1.0,
-        bloom: 0.34,
-        bloomThreshold: 1.15,
-        rays: 0.55,
+        exposure: 0.98,
+        bloom: 0.26,
+        bloomThreshold: 1.25,
+        rays: 0.45,
         contrast: 1.05,
-        saturation: 1.05,
+        saturation: 1.0,
         vignette: 0.22,
         grain: 0.012,
         lift: [0, 0, 0],
@@ -561,13 +561,13 @@ export class KtaGameEngine {
         bloomThreshold: 0.7,
         rays: 0.22,
         contrast: 1.1,
-        saturation: 0.96,
-        vignette: 0.42,
-        grain: 0.028,
-        lift: [0.006, 0.008, 0.016],
-        gamma: 1.07,
-        gain: [0.95, 0.97, 1.07],
-        tint: [0.97, 0.99, 1.1],
+        saturation: 0.98,
+        vignette: 0.4,
+        grain: 0.022,
+        lift: [0.004, 0.006, 0.012],
+        gamma: 1.04,
+        gain: [0.98, 0.99, 1.03],
+        tint: [0.99, 1.0, 1.04],
       });
     }
 
@@ -592,7 +592,7 @@ export class KtaGameEngine {
       wu.uReflectionStrength.value = mode === 'night' ? 0.55 : 0.92;
     }
 
-    const emissiveScale = mode === 'day' ? 0.1 : mode === 'sunset' ? 0.8 : 1.5;
+    const emissiveScale = mode === 'day' ? 0.1 : mode === 'sunset' ? 0.42 : 1.5;
     this.city?.buildingMats.forEach((m) => (m.emissiveIntensity = emissiveScale));
     this.city?.lampBulbMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.15 : mode === 'sunset' ? 1.6 : 2.6));
     this.city?.neonMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.45 : 1.8));
