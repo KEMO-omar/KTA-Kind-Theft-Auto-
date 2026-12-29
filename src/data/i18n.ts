@@ -62,7 +62,20 @@ export const STRINGS: Record<Language, {
   camBtn: string;
   aimBtn: string;
   insideLabel: string;
+  cheatsBtn: string;
+  cheatsTitle: string;
+  cheatsSub: string;
+  cheatsInputPlaceholder: string;
+  cheatsActivate: string;
+  cheatsActiveOn: string;
+  cheatsDialHint: string;
+  cheatsClearBtn: string;
+  cheatsNotFound: string;
+  cheatsClose: string;
   camModeNames: Record<'chase' | 'wide' | 'hood', string>;
+  climbBtn: string;
+  descendBtn: string;
+  cannonBtn: string;
 }> = {
   ar: {
     presents: 'ستوديو صن هيفن ومصر يقدم',
@@ -140,7 +153,7 @@ export const STRINGS: Record<Language, {
       { key: 'R / H / T / P', desc: 'الراديو · الكلاكس · وقت النهار · القائمة والحفظ' },
     ],
     wastedTitle: 'انتهيت يا بطل',
-    wastedSub: 'الإسعاف لحقتك ورجعتك قدام بيتك، بس أوعى تسيب حقك!',
+    wastedSub: 'الإسعاف لحقتك في مستشفى المدينة العام، بس أوعى تسيب حقك!',
     respawnBtn: 'ارجع الشارع تاني',
     missionsCompleted: 'المهمات',
     carsDriven: 'العربيات',
@@ -160,11 +173,24 @@ export const STRINGS: Record<Language, {
     camBtn: 'الزاوية',
     aimBtn: 'تصويب',
     insideLabel: 'أنت جوا:',
+    cheatsBtn: 'شيفرات (30)',
+    cheatsTitle: 'موبايل الشيفرات (30 شفرة)',
+    cheatsSub: 'المس أي شفرة لتفعيلها فوراً أو اطلب رقمها على لوحة الموبايل',
+    cheatsInputPlaceholder: 'اكتب الكود أو الرقم (مثال 101 أو HESOYAM)',
+    cheatsActivate: 'تفعيل',
+    cheatsActiveOn: 'شغالة',
+    cheatsDialHint: 'لوحة طلب الشيفرات السريعة',
+    cheatsClearBtn: 'مسح',
+    cheatsNotFound: 'الكود غير صحيح! اختار من الـ 30 شفرة أو اكتب الرقم من 101 لـ 504.',
+    cheatsClose: 'إغلاق ورجوع للعب',
     camModeNames: {
       chase: 'زاوية قريبة',
       wide: 'زاوية بانوراما',
       hood: 'منظور الكبوت',
     },
+    climbBtn: 'صعود',
+    descendBtn: 'هبوط',
+    cannonBtn: 'قصف',
   },
   en: {
     presents: 'Sunhaven & Cairo Streets Present',
@@ -262,10 +288,23 @@ export const STRINGS: Record<Language, {
     camBtn: 'ANGLE',
     aimBtn: 'AIM',
     insideLabel: 'Inside:',
+    cheatsBtn: 'Cheats (30)',
+    cheatsTitle: 'Cheat Phone (30 Codes)',
+    cheatsSub: 'Tap any cheat to activate instantly or dial its 3-digit mobile code',
+    cheatsInputPlaceholder: 'Type code or dial # (e.g. 101 or HESOYAM)',
+    cheatsActivate: 'Activate',
+    cheatsActiveOn: 'ACTIVE',
+    cheatsDialHint: 'Mobile Cheat Dialer',
+    cheatsClearBtn: 'Clear',
+    cheatsNotFound: 'Unknown code! Tap any of the 30 cheats or dial 101–504.',
+    cheatsClose: 'Back to Streets',
     camModeNames: {
       chase: 'Chase Cam',
       wide: 'Wide Cam',
       hood: 'Hood Cam',
     },
+    climbBtn: 'CLIMB',
+    descendBtn: 'DOWN',
+    cannonBtn: 'FIRE',
   },
 };

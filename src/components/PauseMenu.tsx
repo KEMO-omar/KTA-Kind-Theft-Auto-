@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FolderOpen, Globe, Moon, Play, RotateCcw, Save, Sun, Sunset, Trash2, Users } from 'lucide-react';
+import { FolderOpen, Globe, Moon, Play, RotateCcw, Save, Smartphone, Sun, Sunset, Trash2, Users } from 'lucide-react';
 import { HudSnapshot, Language, TimeOfDay } from '../types/game';
 import { STRINGS } from '../data/i18n';
 import { getLevelRankTitle } from '../game/saveSystem';
@@ -11,6 +11,7 @@ interface PauseMenuProps {
   hasSave: boolean;
   onLanguageChange: (lang: Language) => void;
   onResume: () => void;
+  onOpenCheats: () => void;
   onChangeCharacter: () => void;
   onRestart: () => void;
   onSetTimeOfDay: (mode: TimeOfDay) => void;
@@ -25,6 +26,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
   hasSave,
   onLanguageChange,
   onResume,
+  onOpenCheats,
   onChangeCharacter,
   onRestart,
   onSetTimeOfDay,
@@ -170,30 +172,38 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
               onClick={onResume}
-              className="flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display font-bold text-sm cursor-pointer"
+              className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display font-bold text-xs sm:text-sm cursor-pointer"
             >
-              <Play className="w-4 h-4 fill-current" />
-              <span>{t.resume}</span>
+              <Play className="w-4 h-4 fill-current shrink-0" />
+              <span className="truncate">{t.resume}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCheats}
+              className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-300 font-semibold text-xs cursor-pointer"
+            >
+              <Smartphone className="w-4 h-4 shrink-0" />
+              <span className="truncate">{t.cheatsBtn}</span>
             </button>
             <button
               type="button"
               onClick={onChangeCharacter}
-              className="flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs cursor-pointer"
+              className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs cursor-pointer"
             >
-              <Users className="w-4 h-4 text-teal-400" />
-              <span>{t.changeCharacter}</span>
+              <Users className="w-4 h-4 text-teal-400 shrink-0" />
+              <span className="truncate">{t.changeCharacter}</span>
             </button>
             <button
               type="button"
               onClick={onRestart}
-              className="flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs cursor-pointer"
+              className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs cursor-pointer"
             >
-              <RotateCcw className="w-4 h-4 text-rose-400" />
-              <span>{t.restartCity}</span>
+              <RotateCcw className="w-4 h-4 text-rose-400 shrink-0" />
+              <span className="truncate">{t.restartCity}</span>
             </button>
           </div>
         </div>

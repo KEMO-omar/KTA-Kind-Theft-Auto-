@@ -2,7 +2,7 @@ export type Language = 'ar' | 'en';
 
 export type TimeOfDay = 'sunset' | 'day' | 'night';
 
-export type VehicleKind = 'sports' | 'muscle' | 'police' | 'taxi' | 'suv' | 'bike';
+export type VehicleKind = 'sports' | 'muscle' | 'police' | 'taxi' | 'suv' | 'bike' | 'tank' | 'heli';
 
 export type WeaponId = 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'rpg';
 
@@ -75,6 +75,7 @@ export interface MinimapBlip {
   type:
     | 'vehicle'
     | 'police'
+    | 'tank'
     | 'mission'
     | 'pickup'
     | 'target'
@@ -84,7 +85,10 @@ export interface MinimapBlip {
     | 'buddy'
     | 'coop'
     | 'house'
-    | 'shop';
+    | 'shop'
+    | 'policeStation'
+    | 'hospital'
+    | 'heli';
 }
 
 export interface DialogueSubtitle {
@@ -127,6 +131,8 @@ export interface HudSnapshot {
   aimTargetName: string | null;
   isAiming: boolean;
   driveCamMode: DriveCameraMode;
+  damageFlash: number;
+  activeCheats: string[];
   bannerMessage: { text: string; tone: 'gold' | 'info' | 'alert' | 'success' } | null;
   subtitle: DialogueSubtitle | null;
   playerX: number;

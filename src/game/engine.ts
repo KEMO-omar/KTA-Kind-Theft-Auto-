@@ -16,17 +16,29 @@ import {
   WeaponId,
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
-import { buildCityWorld, BuiltCity, ROAD_CENTERS, WORLD_LIMIT } from './city';
+import {
+  buildCityWorld,
+  BuiltCity,
+  ISLAND_BOUNDS,
+  MAINLAND_SHORE_X,
+  ROAD_CENTERS,
+  WORLD_LIMIT_Z,
+  WORLD_MAX_X,
+  WORLD_MIN_X,
+} from './city';
 import {
   CharacterRig,
   createCharacterMesh,
   createPickupMesh,
+  createPoliceHelicopterMesh,
   createVehicleMesh,
   EnterableInteriorResult,
+  HelicopterRig,
   VehicleRig,
 } from './models';
 import { soundEngine } from './audio';
 import { calculateLevel } from './saveSystem';
+import { CHEAT_CODES, CheatId, findCheatByInput } from '../data/cheats';
 
 interface VehicleEntity {
   id: string;
@@ -45,19 +57,27 @@ interface VehicleEntity {
   maxSpeed: number;
   accel: number;
   hp: number;
+  maxHp: number;
   exploded: boolean;
   smokeTimer: number;
   deployedCops: number;
   isTraffic: boolean;
   isPolice: boolean;
+  isTank?: boolean;
   trafficDir: number;
   flashTimer: number;
+  turretYaw: number;
+  barrelPitch: number;
+  barrelRecoil: number;
+  shootCooldown: number;
+  trafficRider?: CharacterRig;
 }
 
 interface PedEntity {
   id: string;
   rig: CharacterRig;
   x: number;
+  y: number;
   z: number;
   yaw: number;
   speed: number;
@@ -70,9 +90,29 @@ interface PedEntity {
   isPolice: boolean;
   isPartner?: boolean;
   isBuddy?: boolean;
+  stationed?: boolean;
+  isPrisoner?: boolean;
   shootCooldown: number;
   fleeTimer: number;
   turnTimer: number;
+}
+
+interface PoliceHeliEntity {
+  id: string;
+  rig: HelicopterRig;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  orbitAngle: number;
+  shootCooldown: number;
+  flashTimer: number;
+  smokeTimer: number;
+  crashed: boolean;
+  crashTimer: number;
+  vy: number;
 }
 
 interface PooledProjectile {
@@ -102,6 +142,15 @@ interface PooledParticle {
   gravity: number;
 }
 
+interface PooledShockwave {
+  active: boolean;
+  fireball: THREE.Mesh;
+  ring: THREE.Mesh;
+  life: number;
+  maxLife: number;
+  maxRadius: number;
+}
+
 const VEHICLE_NAMES: Record<VehicleKind, { en: string; ar: string }> = {
   sports: { en: 'Veloce GT', ar: 'سبورت فيلوتشي GT' },
   muscle: { en: 'Dominator V8', ar: 'دومينيتور V8' },
@@ -109,10 +158,24 @@ const VEHICLE_NAMES: Record<VehicleKind, { en: string; ar: string }> = {
   taxi: { en: 'Cairo Bay Cab', ar: 'تاكسي المدينة' },
   suv: { en: 'Titan 4x4', ar: 'دفع رباعي تايتان' },
   bike: { en: 'Hayabusa R1', ar: 'موتوسيكل هايابوزا' },
+  tank: { en: 'M1A2 Battle Tank', ar: 'دبابة قتالية ثقيلة' },
+  heli: { en: 'KTA Gunship Helicopter', ar: 'طيارة هليكوبتر قتالية' },
 };
 
-const MAX_PARTICLES = 110;
+const VEHICLE_MASS: Record<VehicleKind, number> = {
+  bike: 0.45,
+  sports: 1.0,
+  taxi: 1.05,
+  muscle: 1.2,
+  police: 1.4,
+  suv: 1.65,
+  heli: 2.6,
+  tank: 6.2,
+};
+
+const MAX_PARTICLES = 120;
 const MAX_PROJECTILES = 56;
+const MAX_SHOCKWAVES = 6;
 
 // Module-level reusable math helpers (Zero GC allocations per frame)
 const _vec3A = new THREE.Vector3();
@@ -158,6 +221,7 @@ export class KtaGameEngine {
   private respect = 100;
   private currentLevel = 1;
   private wantedStars = 0;
+  private crimeHeat = 0;
   private wantedHideTimer = 0;
   private isWasted = false;
   private actionCooldown = 0;
@@ -169,6 +233,7 @@ export class KtaGameEngine {
 
   private vehicles: VehicleEntity[] = [];
   private peds: PedEntity[] = [];
+  private policeHelis: PoliceHeliEntity[] = [];
   private partnerNpc: PedEntity | null = null;
   private buddyNpc: PedEntity | null = null;
   private buddyActive = false;
@@ -178,11 +243,19 @@ export class KtaGameEngine {
   private particleCursor = 0;
   private projectilePool: PooledProjectile[] = [];
   private projectileCursor = 0;
+  private shockwavePool: PooledShockwave[] = [];
+  private shockwaveCursor = 0;
   private sharedBulletGeo!: THREE.BoxGeometry;
   private sharedRocketGeo!: THREE.SphereGeometry;
   private sharedParticleGeo!: THREE.BoxGeometry;
+  private sharedFireballGeo!: THREE.SphereGeometry;
+  private sharedShockRingGeo!: THREE.RingGeometry;
 
   private drivenVehicle: VehicleEntity | null = null;
+  private cameraShakeTimer = 0;
+  private cameraShakeAmp = 0;
+  private damageFlashTimer = 0;
+  private speedBumpCooldown = 0;
 
   private cameraOrbitYaw = 0;
   private cameraPitch = 0.28;
@@ -225,6 +298,11 @@ export class KtaGameEngine {
   private lodUpdateTimer = 0;
   private paused = false;
   private airTime = 0;
+  private activeCheats = new Set<CheatId>();
+  private chaosTimer = 0;
+  private currentPlayerScale = 1.0;
+  private flightTrailTimer = 0;
+  private regenTimer = 0;
 
   private stats = {
     missionsDone: 0,
@@ -285,7 +363,7 @@ export class KtaGameEngine {
       62,
       (this.container.clientWidth || window.innerWidth) / (this.container.clientHeight || window.innerHeight),
       0.2,
-      340,
+      480,
     );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -362,6 +440,33 @@ export class KtaGameEngine {
         fromEnemy: false,
         fromBuddy: false,
       });
+    }
+
+    this.sharedFireballGeo = new THREE.SphereGeometry(1, 14, 12);
+    this.sharedShockRingGeo = new THREE.RingGeometry(0.7, 1.0, 28);
+    this.sharedShockRingGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+      const fireballMat = new THREE.MeshBasicMaterial({
+        color: 0xffedd5,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      });
+      const fireball = new THREE.Mesh(this.sharedFireballGeo, fireballMat);
+      fireball.visible = false;
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(this.sharedShockRingGeo, ringMat);
+      ring.visible = false;
+
+      this.scene.add(fireball, ring);
+      this.shockwavePool.push({ active: false, fireball, ring, life: 0, maxLife: 0.55, maxRadius: 7 });
     }
   }
 
@@ -479,6 +584,7 @@ export class KtaGameEngine {
       id: 'partner-npc',
       rig,
       x: px,
+      y: 0.22,
       z: pz,
       yaw: Math.PI,
       speed: 0,
@@ -518,6 +624,7 @@ export class KtaGameEngine {
       id: 'buddy-abqarino',
       rig,
       x: bx,
+      y: 0,
       z: bz,
       yaw: 0,
       speed: 6.4,
@@ -551,27 +658,50 @@ export class KtaGameEngine {
     isTraffic: boolean,
     trafficDir = 0,
     brandIdx = 0,
+    extra?: { y?: number; isPolice?: boolean; hp?: number },
   ): VehicleEntity {
     const brandSlot =
-      kind === 'police'
+      kind === 'police' || kind === 'tank' || kind === 'heli'
         ? undefined
         : brandIdx % 2 === 0
           ? this.textures.brandAssets.logoA
           : this.textures.brandAssets.logoE;
 
     const rig = createVehicleMesh(kind, color, this.city.pool, brandSlot);
-    rig.group.position.set(x, 0, z);
+    const startY = extra?.y ?? this.getSupportingSurfaceY(x, z, 0.25, 1.5);
+    rig.group.position.set(x, startY, z);
     rig.group.rotation.y = yaw;
     this.scene.add(rig.group);
 
     const spec = {
-      sports: { maxSpeed: 31, accel: 12.5 },
-      muscle: { maxSpeed: 29, accel: 11.5 },
-      police: { maxSpeed: 30, accel: 12.0 },
-      taxi: { maxSpeed: 25, accel: 9.5 },
-      suv: { maxSpeed: 24, accel: 9.0 },
-      bike: { maxSpeed: 34, accel: 14.5 },
+      sports: { maxSpeed: 31, accel: 12.5, hp: 100 },
+      muscle: { maxSpeed: 29, accel: 11.5, hp: 110 },
+      police: { maxSpeed: 30, accel: 12.0, hp: 130 },
+      taxi: { maxSpeed: 25, accel: 9.5, hp: 100 },
+      suv: { maxSpeed: 24, accel: 9.0, hp: 140 },
+      bike: { maxSpeed: 34, accel: 14.5, hp: 75 },
+      tank: { maxSpeed: 18, accel: 8.5, hp: 360 },
+      heli: { maxSpeed: 34, accel: 15.0, hp: 220 },
     }[kind];
+
+    const finalHp = extra?.hp ?? spec.hp;
+
+    let trafficRider: CharacterRig | undefined;
+    if (kind === 'bike' && isTraffic && rig.riderMount) {
+      // Every moving traffic motorcycle always has a visible biker riding it!
+      const riderColors = [0x0ea5e9, 0x10b981, 0xf59e0b, 0xf43f5e, 0x334155];
+      trafficRider = createCharacterMesh({
+        jacket: riderColors[brandIdx % riderColors.length],
+        shirt: 0x0f172a,
+        pants: 0x1e293b,
+        skin: 0xd49a6a,
+        hair: 0x111827,
+        sunglasses: true,
+        hat: 'cap',
+      });
+      this.poseRigSeated(trafficRider, 'bike');
+      rig.riderMount.add(trafficRider.group);
+    }
 
     const ent: VehicleEntity = {
       id,
@@ -579,7 +709,7 @@ export class KtaGameEngine {
       name: VEHICLE_NAMES[kind][this.language],
       rig,
       x,
-      y: 0,
+      y: startY,
       z,
       vy: 0,
       yaw,
@@ -589,14 +719,21 @@ export class KtaGameEngine {
       chassisRoll: 0,
       maxSpeed: spec.maxSpeed,
       accel: spec.accel,
-      hp: 100,
+      hp: finalHp,
+      maxHp: finalHp,
       exploded: false,
       smokeTimer: 0,
       deployedCops: 0,
       isTraffic,
-      isPolice: kind === 'police',
+      isPolice: extra?.isPolice ?? kind === 'police',
+      isTank: kind === 'tank',
       trafficDir,
       flashTimer: 0,
+      turretYaw: 0,
+      barrelPitch: 0,
+      barrelRecoil: 0,
+      shootCooldown: 0.8 + Math.random() * 0.8,
+      trafficRider,
     };
     this.vehicles.push(ent);
     return ent;
@@ -610,12 +747,21 @@ export class KtaGameEngine {
     this.createVehicle('hero-taxi', 'taxi', 0xfacc15, -52, -16, 0, false, 0, 1);
     this.createVehicle('hero-sports-2', 'sports', 0xec4899, 84, -14, Math.PI, false, 0, 0);
     this.createVehicle('hero-bike-2', 'bike', 0x14b8a6, -84, -52, 0, false, 0, 1);
+    // Parked Police Patrol, Heavy Battle Tank & Helipad Gunships across City, Police HQ & Palm Island!
+    this.createVehicle('precinct-cruiser', 'police', 0x0f172a, -17, 72, Math.PI, false, 0, 0);
+    this.createVehicle('hq-tank', 'tank', 0x4d5d38, -38, 71, Math.PI, false, 0, 0);
+    this.createVehicle('hq-roof-heli', 'heli', 0x0f172a, -28, 90, Math.PI, false, 0, 0, { y: 6.78 });
+    this.createVehicle('stunt-heli', 'heli', 0x1e293b, 28, 86, Math.PI, false, 0, 0, { y: 0.24 });
+    this.createVehicle('hospital-rescue', 'suv', 0xf8fafc, -72, 16, Math.PI, false, 0, 1);
+    this.createVehicle('island-gt', 'sports', 0x06b6d4, 264, -32, 0, false, 0, 0);
+    this.createVehicle('island-heli', 'heli', 0x0f172a, 276, -24, 0, false, 0, 0, { y: 0.16 });
+    this.createVehicle('island-tank', 'tank', 0x3f4e2d, 276, 36, 0, false, 0, 0, { y: 0.16 });
 
     const palette = [0xef4444, 0x3b82f6, 0x10b981, 0xeab308, 0xa855f7, 0xf8fafc, 0x64748b];
     const kinds: VehicleKind[] = ['taxi', 'suv', 'muscle', 'sports', 'bike'];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 14; i++) {
       const roadVal = ROAD_CENTERS[i % ROAD_CENTERS.length];
-      const along = -95 + ((i * 37) % 190);
+      const along = -152 + ((i * 43) % 304);
       const horizontal = i % 2 === 0;
       const dir = horizontal ? (i % 4 === 0 ? 1 : 3) : i % 4 === 1 ? 0 : 2;
       const laneOffset = dir === 0 || dir === 3 ? -2.8 : 2.8;
@@ -629,53 +775,133 @@ export class KtaGameEngine {
 
   private spawnSingleNpc(
     idx: number,
-    options?: { isHostile?: boolean; isPolice?: boolean; nearX?: number; nearZ?: number },
+    options?: {
+      isHostile?: boolean;
+      isPolice?: boolean;
+      nearX?: number;
+      nearZ?: number;
+      nearY?: number;
+      yaw?: number;
+      stationed?: boolean;
+      isPrisoner?: boolean;
+    },
   ): PedEntity {
-    const jacketColors = [0x0ea5e9, 0xf43f5e, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xe2e8f0];
-    const pantsColors = [0x1e293b, 0x334155, 0x475569, 0x0f172a];
     const isPolice = Boolean(options?.isPolice);
-    const isHostile = Boolean(options?.isHostile) || (!isPolice && idx % 6 === 0);
+    const isPrisoner = Boolean(options?.isPrisoner);
+    const isHostile = Boolean(options?.isHostile) || (!isPolice && !isPrisoner && idx % 7 === 0);
+
+    // 6 diverse realistic citizen archetypes (Executive Suit, Construction Worker, Medic, Streetwear, Tourist, Local)
+    const archetype = idx % 6;
+    const skins = [0xe8be94, 0xd49a6a, 0xb57a4c, 0x8d5524, 0xc68652];
+    const hairColors = [0x1c1917, 0x451a03, 0x09090b, 0x78350f, 0x57534e];
+    const streetJackets = [0x0ea5e9, 0xf43f5e, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xe2e8f0, 0xd946ef];
+    const pantsColors = [0x1e293b, 0x334155, 0x475569, 0x0f172a, 0x292524];
 
     let x = options?.nearX;
     let z = options?.nearZ;
     if (x === undefined || z === undefined) {
-      const road = ROAD_CENTERS[idx % ROAD_CENTERS.length];
-      const side = idx % 2 === 0 ? 7.6 : -7.6;
-      const posAlong = -100 + ((idx * 29) % 200);
-      const horizontal = idx % 3 !== 0;
-      x = horizontal ? posAlong : road + side;
-      z = horizontal ? road + side : posAlong;
+      if (idx % 9 === 8) {
+        // Palm Island citizens & tourists
+        x = 256 + ((idx * 7) % 24);
+        z = -100 + ((idx * 31) % 200);
+      } else {
+        const road = ROAD_CENTERS[idx % ROAD_CENTERS.length];
+        const side = idx % 2 === 0 ? 7.6 : -7.6;
+        const posAlong = -158 + ((idx * 37) % 316);
+        const horizontal = idx % 3 !== 0;
+        x = horizontal ? posAlong : road + side;
+        z = horizontal ? road + side : posAlong;
+      }
+    }
+    const y = options?.nearY ?? 0;
+
+    let jacket = streetJackets[idx % streetJackets.length];
+    let shirt = 0xf8fafc;
+    let pants = pantsColors[idx % pantsColors.length];
+    let hat: 'cap' | 'hardhat' | 'beret' | 'none' = 'none';
+    let vest = false;
+    let tie = false;
+
+    if (isPolice) {
+      jacket = 0x1e3a8a;
+      shirt = 0x0f172a;
+      pants = 0x0f172a;
+      hat = 'cap';
+    } else if (isPrisoner) {
+      jacket = 0xf97316;
+      shirt = 0xfed7aa;
+      pants = 0xea580c;
+    } else if (isHostile) {
+      jacket = 0x7f1d1d;
+      shirt = 0x18181b;
+    } else if (archetype === 0) {
+      // Business Executive with tie & suit
+      jacket = idx % 2 === 0 ? 0x1e293b : 0x334155;
+      shirt = 0xf8fafc;
+      pants = 0x0f172a;
+      tie = true;
+    } else if (archetype === 1) {
+      // Construction Worker with high-vis vest & yellow hardhat
+      jacket = 0x334155;
+      shirt = 0xe2e8f0;
+      vest = true;
+      hat = 'hardhat';
+    } else if (archetype === 2) {
+      // Doctor / Medical Staff
+      jacket = 0xf8fafc;
+      shirt = 0x0ea5e9;
+      pants = 0x0284c7;
+    } else if (archetype === 3) {
+      // Stylish Youth with Cap or Beret
+      hat = idx % 2 === 0 ? 'cap' : 'beret';
+      jacket = streetJackets[(idx + 2) % streetJackets.length];
+    } else if (archetype === 4) {
+      // Beach / Palm Island Tourist
+      jacket = 0xfbbf24;
+      shirt = 0xfef08a;
+      pants = 0x0ea5e9;
     }
 
+    const npcScale = isPolice || isHostile ? 1.0 : 0.94 + (idx % 5) * 0.032;
     const rig = createCharacterMesh({
-      jacket: isPolice ? 0x1e3a8a : isHostile ? 0x7f1d1d : jacketColors[idx % jacketColors.length],
-      shirt: isPolice ? 0x0f172a : isHostile ? 0x18181b : 0xf8fafc,
-      pants: isPolice ? 0x0f172a : pantsColors[idx % pantsColors.length],
-      skin: idx % 2 === 0 ? 0xd9a273 : 0xb57a4c,
-      hair: 0x1c1917,
-      sunglasses: idx % 4 === 0 || isHostile || isPolice,
+      jacket,
+      shirt,
+      pants,
+      skin: skins[idx % skins.length],
+      hair: hairColors[idx % hairColors.length],
+      sunglasses: archetype === 0 || archetype === 4 || isHostile || isPolice,
+      beard: !isPolice && archetype !== 2 && idx % 3 === 1,
+      hat,
+      vest,
+      tie,
+      scale: npcScale,
       isHostile,
       isPolice,
     });
     if (isHostile || isPolice) {
       rig.weaponMeshes.pistol.visible = true;
     }
-    rig.group.position.set(x, 0, z);
+    const initYaw = options?.yaw ?? Math.random() * Math.PI * 2;
+    rig.group.position.set(x, y, z);
+    rig.group.rotation.y = initYaw;
     this.scene.add(rig.group);
     const ped: PedEntity = {
       id: `ped-${Date.now()}-${idx}-${Math.random()}`,
       rig,
       x,
+      y,
       z,
-      yaw: Math.random() * Math.PI * 2,
-      speed: isPolice ? 4.2 : 2.1 + Math.random() * 1.1,
+      yaw: initYaw,
+      speed: isPolice ? 4.4 : 2.1 + (idx % 4) * 0.35,
       walkPhase: Math.random() * 10,
-      hp: isPolice ? 95 : isHostile ? 80 : 45,
+      hp: isPolice ? 95 : isHostile ? 80 : 48,
       dead: false,
       fallProgress: 0,
       deadTimer: 0,
       isHostile,
       isPolice,
+      stationed: Boolean(options?.stationed),
+      isPrisoner,
       shootCooldown: 1.1,
       fleeTimer: 0,
       turnTimer: 2 + Math.random() * 4,
@@ -685,9 +911,58 @@ export class KtaGameEngine {
   }
 
   private spawnPedestrians() {
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 40; i++) {
       this.spawnSingleNpc(i);
     }
+
+    // 10 Stationed Police HQ Officers + 1 Jailed Prisoner across the 5 HQ Rooms & Courtyard!
+    const hqStaff: Array<{ x: number; y: number; z: number; yaw: number; isPrisoner?: boolean }> = [
+      // Captain inside Captain's Briefing Office (Room 1)
+      { x: -18.8, y: 0.34, z: 83.0, yaw: 0 },
+      // Armory Guard inside Armory Vault (Room 2)
+      { x: -18.8, y: 0.34, z: 96.2, yaw: Math.PI },
+      // Interrogator Officer inside Interrogation Room (Room 4)
+      { x: -37.2, y: 0.34, z: 97.4, yaw: Math.PI },
+      // Jail Wing Hallway Guard (Room 3)
+      { x: -34.2, y: 0.34, z: 84.2, yaw: -Math.PI / 2 },
+      // Jailed Inmate inside Cell #2
+      { x: -37.6, y: 0.34, z: 84.2, yaw: Math.PI / 2, isPrisoner: true },
+      // Main Lobby Security Officers
+      { x: -25.4, y: 0.34, z: 86.2, yaw: Math.PI },
+      { x: -30.6, y: 0.34, z: 86.2, yaw: Math.PI },
+      // Courtyard Patrol Guards outside Police HQ
+      { x: -32.0, y: 0.24, z: 75.0, yaw: Math.PI },
+      { x: -24.0, y: 0.24, z: 75.0, yaw: Math.PI },
+      { x: -35.0, y: 0.24, z: 66.5, yaw: Math.PI },
+      { x: -21.0, y: 0.24, z: 66.5, yaw: Math.PI },
+    ];
+    hqStaff.forEach((s, idx) => {
+      this.spawnSingleNpc(600 + idx, {
+        isPolice: !s.isPrisoner,
+        isPrisoner: s.isPrisoner,
+        nearX: s.x,
+        nearY: s.y,
+        nearZ: s.z,
+        yaw: s.yaw,
+        stationed: true,
+      });
+    });
+
+    // Citywide Beat Patrol Cops across major districts
+    const cityBeats = [
+      { x: -64, z: -48 },
+      { x: 48, z: -48 },
+      { x: 64, z: 48 },
+      { x: -104, z: -48 },
+      { x: 256, z: -42 },
+    ];
+    cityBeats.forEach((b, idx) => {
+      this.spawnSingleNpc(700 + idx, {
+        isPolice: true,
+        nearX: b.x,
+        nearZ: b.z,
+      });
+    });
   }
 
   private bindEvents() {
@@ -783,11 +1058,12 @@ export class KtaGameEngine {
     if (this.drivenVehicle) {
       this.driveCamRelYaw -= dx * 0.0085;
       this.driveCamRecenterDelay = 2.0;
-      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0038, 0.08, 0.65);
+      const minPitch = this.drivenVehicle.kind === 'tank' || this.drivenVehicle.kind === 'heli' ? -0.45 : 0.05;
+      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0038, minPitch, 0.68);
     } else {
       const sens = this.isAimActive() ? 0.0052 : 0.0082;
       this.cameraOrbitYaw -= dx * sens;
-      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * (sens * 0.55), -0.15, 0.72);
+      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * (sens * 0.55), -0.32, 0.72);
     }
   };
 
@@ -798,7 +1074,14 @@ export class KtaGameEngine {
       this.emitHud();
       return;
     }
-    if (this.draggingCam && !this.pointerMoved && e.pointerType !== 'touch' && !this.drivenVehicle && !this.paused && !this.isWasted) {
+    if (
+      this.draggingCam &&
+      !this.pointerMoved &&
+      e.pointerType !== 'touch' &&
+      (!this.drivenVehicle || this.drivenVehicle.kind === 'tank' || this.drivenVehicle.kind === 'heli') &&
+      !this.paused &&
+      !this.isWasted
+    ) {
       this.triggerAction();
     }
     this.draggingCam = false;
@@ -809,13 +1092,10 @@ export class KtaGameEngine {
     this.buddyActive = !this.buddyActive;
     const bName = this.getBuddyName();
     if (this.buddyActive && this.buddyNpc) {
-      // Bring buddy right beside player if far away
-      const px = this.getPlayerPosX();
-      const pz = this.getPlayerPosZ();
-      if (Math.hypot(this.buddyNpc.x - px, this.buddyNpc.z - pz) > 25) {
-        const col = this.resolveBuildingCollision(px + 2.8, pz + 2.8, 0.5);
-        this.buddyNpc.x = col.x;
-        this.buddyNpc.z = col.z;
+      if (this.drivenVehicle) {
+        this.mountBuddyInVehicle(this.drivenVehicle);
+      } else {
+        this.detachBuddyFromVehicle(this.playerX, this.playerY, this.playerZ, this.playerYaw);
       }
       this.speak(
         bName,
@@ -824,6 +1104,14 @@ export class KtaGameEngine {
         3.5,
       );
     } else {
+      if (this.drivenVehicle && this.buddyNpc) {
+        this.detachBuddyFromVehicle(
+          this.drivenVehicle.x + Math.cos(this.drivenVehicle.yaw) * 2.4,
+          this.drivenVehicle.y,
+          this.drivenVehicle.z - Math.sin(this.drivenVehicle.yaw) * 2.4,
+          this.drivenVehicle.yaw,
+        );
+      }
       this.speak(
         bName,
         this.language === 'ar' ? 'تمام، هستناك هنا في الساحة لو احتجتني.' : 'Got it, I will hold down the block until you call!',
@@ -874,8 +1162,9 @@ export class KtaGameEngine {
 
     if (relocatePlayer) {
       if (this.drivenVehicle) {
+        this.detachPlayerFromVehicle();
+        this.detachBuddyFromVehicle(this.playerX, 0, this.playerZ, this.playerYaw);
         this.drivenVehicle = null;
-        this.playerRig.group.visible = true;
       }
       this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
       this.syncEquippedWeaponMesh();
@@ -945,6 +1234,243 @@ export class KtaGameEngine {
   public honkHorn() {
     if (!this.drivenVehicle) return;
     soundEngine.playHorn(this.drivenVehicle.isPolice);
+  }
+
+  private spawnCheatVehicle(kind: VehicleKind, color: number) {
+    // Keep vehicle count bounded for smooth 60+ FPS on mobile
+    if (this.vehicles.length >= 26) {
+      const idx = this.vehicles.findIndex(
+        (v) => v !== this.drivenVehicle && (v.exploded || v.id.startsWith('cheat-')),
+      );
+      if (idx !== -1) {
+        const old = this.vehicles[idx];
+        this.scene.remove(old.rig.group);
+        this.vehicles.splice(idx, 1);
+      }
+    }
+
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const yaw = this.drivenVehicle ? this.drivenVehicle.yaw : this.playerYaw;
+    const dist = this.drivenVehicle ? 6.5 : 4.2;
+    const targetX = px + Math.sin(yaw) * dist;
+    const targetZ = pz + Math.cos(yaw) * dist;
+    const col = this.resolveBuildingCollision(targetX, targetZ, 2.0);
+    const spawned = this.createVehicle(
+      `cheat-${kind}-${Date.now()}`,
+      kind,
+      color,
+      col.x,
+      col.z,
+      yaw + Math.PI / 2,
+      false,
+      0,
+      Math.floor(Math.random() * 2),
+    );
+    this.spawnBurst(spawned.x, 1.0, spawned.z, color, 14, 7);
+  }
+
+  public activateCheat(rawOrId: string): { ok: boolean; toggled?: boolean; label?: string } {
+    const byId = CHEAT_CODES.find((c) => c.id === rawOrId);
+    const cheat = byId ?? findCheatByInput(rawOrId);
+    if (!cheat) {
+      return { ok: false };
+    }
+
+    let toggledState: boolean | undefined;
+    if (cheat.isToggle) {
+      if (this.activeCheats.has(cheat.id)) {
+        this.activeCheats.delete(cheat.id);
+        toggledState = false;
+      } else {
+        this.activeCheats.add(cheat.id);
+        toggledState = true;
+      }
+    }
+
+    switch (cheat.id) {
+      case 'giantheight':
+        if (toggledState) {
+          this.activeCheats.delete('minisize');
+          this.spawnBurst(this.getPlayerPosX(), this.playerY + 1.8, this.getPlayerPosZ(), 0x38bdf8, 14, 9);
+        }
+        break;
+      case 'minisize':
+        if (toggledState) {
+          this.activeCheats.delete('giantheight');
+          this.spawnBurst(this.getPlayerPosX(), this.playerY + 0.8, this.getPlayerPosZ(), 0xa855f7, 10, 6);
+        }
+        break;
+      case 'skyflight':
+        if (toggledState && !this.drivenVehicle) {
+          this.playerVy = Math.max(this.playerVy, 7.5);
+          this.spawnBurst(this.playerX, this.playerY + 0.3, this.playerZ, 0x38bdf8, 12, 8);
+        }
+        break;
+      case 'superjump':
+      case 'flashrun':
+      case 'titanstomp':
+      case 'explosiveammo':
+      case 'regenmagnet':
+      case 'turbocar':
+      case 'lowgravity':
+      case 'superpunch':
+        break;
+      case 'hesoyam':
+        this.health = this.maxHealth;
+        this.armor = 100;
+        this.cash += 5000;
+        break;
+      case 'cashboost':
+        this.cash += 25000;
+        break;
+      case 'godmode':
+        if (toggledState) {
+          this.health = this.maxHealth;
+          this.armor = 100;
+        }
+        break;
+      case 'respectmax':
+        this.addRespect(1000);
+        break;
+      case 'clearwanted':
+        this.wantedStars = 0;
+        this.crimeHeat = 0;
+        this.wantedHideTimer = 0;
+        this.clearPoliceHelicopters();
+        soundEngine.setPoliceSiren(false);
+        break;
+      case 'wantedmax':
+        this.crimeHeat = 720;
+        this.addWanted(5);
+        break;
+      case 'givesmg':
+        this.setWeapon('smg');
+        break;
+      case 'giveshotgun':
+        this.setWeapon('shotgun');
+        break;
+      case 'giverifle':
+        this.setWeapon('rifle');
+        break;
+      case 'giverpg':
+        this.setWeapon('rpg');
+        break;
+      case 'spawnsports':
+        this.spawnCheatVehicle('sports', 0xf97316);
+        break;
+      case 'spawnbike':
+        this.spawnCheatVehicle('bike', 0xef4444);
+        break;
+      case 'spawntank':
+        this.spawnCheatVehicle('tank', 0x4d5d38);
+        break;
+      case 'spawnheli':
+        this.spawnCheatVehicle('heli', 0x0f172a);
+        break;
+      case 'fixcar': {
+        let target = this.drivenVehicle;
+        if (!target) {
+          const px = this.getPlayerPosX();
+          const pz = this.getPlayerPosZ();
+          let bestD = 14;
+          for (const v of this.vehicles) {
+            const d = Math.hypot(v.x - px, v.z - pz);
+            if (d < bestD) {
+              bestD = d;
+              target = v;
+            }
+          }
+        }
+        if (target) {
+          target.hp = target.maxHp;
+          target.exploded = false;
+          const colors = [0xef4444, 0x0ea5e9, 0x10b981, 0xf59e0b, 0xa855f7, 0xec4899];
+          const nextHex = colors[Math.floor(Math.random() * colors.length)];
+          target.rig.bodyMat.color.setHex(nextHex);
+          this.spawnBurst(target.x, 1.1, target.z, nextHex, 14, 7);
+        }
+        break;
+      }
+      case 'toggleweather':
+        this.cycleTimeOfDay();
+        break;
+      case 'callsquad':
+        this.buddyActive = true;
+        this.health = Math.min(this.maxHealth, this.health + 40);
+        this.armor = Math.min(100, this.armor + 40);
+        if (this.buddyNpc) {
+          if (this.drivenVehicle) {
+            this.mountBuddyInVehicle(this.drivenVehicle);
+          } else {
+            this.detachBuddyFromVehicle(this.getPlayerPosX() + 2.5, this.playerY, this.getPlayerPosZ() + 2.5, this.playerYaw);
+          }
+        }
+        this.speak(
+          this.getBuddyName(),
+          this.language === 'ar' ? 'جيتلك بسرعة الصاروخ يا زميلي! إحنا مسيطرين!' : 'Arrived on turbo backup, partner! Let’s dominate!',
+          '#14b8a6',
+          3.4,
+        );
+        break;
+      case 'bigboom': {
+        const px = this.getPlayerPosX();
+        const pz = this.getPlayerPosZ();
+        this.triggerCameraShake(0.65, 0.45);
+        for (const v of this.vehicles) {
+          if (v === this.drivenVehicle || v.exploded) continue;
+          if (Math.hypot(v.x - px, v.z - pz) < 30) {
+            this.damageVehicle(v, 150);
+          }
+        }
+        for (const ped of this.peds) {
+          if (!ped.dead && !ped.isPartner && !ped.isBuddy) {
+            const d = Math.hypot(ped.x - px, ped.z - pz);
+            if (d < 24) this.damagePed(ped, 160, (ped.x - px) / (d + 0.1), (ped.z - pz) / (d + 0.1));
+          }
+        }
+        for (const h of this.policeHelis) {
+          if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < 55) {
+            this.damagePoliceHeli(h, 250);
+          }
+        }
+        this.spawnBurst(px, this.playerY + 1.5, pz, 0xf97316, 20, 16, 8);
+        break;
+      }
+      case 'chaosmode':
+        if (toggledState) {
+          const px = this.getPlayerPosX();
+          const pz = this.getPlayerPosZ();
+          for (const ped of this.peds) {
+            if (!ped.dead && !ped.isPartner && !ped.isBuddy) {
+              ped.fleeTimer = 8;
+            }
+          }
+          for (let i = 0; i < 3; i++) {
+            this.spawnSingleNpc(400 + i, {
+              isHostile: true,
+              nearX: px + (Math.random() - 0.5) * 26,
+              nearZ: pz + (Math.random() - 0.5) * 26,
+            });
+          }
+          this.addWanted(2);
+        }
+        break;
+    }
+
+    soundEngine.playAction('mission');
+    const label = cheat.title[this.language];
+    const bannerText = cheat.isToggle
+      ? this.language === 'ar'
+        ? `${label}: ${toggledState ? 'شغالة ✅' : 'مقفولة'}`
+        : `${label}: ${toggledState ? 'ON' : 'OFF'}`
+      : this.language === 'ar'
+        ? `تم تفعيل الشفرة: ${label}`
+        : `Cheat Activated: ${label}`;
+    this.showBanner(bannerText, toggledState === false ? 'info' : 'gold', 2.8);
+    this.triggerAutoSave();
+    this.emitHud();
+    return { ok: true, toggled: toggledState, label };
   }
 
   public setTouchInput(x: number, y: number, boost: boolean) {
@@ -1035,6 +1561,24 @@ export class KtaGameEngine {
       };
     }
 
+    for (const atm of this.city.atms) {
+      if (atm.cooldown <= 0 && Math.hypot(atm.x - px, atm.z - pz) < 2.8) {
+        return {
+          shopId: atm.id,
+          shopName: { en: 'City ATM Kiosk', ar: 'ماكينة صراف آلي (ATM)' },
+          roleTitle: { en: 'Quick Cash Withdrawal', ar: 'سحب رصيد نقدي سريع' },
+          options: [
+            {
+              id: 'atm-withdraw',
+              label: { en: 'Withdraw Cash Bonus', ar: 'اسحب رصيدك من الماكينة' },
+              cost: 0,
+              effectLabel: { en: '+$250 Cash', ar: '+$250 كاش' },
+            },
+          ],
+        };
+      }
+    }
+
     return null;
   }
 
@@ -1069,6 +1613,19 @@ export class KtaGameEngine {
       );
       this.triggerAutoSave();
       this.emitHud();
+      return;
+    }
+
+    if (shopId.startsWith('atm-') && optionId === 'atm-withdraw') {
+      const atm = this.city.atms.find((a) => a.id === shopId);
+      if (atm && atm.cooldown <= 0) {
+        atm.cooldown = 45;
+        this.cash += 250;
+        soundEngine.playAction('pickup');
+        this.showBanner(this.language === 'ar' ? 'سحبت +$250 من الـ ATM!' : 'Withdrew +$250 from ATM!', 'gold', 2.4);
+        this.triggerAutoSave();
+        this.emitHud();
+      }
       return;
     }
 
@@ -1117,6 +1674,7 @@ export class KtaGameEngine {
       this.showBanner(this.language === 'ar' ? 'استلمت قاذف RPG + 50 درع!' : 'RPG Equipped + 50 Armor!', 'gold', 2.6);
     } else if (optionId === 'hack-wanted') {
       this.wantedStars = 0;
+      this.crimeHeat = 0;
       this.wantedHideTimer = 0;
       soundEngine.setPoliceSiren(false);
       soundEngine.playAction('mission');
@@ -1161,6 +1719,38 @@ export class KtaGameEngine {
         '#fbbf24',
         3.2,
       );
+    } else if (optionId === 'hospital-heal') {
+      this.health = this.maxHealth;
+      soundEngine.playAction('pickup');
+      this.showBanner(this.language === 'ar' ? 'تم علاجك 100% في المستشفى!' : 'Hospital Treatment 100% Complete!', 'success', 2.6);
+      this.speak(
+        this.language === 'ar' ? 'دكتور الطوارئ' : 'ER Doctor',
+        this.language === 'ar' ? 'سلامتك يا بطل، صحتك دلوقتي حديد 100%.' : 'Good as new! Stay safe out on the streets.',
+        '#f87171',
+        3.2,
+      );
+    } else if (optionId === 'hospital-pack') {
+      this.health = this.maxHealth;
+      this.armor = Math.min(100, this.armor + 60);
+      soundEngine.playAction('pickup');
+      this.showBanner(this.language === 'ar' ? 'إسعاف كامل 100% + 60 درع!' : 'Full Heal + 60 Armor!', 'success', 2.6);
+    } else if (optionId === 'police-bail') {
+      this.wantedStars = 0;
+      this.crimeHeat = 0;
+      this.wantedHideTimer = 0;
+      soundEngine.setPoliceSiren(false);
+      soundEngine.playAction('mission');
+      this.showBanner(this.language === 'ar' ? 'دفعت الكفالة واتمسح اسمك من المطاردة!' : 'Bail Paid! Wanted Record Cleared!', 'success', 2.8);
+      this.speak(
+        this.language === 'ar' ? 'الضابط النوبتجي' : 'Desk Sergeant',
+        this.language === 'ar' ? 'تم تسوية المحضر ودفع الكفالة، اتفضل مع السلامة.' : 'Bail processed. Keep your record clean, citizen.',
+        '#60a5fa',
+        3.4,
+      );
+    } else if (optionId === 'police-vest') {
+      this.armor = 100;
+      soundEngine.playAction('pickup');
+      this.showBanner(this.language === 'ar' ? 'درع تكتيكي ثقيل 100%!' : 'Tactical Riot Armor 100%!', 'info', 2.5);
     }
 
     this.triggerAutoSave();
@@ -1203,23 +1793,158 @@ export class KtaGameEngine {
     return false;
   }
 
+  private poseRigSeated(rig: CharacterRig, kind: VehicleKind, scale = 0.88) {
+    rig.group.visible = true;
+    rig.group.position.set(0, 0, 0);
+    (Object.keys(rig.weaponMeshes) as WeaponId[]).forEach((wid) => {
+      rig.weaponMeshes[wid].visible = false;
+    });
+
+    if (kind === 'bike') {
+      rig.group.scale.setScalar(0.95);
+      rig.group.rotation.set(0.22, 0, 0);
+      rig.leftLeg.rotation.set(-0.92, 0, 0.24);
+      rig.rightLeg.rotation.set(-0.92, 0, -0.24);
+      rig.leftKnee.rotation.set(1.28, 0, 0);
+      rig.rightKnee.rotation.set(1.28, 0, 0);
+      rig.leftArm.rotation.set(-1.12, 0, -0.15);
+      rig.rightArm.rotation.set(-1.12, 0, 0.15);
+      rig.leftForearm.rotation.set(-0.32, 0, 0);
+      rig.rightForearm.rotation.set(-0.32, 0, 0);
+    } else {
+      rig.group.scale.setScalar(scale);
+      rig.group.rotation.set(0, 0, 0);
+      rig.leftLeg.rotation.set(-1.38, 0, 0.08);
+      rig.rightLeg.rotation.set(-1.38, 0, -0.08);
+      rig.leftKnee.rotation.set(1.42, 0, 0);
+      rig.rightKnee.rotation.set(1.42, 0, 0);
+      rig.leftArm.rotation.set(-0.78, 0, -0.1);
+      rig.rightArm.rotation.set(-0.78, 0, 0.1);
+      rig.leftForearm.rotation.set(-0.45, 0, 0);
+      rig.rightForearm.rotation.set(-0.45, 0, 0);
+    }
+  }
+
+  private resetRigPose(rig: CharacterRig) {
+    rig.group.scale.setScalar(1);
+    rig.group.rotation.set(0, 0, 0);
+    rig.leftLeg.rotation.set(0, 0, 0);
+    rig.rightLeg.rotation.set(0, 0, 0);
+    rig.leftKnee.rotation.set(0, 0, 0);
+    rig.rightKnee.rotation.set(0, 0, 0);
+    rig.leftArm.rotation.set(0, 0, 0);
+    rig.rightArm.rotation.set(0, 0, 0);
+    rig.leftForearm.rotation.set(0, 0, 0);
+    rig.rightForearm.rotation.set(0, 0, 0);
+  }
+
+  private mountPlayerInVehicle(v: VehicleEntity) {
+    const mount = v.kind === 'bike' ? v.rig.riderMount : v.rig.driverMount;
+    if (mount) {
+      mount.add(this.playerRig.group);
+      const seatScale = v.kind === 'tank' ? 0.85 : v.kind === 'heli' ? 0.82 : 0.84;
+      this.poseRigSeated(this.playerRig, v.kind, seatScale);
+    } else {
+      this.playerRig.group.visible = false;
+    }
+  }
+
+  private mountBuddyInVehicle(v: VehicleEntity) {
+    if (!this.buddyActive || !this.buddyNpc) return;
+    if (v.rig.passengerMount) {
+      v.rig.passengerMount.add(this.buddyNpc.rig.group);
+      const seatScale = v.kind === 'tank' ? 0.85 : v.kind === 'heli' ? 0.82 : 0.84;
+      this.poseRigSeated(this.buddyNpc.rig, v.kind, seatScale);
+      if (v.kind === 'bike') {
+        this.buddyNpc.rig.leftArm.rotation.set(-0.92, 0, 0.14);
+        this.buddyNpc.rig.rightArm.rotation.set(-0.92, 0, -0.14);
+      }
+      this.buddyNpc.x = v.x;
+      this.buddyNpc.y = v.y;
+      this.buddyNpc.z = v.z;
+    } else {
+      this.buddyNpc.rig.group.visible = false;
+    }
+  }
+
+  private detachBuddyFromVehicle(refX: number, refY: number, refZ: number, refYaw: number) {
+    if (!this.buddyNpc) return;
+    if (this.buddyNpc.rig.group.parent !== this.scene) {
+      this.scene.add(this.buddyNpc.rig.group);
+    }
+    this.resetRigPose(this.buddyNpc.rig);
+    this.buddyNpc.rig.weaponMeshes.smg.visible = true;
+    const col = this.resolveBuildingCollision(
+      refX + Math.cos(refYaw) * 2.2,
+      refZ - Math.sin(refYaw) * 2.2,
+      0.5,
+      refY,
+    );
+    this.buddyNpc.x = col.x;
+    this.buddyNpc.y = refY;
+    this.buddyNpc.z = col.z;
+    this.buddyNpc.yaw = refYaw;
+    this.buddyNpc.rig.group.visible = true;
+    this.buddyNpc.rig.group.position.set(col.x, refY, col.z);
+    this.buddyNpc.rig.group.rotation.y = refYaw;
+  }
+
+  private detachPlayerFromVehicle() {
+    if (this.playerRig.group.parent !== this.scene) {
+      this.scene.add(this.playerRig.group);
+    }
+    this.resetRigPose(this.playerRig);
+    this.playerRig.group.visible = true;
+    this.playerRig.group.rotation.set(0, this.playerYaw, 0);
+    this.syncEquippedWeaponMesh();
+  }
+
+  private ejectFromBike(v: VehicleEntity, impactSpeed: number) {
+    this.detachPlayerFromVehicle();
+    const fwdX = Math.sin(v.yaw);
+    const fwdZ = Math.cos(v.yaw);
+    const ejectCol = this.resolveBuildingCollision(v.x + fwdX * 1.4, v.z + fwdZ * 1.4, 0.55, v.y + 1.0);
+    this.playerX = ejectCol.x;
+    this.playerZ = ejectCol.z;
+    this.playerY = v.y + 1.1;
+    this.playerYaw = v.yaw;
+    this.playerVx = fwdX * Math.min(20, impactSpeed * 0.62);
+    this.playerVz = fwdZ * Math.min(20, impactSpeed * 0.62);
+    this.playerVy = 8.4;
+    this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
+
+    if (this.buddyActive && this.buddyNpc) {
+      this.detachBuddyFromVehicle(v.x, v.y, v.z, v.yaw);
+    }
+
+    v.speed = -v.speed * 0.25;
+    this.drivenVehicle = null;
+    soundEngine.stopEngine();
+    this.damagePlayer(Math.min(32, Math.round(impactSpeed * 0.85)));
+    this.showBanner(
+      this.language === 'ar' ? 'حادثة قوية! طرت من على الموتوسيكل!' : 'Hard Crash! Ejected from bike!',
+      'alert',
+      2.6,
+    );
+    this.emitHud();
+  }
+
   public toggleVehicleEntry() {
     if (this.drivenVehicle) {
       const v = this.drivenVehicle;
-      const exitCol = this.resolveBuildingCollision(v.x - Math.cos(v.yaw) * 2.2, v.z + Math.sin(v.yaw) * 2.2, 0.55);
+      this.detachPlayerFromVehicle();
+      const exitCol = this.resolveBuildingCollision(v.x - Math.cos(v.yaw) * 2.4, v.z + Math.sin(v.yaw) * 2.4, 0.55, v.y);
       this.playerX = exitCol.x;
       this.playerZ = exitCol.z;
-      this.playerY = 0;
+      this.playerY = v.y;
       this.playerYaw = v.yaw;
-      this.playerRig.group.visible = true;
-      this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
+      if (v.kind === 'heli' && v.y > 2.2) {
+        this.playerVy = -1.5;
+      }
+      this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
 
       if (this.buddyActive && this.buddyNpc) {
-        const bCol = this.resolveBuildingCollision(v.x + Math.cos(v.yaw) * 2.2, v.z - Math.sin(v.yaw) * 2.2, 0.5);
-        this.buddyNpc.x = bCol.x;
-        this.buddyNpc.z = bCol.z;
-        this.buddyNpc.rig.group.visible = true;
-        this.buddyNpc.rig.group.position.set(bCol.x, 0, bCol.z);
+        this.detachBuddyFromVehicle(v.x, v.y, v.z, v.yaw);
       }
 
       v.speed *= 0.5;
@@ -1231,25 +1956,59 @@ export class KtaGameEngine {
     }
 
     let best: VehicleEntity | null = null;
-    let bestDist = 4.8;
+    let bestDist = 5.5;
     for (const v of this.vehicles) {
       if (v.exploded) continue;
+      if (v.isPolice && v.isTank && !v.isTraffic && this.wantedStars >= 5 && v.id.startsWith('army-tank-')) {
+        continue;
+      }
       const d = Math.hypot(v.x - this.playerX, v.z - this.playerZ);
-      if (d < bestDist) {
+      const heightOk = Math.abs(v.y - this.playerY) < 4.5;
+      if (heightOk && d < bestDist) {
         bestDist = d;
         best = v;
       }
     }
     if (!best) return;
 
+    // If hijacking a traffic bike, eject its visible rider onto the street as a fleeing NPC!
+    if (best.trafficRider) {
+      if (best.trafficRider.group.parent) {
+        best.trafficRider.group.parent.remove(best.trafficRider.group);
+      }
+      best.trafficRider = undefined;
+      const exCol = this.resolveBuildingCollision(best.x + 1.8, best.z + 1.8, 0.45, best.y);
+      const exRider = this.spawnSingleNpc(Math.floor(Math.random() * 50) + 10, {
+        nearX: exCol.x,
+        nearZ: exCol.z,
+        nearY: best.y,
+      });
+      exRider.fleeTimer = 5.5;
+      exRider.yaw = Math.atan2(exCol.x - best.x, exCol.z - best.z);
+    }
+
     if (best.isTraffic) {
       best.isTraffic = false;
-      this.addWanted(1);
+      this.addCrimeHeat(55);
       this.speak(
         this.language === 'ar' ? 'سواق الغلابة' : 'Angry Driver',
         this.language === 'ar' ? 'يا عم انت بتسحب عربيتي كده عادي؟!' : 'Hey! You just took my ride!',
         '#f87171',
         3.2,
+      );
+    } else if (best.kind === 'tank') {
+      this.speak(
+        this.character.name[this.language],
+        this.language === 'ar' ? 'ركبت الدبابة! صوّب بالماوس واضرب مدفع الجحيم!' : 'Armored up! Aim turret and fire heavy shells!',
+        '#a3e635',
+        3.2,
+      );
+    } else if (best.kind === 'heli') {
+      this.speak(
+        this.character.name[this.language],
+        this.language === 'ar' ? 'في الجو يا بطل! Space للصعود و Shift للهبوط وضرب النار بالرشاش!' : 'Airborne! Space to climb, Shift to descend, Fire to engage!',
+        '#38bdf8',
+        3.5,
       );
     } else if (best.kind === 'sports' || best.kind === 'bike') {
       this.speak(
@@ -1271,9 +2030,10 @@ export class KtaGameEngine {
     this.isAimingToggle = false;
     this.rightMouseAiming = false;
     this.touchAiming = false;
-    this.playerRig.group.visible = false;
+
+    this.mountPlayerInVehicle(best);
     if (this.buddyActive && this.buddyNpc) {
-      this.buddyNpc.rig.group.visible = false;
+      this.mountBuddyInVehicle(best);
     }
     soundEngine.playAction('door');
     this.emitHud();
@@ -1321,6 +2081,87 @@ export class KtaGameEngine {
     if (this.actionCooldown > 0 || this.isWasted || this.paused) return;
 
     if (this.drivenVehicle) {
+      const v = this.drivenVehicle;
+      if (v.kind === 'tank') {
+        this.actionCooldown = 0.85;
+        soundEngine.playWeaponFire('rpg');
+        const fireYaw = v.yaw + v.turretYaw;
+        const sx = v.x + Math.sin(fireYaw) * 4.2;
+        const sy = v.y + 2.05;
+        const sz = v.z + Math.cos(fireYaw) * 4.2;
+        let pitchSlope = -v.barrelPitch * 0.85;
+        if (this.aimTarget) {
+          const dx = this.aimTarget.x - sx;
+          const dy = this.aimTarget.y - sy;
+          const dz = this.aimTarget.z - sz;
+          const horiz = Math.max(1.0, Math.hypot(dx, dz));
+          pitchSlope = dy / horiz;
+        }
+        const shellSpeed = 64;
+        const vy = THREE.MathUtils.clamp(pitchSlope * shellSpeed, -34, 34);
+        this.spawnBurst(sx, sy, sz, 0xf97316, 8, 9);
+        this.triggerCameraShake(0.32, 0.22);
+        v.barrelRecoil = 0.45;
+        this.spawnPooledProjectile(
+          sx,
+          sy,
+          sz,
+          Math.sin(fireYaw) * shellSpeed,
+          vy,
+          Math.cos(fireYaw) * shellSpeed,
+          fireYaw,
+          2.2,
+          170,
+          0xf97316,
+          true,
+          false,
+          false,
+        );
+        this.addCrimeHeat(75);
+        return;
+      }
+
+      if (v.kind === 'heli') {
+        this.actionCooldown = 0.14;
+        soundEngine.playWeaponFire('rifle');
+        const camFwdYaw = this.smoothedDriveCamYaw + Math.PI;
+        const fireYaw = this.aimTarget
+          ? Math.atan2(this.aimTarget.x - v.x, this.aimTarget.z - v.z)
+          : camFwdYaw;
+        const sx = v.x + Math.sin(fireYaw) * 3.1;
+        const sy = v.y + 0.65;
+        const sz = v.z + Math.cos(fireYaw) * 3.1;
+        let pitchSlope = -Math.sin(this.cameraPitch) * 0.48;
+        if (this.aimTarget) {
+          const dx = this.aimTarget.x - sx;
+          const dy = this.aimTarget.y - sy;
+          const dz = this.aimTarget.z - sz;
+          const horiz = Math.max(1.0, Math.hypot(dx, dz));
+          pitchSlope = dy / horiz;
+        }
+        const spd = 76;
+        const vy = THREE.MathUtils.clamp(pitchSlope * spd, -42, 42);
+        const isRocket = Math.random() < 0.22;
+        this.spawnBurst(sx, sy, sz, isRocket ? 0xef4444 : 0x38bdf8, 3, 5);
+        this.spawnPooledProjectile(
+          sx,
+          sy,
+          sz,
+          Math.sin(fireYaw) * spd,
+          vy,
+          Math.cos(fireYaw) * spd,
+          fireYaw,
+          1.9,
+          isRocket ? 115 : 34,
+          isRocket ? 0xef4444 : 0x38bdf8,
+          isRocket,
+          false,
+          false,
+        );
+        this.addCrimeHeat(32);
+        return;
+      }
+
       this.honkHorn();
       return;
     }
@@ -1328,7 +2169,9 @@ export class KtaGameEngine {
     soundEngine.playWeaponFire(this.activeWeapon);
     this.playerRig.rightArm.rotation.x = -1.48;
 
-    const dmgMul = this.character.stats.damageMultiplier ?? 1.0;
+    const dmgMul =
+      (this.character.stats.damageMultiplier ?? 1.0) *
+      (this.activeCheats.has('superpunch') ? 5.0 : 1.0);
 
     // Face aimed target or camera crosshair direction before shooting
     const camFwdYaw = this.cameraOrbitYaw + Math.PI;
@@ -1339,12 +2182,32 @@ export class KtaGameEngine {
     }
 
     if (this.activeWeapon === 'melee') {
-      this.actionCooldown = 0.36;
+      this.actionCooldown = 0.34;
+      const reach = 2.75 * Math.max(1, this.currentPlayerScale * 0.78);
       for (const ped of this.peds) {
         if (ped.dead) continue;
         const d = Math.hypot(ped.x - this.playerX, ped.z - this.playerZ);
-        if (d < 2.75) {
-          this.damagePed(ped, Math.round(35 * dmgMul), Math.sin(this.playerYaw), Math.cos(this.playerYaw));
+        if (d < reach) {
+          this.damagePed(
+            ped,
+            Math.round(38 * dmgMul),
+            Math.sin(this.playerYaw) * (this.activeCheats.has('superpunch') ? 5.0 : 1.0),
+            Math.cos(this.playerYaw) * (this.activeCheats.has('superpunch') ? 5.0 : 1.0),
+          );
+        }
+      }
+      if (this.activeCheats.has('superpunch')) {
+        for (const v of this.vehicles) {
+          if (v === this.drivenVehicle || v.exploded) continue;
+          const d = Math.hypot(v.x - this.playerX, v.z - this.playerZ);
+          if (d < 5.2) {
+            v.vy = Math.max(v.vy, 9.5);
+            v.y = Math.max(v.y, 0.3);
+            v.speed = 18;
+            v.yaw = this.playerYaw;
+            this.damageVehicle(v, 75);
+            this.spawnBurst(v.x, v.y + 1, v.z, 0xfbbf24, 10, 12);
+          }
         }
       }
       return;
@@ -1377,12 +2240,22 @@ export class KtaGameEngine {
     this.muzzleFlashTimer = 0.06;
     this.muzzleFlashMesh.visible = true;
 
-    const sy = this.playerY + 1.32;
-    const sx = this.playerX + Math.sin(this.playerYaw) * 0.95;
-    const sz = this.playerZ + Math.cos(this.playerYaw) * 0.95;
+    const sy = this.playerY + 1.32 * this.currentPlayerScale;
+    const sx = this.playerX + Math.sin(this.playerYaw) * 0.95 * this.currentPlayerScale;
+    const sz = this.playerZ + Math.cos(this.playerYaw) * 0.95 * this.currentPlayerScale;
     this.spawnBurst(sx, sy, sz, s.color, 3, 4);
+    if (!s.explosive) {
+      this.spawnBurst(
+        this.playerX + Math.cos(this.playerYaw) * 0.35 * this.currentPlayerScale,
+        sy + 0.05,
+        this.playerZ - Math.sin(this.playerYaw) * 0.35 * this.currentPlayerScale,
+        0xfacc15,
+        1,
+        3.2,
+        16,
+      );
+    }
 
-    // Ballistic vertical pitch toward locked target or subtle camera pitch
     let pitchSlope = -Math.sin(this.cameraPitch) * 0.35;
     if (this.aimTarget) {
       const dx = this.aimTarget.x - sx;
@@ -1397,7 +2270,7 @@ export class KtaGameEngine {
     for (let i = 0; i < s.pellets; i++) {
       const yaw = this.playerYaw + (Math.random() - 0.5) * s.spread * aimTightness;
       const horizSpeed = s.speed;
-      const vy = THREE.MathUtils.clamp(pitchSlope * horizSpeed, -18, 18);
+      const vy = THREE.MathUtils.clamp(pitchSlope * horizSpeed, -42, 42);
       this.spawnPooledProjectile(
         sx,
         sy,
@@ -1406,17 +2279,17 @@ export class KtaGameEngine {
         vy,
         Math.cos(yaw) * horizSpeed,
         yaw,
-        s.explosive ? 1.8 : 0.95,
+        s.explosive ? 2.4 : 1.85,
         Math.round(s.dmg * dmgMul),
         s.color,
-        s.explosive,
+        s.explosive || this.activeCheats.has('explosiveammo'),
         false,
         false,
       );
     }
 
-    if (this.activeWeapon === 'rpg') {
-      this.addWanted(1);
+    if (this.activeWeapon === 'rpg' || this.activeCheats.has('explosiveammo')) {
+      this.addCrimeHeat(65);
     }
   }
 
@@ -1438,7 +2311,7 @@ export class KtaGameEngine {
   private damagePed(ped: PedEntity, amount: number, dirX: number, dirZ: number) {
     if (ped.dead || ped.isPartner || ped.isBuddy) return;
     ped.hp -= amount;
-    this.spawnBurst(ped.x, 1.25, ped.z, 0xef4444, 5, 7);
+    this.spawnBurst(ped.x, ped.y + 1.25, ped.z, 0xef4444, 5, 7);
 
     if (ped.hp <= 0) {
       ped.dead = true;
@@ -1446,15 +2319,20 @@ export class KtaGameEngine {
       ped.deadTimer = 9.0;
       this.stats.takedowns += 1;
       this.addRespect(ped.isHostile || ped.isPolice ? 55 : 15);
-      this.addWanted(ped.isHostile ? 0 : 1);
+      if (ped.isPolice) {
+        this.addCrimeHeat(130);
+      } else if (!ped.isHostile) {
+        this.addCrimeHeat(75);
+      }
 
       const dropMesh = createPickupMesh('cash');
-      dropMesh.position.set(ped.x, 0.65, ped.z);
+      dropMesh.position.set(ped.x, ped.y + 0.65, ped.z);
       this.scene.add(dropMesh);
       this.city.pickups.push({
         id: `drop-${Date.now()}-${Math.random()}`,
         kind: 'cash',
         x: ped.x,
+        y: ped.y + 0.65,
         z: ped.z,
         mesh: dropMesh,
         cooldown: 0,
@@ -1471,12 +2349,19 @@ export class KtaGameEngine {
     } else {
       ped.x += dirX * 0.45;
       ped.z += dirZ * 0.45;
-      if (!ped.isHostile && !ped.isPolice) {
+      if (ped.isPolice) {
+        this.addCrimeHeat(55);
+      } else if (!ped.isHostile) {
         ped.fleeTimer = 5.0;
         ped.yaw = Math.atan2(ped.x - this.playerX, ped.z - this.playerZ);
-        this.addWanted(1);
+        this.addCrimeHeat(35);
       }
     }
+  }
+
+  private triggerCameraShake(amp: number, duration: number) {
+    this.cameraShakeAmp = Math.max(this.cameraShakeAmp, amp);
+    this.cameraShakeTimer = Math.max(this.cameraShakeTimer, duration);
   }
 
   private damageVehicle(v: VehicleEntity, amount: number) {
@@ -1485,11 +2370,20 @@ export class KtaGameEngine {
     if (v.hp <= 0) {
       v.exploded = true;
       v.speed = 0;
-      v.vy = 6.5;
-      v.y = 0.25;
+      v.vy = 8.2;
+      v.y = Math.max(v.y, 0.25);
       v.rig.bodyMat.color.setHex(0x18181b);
       v.rig.headlights.emissiveIntensity = 0;
-      this.triggerExplosion(v.x, v.z);
+      if (v.trafficRider && v.trafficRider.group.parent) {
+        v.trafficRider.group.parent.remove(v.trafficRider.group);
+        v.trafficRider = undefined;
+      }
+      if (v.isPolice) {
+        this.addCrimeHeat(v.isTank ? 220 : 120);
+      } else {
+        this.addCrimeHeat(70);
+      }
+      this.triggerExplosion(v.x, v.z, v.y + 1.0);
       if (this.drivenVehicle === v) {
         this.damagePlayer(45);
         this.toggleVehicleEntry();
@@ -1497,29 +2391,78 @@ export class KtaGameEngine {
     }
   }
 
-  private triggerExplosion(x: number, z: number) {
+  private triggerExplosion(x: number, z: number, y = 0.8) {
     soundEngine.playExplosion();
-    this.spawnBurst(x, 1.3, z, 0xf97316, 18, 12);
-    this.spawnBurst(x, 2.0, z, 0xfef08a, 12, 10);
-    this.spawnBurst(x, 2.4, z, 0x334155, 10, 6);
+
+    // Volumetric expanding Fireball + Ground Shockwave Ring
+    const sw = this.shockwavePool[this.shockwaveCursor];
+    this.shockwaveCursor = (this.shockwaveCursor + 1) % MAX_SHOCKWAVES;
+    sw.active = true;
+    sw.life = sw.maxLife;
+    sw.maxRadius = 8.5;
+    sw.fireball.position.set(x, Math.max(1.3, y), z);
+    sw.fireball.scale.setScalar(0.8);
+    (sw.fireball.material as THREE.MeshBasicMaterial).color.setHex(0xfff7ed);
+    (sw.fireball.material as THREE.MeshBasicMaterial).opacity = 0.95;
+    sw.fireball.visible = true;
+    sw.ring.position.set(x, Math.max(0.16, y * 0.2), z);
+    sw.ring.scale.setScalar(0.6);
+    (sw.ring.material as THREE.MeshBasicMaterial).opacity = 0.9;
+    sw.ring.visible = true;
+
+    // Proximity-scaled Camera Shake
+    const distToPlayer = Math.hypot(this.getPlayerPosX() - x, this.getPlayerPosZ() - z);
+    if (distToPlayer < 45) {
+      this.triggerCameraShake(THREE.MathUtils.clamp((1 - distToPlayer / 45) * 0.72, 0.15, 0.72), 0.45);
+    }
+
+    // Multi-layered embers, flames, smoke plumes, and debris chunks
+    this.spawnBurst(x, Math.max(1.2, y), z, 0xffedd5, 14, 16, 12);
+    this.spawnBurst(x, Math.max(1.5, y + 0.3), z, 0xf97316, 18, 13, 10);
+    this.spawnBurst(x, Math.max(2.2, y + 0.8), z, 0xef4444, 10, 9, 6);
+    this.spawnBurst(x, Math.max(2.4, y + 1.0), z, 0x334155, 12, 7, -3);
+
+    for (const h of this.policeHelis) {
+      if (h.crashed) continue;
+      if (Math.hypot(h.x - x, h.y - y, h.z - z) < 9.5) {
+        this.damagePoliceHeli(h, 135);
+      }
+    }
 
     for (const ped of this.peds) {
-      if (ped.dead || ped.isPartner || ped.isBuddy) continue;
+      if (ped.dead || ped.isPartner || ped.isBuddy || ped.isPrisoner) continue;
       const d = Math.hypot(ped.x - x, ped.z - z);
-      if (d < 9.0) {
-        this.damagePed(ped, 115, (ped.x - x) / (d + 0.1), (ped.z - z) / (d + 0.1));
+      if (d < 9.5 && Math.abs(ped.y + 1.0 - y) < 8.5) {
+        this.damagePed(ped, 125, (ped.x - x) / (d + 0.1), (ped.z - z) / (d + 0.1));
       }
     }
 
     for (const v of this.vehicles) {
       const d = Math.hypot(v.x - x, v.z - z);
-      if (d < 9.5 && !v.exploded) {
-        v.vy = 7.5;
-        v.y = 0.2;
-        if (d < 6.5 && v.hp > 0) {
-          this.damageVehicle(v, 70);
+      if (d < 10.5 && !v.exploded && Math.abs(v.y + 1.0 - y) < 8.5) {
+        v.vy = Math.max(v.vy, (1 - d / 10.5) * 9.5);
+        v.y = Math.max(v.y, 0.2);
+        if (d < 7.0 && v.hp > 0) {
+          this.damageVehicle(v, v.kind === 'tank' ? 42 : 75);
         }
       }
+    }
+  }
+
+  private addCrimeHeat(heatDelta: number) {
+    if (heatDelta <= 0) return;
+    this.crimeHeat = Math.min(1000, this.crimeHeat + heatDelta);
+    this.wantedHideTimer = 0;
+
+    let targetStars = 0;
+    if (this.crimeHeat >= 650) targetStars = 5;
+    else if (this.crimeHeat >= 420) targetStars = 4;
+    else if (this.crimeHeat >= 240) targetStars = 3;
+    else if (this.crimeHeat >= 100) targetStars = 2;
+    else if (this.crimeHeat >= 1) targetStars = 1;
+
+    if (targetStars > this.wantedStars) {
+      this.addWanted(targetStars - this.wantedStars);
     }
   }
 
@@ -1527,6 +2470,8 @@ export class KtaGameEngine {
     if (delta <= 0) return;
     const prev = this.wantedStars;
     const next = Math.min(5, this.wantedStars + delta);
+    const minHeat = [0, 40, 120, 260, 440, 680][next] ?? 0;
+    this.crimeHeat = Math.max(this.crimeHeat, minHeat);
     if (next > prev) {
       this.wantedStars = next;
       this.wantedHideTimer = 0;
@@ -1540,18 +2485,239 @@ export class KtaGameEngine {
           '#38bdf8',
           3.8,
         );
+      } else if (next === 5) {
+        this.showBanner(
+          this.language === 'ar' ? 'إنذار 5 نجوم! الجيش والدبابات والهليكوبتر في كل مكان!' : '5-STAR LOCKDOWN! Tanks, Choppers & Police Everywhere!',
+          'alert',
+          4.0,
+        );
+        this.speak(
+          this.language === 'ar' ? 'قيادة العمليات العليا' : 'Joint Tactical Command',
+          this.language === 'ar'
+            ? 'الوضع خرج عن السيطرة! ابعتوا الدبابات وطيارتين الهليكوبتر وكل الدوريات فوراً!'
+            : 'Code Red! Deploy Battle Tanks, dual Choppers, and every squad across the city!',
+          '#ef4444',
+          4.5,
+        );
       }
     }
   }
 
   private ensurePolicePursuit() {
-    const policeCount = this.vehicles.filter((v) => v.isPolice && !v.isTraffic && !v.exploded).length;
-    const needed = Math.min(3, Math.ceil(this.wantedStars / 2));
-    for (let i = policeCount; i < needed; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const px = THREE.MathUtils.clamp(this.getPlayerPosX() + Math.cos(angle) * 58, -WORLD_LIMIT, WORLD_LIMIT);
-      const pz = THREE.MathUtils.clamp(this.getPlayerPosZ() + Math.sin(angle) * 58, -WORLD_LIMIT, WORLD_LIMIT);
-      this.createVehicle(`cop-${Date.now()}-${i}`, 'police', 0x0f172a, px, pz, 0, false);
+    if (this.wantedStars <= 0) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const activeCruisers = this.vehicles.filter((v) => v.isPolice && !v.isTank && !v.isTraffic && !v.exploded);
+    const neededCruisers = Math.min(6, this.wantedStars + 1);
+
+    for (let i = activeCruisers.length; i < neededCruisers; i++) {
+      const angle = (i / Math.max(1, neededCruisers)) * Math.PI * 2 + 0.45;
+      const dist = 48 + (i % 3) * 14;
+      const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * dist, WORLD_MIN_X + 12, MAINLAND_SHORE_X - 12);
+      const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * dist, -WORLD_LIMIT_Z + 12, WORLD_LIMIT_Z - 12);
+      const col = this.resolveBuildingCollision(sx, sz, 2.0);
+      this.createVehicle(`cop-${Date.now()}-${i}`, 'police', 0x0f172a, col.x, col.z, Math.atan2(px - col.x, pz - col.z), false);
+    }
+
+    // At 5 stars: Army/Police Heavy Battle Tanks deploy from multiple directions!
+    if (this.wantedStars >= 5) {
+      const activeTanks = this.vehicles.filter((v) => v.isPolice && v.isTank && !v.exploded && v !== this.drivenVehicle).length;
+      const neededTanks = 2;
+      for (let i = activeTanks; i < neededTanks; i++) {
+        const angle = (i === 0 ? 0.2 : Math.PI + 0.2);
+        const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * 62, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
+        const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * 62, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+        const col = this.resolveBuildingCollision(sx, sz, 2.5);
+        this.createVehicle(
+          `army-tank-${Date.now()}-${i}`,
+          'tank',
+          0x3f4e2d,
+          col.x,
+          col.z,
+          Math.atan2(px - col.x, pz - col.z),
+          false,
+          0,
+          0,
+          { isPolice: true, hp: 360 },
+        );
+      }
+    }
+
+    // Police Helicopters ("طيارات هليكوبتر للشرطة") scramble at Wanted >= 2!
+    if (this.wantedStars >= 2) {
+      const activeHelis = this.policeHelis.filter((h) => !h.crashed).length;
+      const neededHelis = this.wantedStars >= 4 ? 2 : 1;
+      for (let i = activeHelis; i < neededHelis; i++) {
+        const rig = createPoliceHelicopterMesh(this.city.pool);
+        const angle = i * Math.PI + Math.random() * 1.4;
+        const hx = px + Math.cos(angle) * 65;
+        const hz = pz + Math.sin(angle) * 65;
+        const hy = 28 + i * 5;
+        rig.group.position.set(hx, hy, hz);
+        this.scene.add(rig.group);
+        this.policeHelis.push({
+          id: `heli-${Date.now()}-${i}`,
+          rig,
+          x: hx,
+          y: hy,
+          z: hz,
+          yaw: 0,
+          hp: 180,
+          maxHp: 180,
+          orbitAngle: angle,
+          shootCooldown: 1.5,
+          flashTimer: 0,
+          smokeTimer: 0,
+          crashed: false,
+          crashTimer: 3.5,
+          vy: 0,
+        });
+      }
+      if (activeHelis === 0) {
+        this.showBanner(
+          this.language === 'ar' ? 'انتبه! طيارة هليكوبتر شرطة في السماء!' : 'Police Chopper Airborne!',
+          'alert',
+          3.0,
+        );
+      }
+    }
+  }
+
+  private clearPoliceHelicopters() {
+    for (const h of this.policeHelis) {
+      this.scene.remove(h.rig.group);
+    }
+    this.policeHelis = [];
+  }
+
+  private damagePoliceHeli(h: PoliceHeliEntity, dmg: number) {
+    if (h.crashed) return;
+    h.hp -= dmg;
+    this.spawnBurst(h.x, h.y + 1.2, h.z, 0xfbbf24, 5, 8);
+    if (h.hp <= 0) {
+      h.crashed = true;
+      h.vy = -4.5;
+      h.rig.spotlightBeam.visible = false;
+      h.rig.bodyMat.color.setHex(0x18181b);
+      this.cash += 500;
+      this.addRespect(120);
+      this.addCrimeHeat(180);
+      soundEngine.playExplosion();
+      this.spawnBurst(h.x, h.y + 1.4, h.z, 0xf97316, 18, 15, 6);
+      this.showBanner(
+        this.language === 'ar' ? 'عاش يا بطل! ضربت طيارة الشرطة +$500' : 'Police Chopper Down! +$500',
+        'gold',
+        3.2,
+      );
+    } else {
+      this.addCrimeHeat(45);
+    }
+  }
+
+  private updatePoliceHelicopters(dt: number) {
+    const px = this.getPlayerPosX();
+    const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
+    const pz = this.getPlayerPosZ();
+
+    for (let i = this.policeHelis.length - 1; i >= 0; i--) {
+      const h = this.policeHelis[i];
+      if (h.crashed) {
+        h.vy -= 20 * dt;
+        h.y += h.vy * dt;
+        h.yaw += dt * 4.5;
+        h.rig.mainRotor.rotation.y += dt * 6;
+        h.rig.group.position.set(h.x, h.y, h.z);
+        h.rig.group.rotation.set(0.35, h.yaw, 0.25);
+
+        h.smokeTimer -= dt;
+        if (h.smokeTimer <= 0) {
+          h.smokeTimer = 0.08;
+          this.spawnBurst(h.x, h.y + 1.2, h.z, 0x334155, 3, 4, -4);
+        }
+
+        const groundY = this.getSupportingSurfaceY(h.x, h.z, h.y, 1.5);
+        if (h.y <= groundY + 0.4) {
+          h.y = groundY + 0.4;
+          h.vy = 0;
+          if (h.crashTimer > 2.8) {
+            this.triggerExplosion(h.x, h.z, h.y + 0.8);
+          }
+          h.crashTimer -= dt;
+          if (h.crashTimer <= 0) {
+            this.scene.remove(h.rig.group);
+            this.policeHelis.splice(i, 1);
+          }
+        }
+        continue;
+      }
+
+      if (this.wantedStars < 2) {
+        // Patrol chopper climbs away cleanly once heat drops
+        h.y += 14 * dt;
+        h.x += Math.sin(h.yaw) * 20 * dt;
+        h.z += Math.cos(h.yaw) * 20 * dt;
+        h.rig.mainRotor.rotation.y += dt * 24;
+        h.rig.tailRotor.rotation.x += dt * 30;
+        h.rig.group.position.set(h.x, h.y, h.z);
+        if (h.y > 75) {
+          this.scene.remove(h.rig.group);
+          this.policeHelis.splice(i, 1);
+        }
+        continue;
+      }
+
+      h.orbitAngle += dt * 0.55;
+      const targetX = px + Math.cos(h.orbitAngle) * 22;
+      const targetZ = pz + Math.sin(h.orbitAngle) * 22;
+      const targetY = Math.max(24, py + 17);
+
+      h.x = THREE.MathUtils.lerp(h.x, targetX, Math.min(1, dt * 1.8));
+      h.z = THREE.MathUtils.lerp(h.z, targetZ, Math.min(1, dt * 1.8));
+      h.y = THREE.MathUtils.lerp(h.y, targetY, Math.min(1, dt * 2.2));
+
+      const lookYaw = Math.atan2(px - h.x, pz - h.z);
+      let diff = lookYaw - h.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      h.yaw += diff * Math.min(1, dt * 3.5);
+
+      h.rig.mainRotor.rotation.y += dt * 26;
+      h.rig.tailRotor.rotation.x += dt * 34;
+      h.flashTimer += dt * 12;
+      const flip = Math.sin(h.flashTimer) > 0;
+      h.rig.sirenRed.emissiveIntensity = flip ? 2.5 : 0.2;
+      h.rig.sirenBlue.emissiveIntensity = !flip ? 2.5 : 0.2;
+      h.rig.spotlightBeam.visible = true;
+
+      h.rig.group.position.set(h.x, h.y, h.z);
+      h.rig.group.rotation.set(0.14, h.yaw, 0);
+
+      // Fire downward tracer shots at wantedStars >= 3
+      const dist = Math.hypot(px - h.x, pz - h.z);
+      h.shootCooldown -= dt;
+      if (this.wantedStars >= 3 && dist < 44 && h.shootCooldown <= 0 && !this.isWasted) {
+        h.shootCooldown = this.wantedStars >= 5 ? 0.85 : 1.35;
+        const dx = px - h.x;
+        const dy = py + 1.0 - h.y;
+        const dz = pz - h.z;
+        const len = Math.max(1, Math.hypot(dx, dy, dz));
+        const spd = 42;
+        this.spawnPooledProjectile(
+          h.x,
+          h.y + 0.5,
+          h.z,
+          (dx / len) * spd,
+          (dy / len) * spd,
+          (dz / len) * spd,
+          h.yaw,
+          1.4,
+          8,
+          0x38bdf8,
+          false,
+          true,
+          false,
+        );
+      }
     }
   }
 
@@ -1876,21 +3042,29 @@ export class KtaGameEngine {
     this.health = this.maxHealth;
     this.armor = 50;
     this.wantedStars = 0;
+    this.crimeHeat = 0;
+    this.damageFlashTimer = 0;
+    this.detachPlayerFromVehicle();
     this.drivenVehicle = null;
-    this.playerRig.group.visible = true;
-    this.playerX = -74;
+    // Realistic Hospital Recovery Respawn outside City General Hospital!
+    this.playerX = -84;
     this.playerY = 0;
-    this.playerZ = -48;
+    this.playerZ = 15;
     this.playerVx = 0;
     this.playerVy = 0;
     this.playerVz = 0;
+    this.playerYaw = Math.PI;
     this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
+    if (this.buddyActive && this.buddyNpc) {
+      this.detachBuddyFromVehicle(this.playerX + 2.2, 0, this.playerZ + 1.8, Math.PI);
+    }
+    this.clearPoliceHelicopters();
     soundEngine.setPoliceSiren(false);
     this.speak(
-      this.character.name[this.language],
-      this.language === 'ar' ? 'الحمد لله على السلامة... راجعين أقوى بكتير قدام بيتنا!' : 'Back on my feet outside my safehouse!',
-      this.character.accentHex,
-      3.5,
+      this.language === 'ar' ? 'دكتور الطوارئ' : 'ER Doctor',
+      this.language === 'ar' ? 'الحمد لله على السلامة! خرجت من مستشفى المدينة العام بصحة كاملة.' : 'Discharged from City General Hospital — back on your feet!',
+      '#f87171',
+      3.8,
     );
     this.emitHud();
   }
@@ -1908,7 +3082,9 @@ export class KtaGameEngine {
     let rz = z;
     let hit = false;
     for (const b of this.city.buildings) {
-      if (y > b.h + 1.2) continue;
+      const roofTop = b.roofY ?? b.h + 0.6;
+      // Allow walking/driving cleanly on top of any building roof without side collision push
+      if (y >= roofTop - 0.55) continue;
       const hw = b.w / 2 + radius;
       const hd = b.d / 2 + radius;
       const dx = rx - b.x;
@@ -1921,11 +3097,11 @@ export class KtaGameEngine {
         else rz += dz >= 0 ? oz : -oz;
       }
     }
-    if (rx < -WORLD_LIMIT || rx > WORLD_LIMIT || rz < -WORLD_LIMIT || rz > WORLD_LIMIT) {
+    if (rx < WORLD_MIN_X || rx > WORLD_MAX_X || rz < -WORLD_LIMIT_Z || rz > WORLD_LIMIT_Z) {
       hit = true;
     }
-    rx = THREE.MathUtils.clamp(rx, -WORLD_LIMIT, WORLD_LIMIT);
-    rz = THREE.MathUtils.clamp(rz, -WORLD_LIMIT, WORLD_LIMIT);
+    rx = THREE.MathUtils.clamp(rx, WORLD_MIN_X, WORLD_MAX_X);
+    rz = THREE.MathUtils.clamp(rz, -WORLD_LIMIT_Z, WORLD_LIMIT_Z);
     return { x: rx, z: rz, hit };
   }
 
@@ -1934,8 +3110,10 @@ export class KtaGameEngine {
       const a = this.vehicles[i];
       for (let j = i + 1; j < this.vehicles.length; j++) {
         const b = this.vehicles[j];
-        if (Math.abs(a.y - b.y) > 2.2) continue;
-        const minDist = (a.kind === 'bike' ? 1.2 : 1.75) + (b.kind === 'bike' ? 1.2 : 1.75);
+        if (Math.abs(a.y - b.y) > 2.8) continue;
+        const radiusA = a.kind === 'bike' ? 1.2 : a.kind === 'tank' ? 2.45 : a.kind === 'heli' ? 2.6 : 1.75;
+        const radiusB = b.kind === 'bike' ? 1.2 : b.kind === 'tank' ? 2.45 : b.kind === 'heli' ? 2.6 : 1.75;
+        const minDist = radiusA + radiusB;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const dist = Math.hypot(dx, dz);
@@ -1944,21 +3122,67 @@ export class KtaGameEngine {
           const nz = dist > 0.01 ? dz / dist : 0;
           const overlap = minDist - dist;
 
-          a.x -= nx * overlap * 0.5;
-          a.z -= nz * overlap * 0.5;
-          b.x += nx * overlap * 0.5;
-          b.z += nz * overlap * 0.5;
+          // Realistic mass ratio weighting (Tank > SUV/Police > Sedan > Bike)
+          const massA = VEHICLE_MASS[a.kind];
+          const massB = VEHICLE_MASS[b.kind];
+          const totalMass = massA + massB;
+          const pushA = massB / totalMass;
+          const pushB = massA / totalMass;
+
+          a.x -= nx * overlap * pushA;
+          a.z -= nz * overlap * pushA;
+          b.x += nx * overlap * pushB;
+          b.z += nz * overlap * pushB;
 
           const relSpeed = Math.abs(a.speed - b.speed);
-          if (relSpeed > 6) {
+          if (relSpeed > 5.5) {
             soundEngine.playAction('crash');
-            this.spawnBurst((a.x + b.x) * 0.5, 0.85, (a.z + b.z) * 0.5, 0xfbbf24, 6, 9);
-            a.speed *= 0.45;
-            b.speed *= 0.45;
+            const mx = (a.x + b.x) * 0.5;
+            const mz = (a.z + b.z) * 0.5;
+            const heavyImpact = relSpeed > 15;
+            this.spawnBurst(mx, Math.max(a.y, b.y) + 0.9, mz, 0xfbbf24, heavyImpact ? 14 : 6, heavyImpact ? 13 : 9);
+
             if (a === this.drivenVehicle || b === this.drivenVehicle) {
-              this.damageVehicle(a, 5);
-              this.damageVehicle(b, 5);
-              if (a.isPolice || b.isPolice) this.addWanted(1);
+              const driven = a === this.drivenVehicle ? a : b;
+              const other = a === this.drivenVehicle ? b : a;
+
+              if (driven.kind === 'tank' && other.kind !== 'tank') {
+                // Heavy Tank crushes & launches smaller cars cleanly with no self-damage
+                other.vy = Math.max(other.vy, 6.2);
+                other.y = Math.max(other.y, 0.25);
+                other.speed = -other.speed * 0.35;
+                driven.speed *= 0.88;
+                this.triggerCameraShake(0.24, 0.16);
+                this.damageVehicle(other, 145);
+                this.addCrimeHeat(other.isPolice ? 90 : 45);
+              } else {
+                a.speed *= 0.45 * (1 - pushA * 0.35);
+                b.speed *= 0.45 * (1 - pushB * 0.35);
+                if (heavyImpact) {
+                  if (pushA > pushB) a.vy = Math.max(a.vy, 3.2);
+                  else b.vy = Math.max(b.vy, 3.2);
+                }
+
+                const sizePenalty = VEHICLE_MASS[other.kind] > VEHICLE_MASS[driven.kind] ? 1.65 : 1.0;
+                this.triggerCameraShake(heavyImpact ? 0.44 : 0.2, heavyImpact ? 0.32 : 0.16);
+                this.damageVehicle(driven, Math.round(relSpeed * 0.55 * sizePenalty));
+                this.damageVehicle(other, Math.round(relSpeed * 0.45));
+
+                if (heavyImpact && driven.kind === 'bike') {
+                  this.ejectFromBike(driven, relSpeed);
+                } else if (heavyImpact) {
+                  this.damagePlayer(Math.round((relSpeed - 12) * 0.85 * sizePenalty));
+                  this.showBanner(
+                    this.language === 'ar' ? 'تصادم عنيف!' : 'Heavy Impact!',
+                    'alert',
+                    1.8,
+                  );
+                }
+                if (a.isPolice || b.isPolice) this.addCrimeHeat(65);
+              }
+            } else {
+              a.speed *= 0.45 * (1 - pushA * 0.35);
+              b.speed *= 0.45 * (1 - pushB * 0.35);
             }
           } else {
             a.speed *= 0.85;
@@ -1986,6 +3210,61 @@ export class KtaGameEngine {
       }
     }
     return 0;
+  }
+
+  private getBridgeHeightAt(x: number, z: number, currentY: number): number {
+    let bestY = 0;
+    for (const br of this.city.bridges) {
+      const along = br.axis === 'x' ? x - br.centerX : z - br.centerZ;
+      const across = br.axis === 'x' ? z - br.centerZ : x - br.centerX;
+      const halfFlat = br.flatLen * 0.5;
+      if (Math.abs(across) > br.width * 0.54 || Math.abs(along) > halfFlat + br.rampLen) continue;
+
+      let deckY = br.deckY;
+      if (Math.abs(along) > halfFlat) {
+        const t = 1 - (Math.abs(along) - halfFlat) / br.rampLen;
+        deckY = THREE.MathUtils.clamp(t, 0, 1) * br.deckY;
+      }
+      if (currentY >= deckY - 1.45 && deckY > bestY) {
+        bestY = deckY;
+      }
+    }
+    return bestY;
+  }
+
+  private getRooftopHeightAt(x: number, z: number, currentY: number, stepLimit = 1.25): number {
+    let bestY = 0;
+    for (const r of this.city.rooftops) {
+      if (Math.abs(x - r.x) <= r.w * 0.5 && Math.abs(z - r.z) <= r.d * 0.5) {
+        if (currentY >= r.y - stepLimit && r.y > bestY) {
+          bestY = r.y;
+        }
+      }
+    }
+    return bestY;
+  }
+
+  private getSupportingSurfaceY(x: number, z: number, currentY: number, stepLimit = 1.25): number {
+    const onIsland =
+      x >= ISLAND_BOUNDS.minX &&
+      x <= ISLAND_BOUNDS.maxX &&
+      z >= ISLAND_BOUNDS.minZ &&
+      z <= ISLAND_BOUNDS.maxZ;
+    let baseY = onIsland ? 0.16 : 0;
+    if (this.currentInterior && currentY < 2.2) {
+      baseY = Math.max(baseY, 0.34);
+    }
+    const rampY = this.getRampHeightAt(x, z);
+    const bridgeY = this.getBridgeHeightAt(x, z, currentY);
+    const roofY = this.getRooftopHeightAt(x, z, currentY, stepLimit);
+    return Math.max(baseY, rampY, bridgeY, roofY);
+  }
+
+  private isInWaterChannel(x: number, z: number, y: number): boolean {
+    if (y > 0.25) return false;
+    if (x > MAINLAND_SHORE_X + 1.5 && x < ISLAND_BOUNDS.minX - 1.5) return true;
+    if (x >= ISLAND_BOUNDS.minX - 1.5 && (z < ISLAND_BOUNDS.minZ - 1 || z > ISLAND_BOUNDS.maxZ + 1)) return true;
+    return false;
   }
 
   private startLoop() {
@@ -2022,6 +3301,12 @@ export class KtaGameEngine {
   private update(dt: number) {
     if (this.actionCooldown > 0) this.actionCooldown -= dt;
     if (this.buddyCalloutCooldown > 0) this.buddyCalloutCooldown -= dt;
+    if (this.speedBumpCooldown > 0) this.speedBumpCooldown -= dt;
+    if (this.damageFlashTimer > 0) this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
+    if (this.cameraShakeTimer > 0) {
+      this.cameraShakeTimer -= dt;
+      if (this.cameraShakeTimer <= 0) this.cameraShakeAmp = 0;
+    }
     if (this.muzzleFlashTimer > 0) {
       this.muzzleFlashTimer -= dt;
       if (this.muzzleFlashTimer <= 0) this.muzzleFlashMesh.visible = false;
@@ -2035,6 +3320,10 @@ export class KtaGameEngine {
       if (this.subtitleTimer <= 0) this.subtitle = null;
     }
 
+    for (const atm of this.city.atms) {
+      if (atm.cooldown > 0) atm.cooldown = Math.max(0, atm.cooldown - dt);
+    }
+
     if (this.keys.has('KeyQ')) {
       if (this.drivenVehicle) {
         this.driveCamRelYaw += 2.0 * dt;
@@ -2044,16 +3333,45 @@ export class KtaGameEngine {
       }
     }
 
-    if (
-      (this.touchFiring || (this.mouseFiring && !this.pointerMoved)) &&
-      !this.drivenVehicle &&
-      !this.isWasted &&
-      (this.activeWeapon === 'smg' || this.activeWeapon === 'rifle')
-    ) {
+    const canContinuousFire = this.drivenVehicle
+      ? this.drivenVehicle.kind === 'heli'
+      : this.activeWeapon === 'smg' || this.activeWeapon === 'rifle';
+    if ((this.touchFiring || (this.mouseFiring && !this.pointerMoved)) && !this.isWasted && canContinuousFire) {
       this.triggerAction();
     }
 
     this.updateAimTarget();
+
+    if (this.activeCheats.has('chaosmode')) {
+      this.chaosTimer -= dt;
+      if (this.chaosTimer <= 0) {
+        this.chaosTimer = 4.5;
+        for (const ped of this.peds) {
+          if (!ped.dead && !ped.isHostile && !ped.isPolice && !ped.isPartner && !ped.isBuddy) {
+            ped.fleeTimer = 6;
+          }
+        }
+      }
+    }
+
+    // Smoothly interpolate character scale for Giant / Mini superpowers
+    const targetScale = this.activeCheats.has('giantheight') ? 2.2 : this.activeCheats.has('minisize') ? 0.55 : 1.0;
+    this.currentPlayerScale = THREE.MathUtils.damp(this.currentPlayerScale, targetScale, 8, dt);
+    if (!this.drivenVehicle) {
+      this.playerRig.group.scale.setScalar(this.currentPlayerScale);
+    } else {
+      this.playerRig.group.scale.setScalar(1.0);
+    }
+
+    // Auto-Heal + Armor Regen superpower
+    if (this.activeCheats.has('regenmagnet') && !this.isWasted) {
+      this.regenTimer += dt;
+      if (this.regenTimer >= 0.25) {
+        this.regenTimer = 0;
+        this.health = Math.min(this.maxHealth, this.health + 2.5);
+        this.armor = Math.min(100, this.armor + 1.0);
+      }
+    }
 
     if (!this.isWasted) {
       if (this.drivenVehicle) this.updateDrivenVehicle(dt);
@@ -2062,12 +3380,14 @@ export class KtaGameEngine {
 
     this.updateInteriorState(dt);
     this.updateTrafficAndPolice(dt);
+    this.updatePoliceHelicopters(dt);
     this.resolveVehicleToVehicleCollisions();
     this.updateBreakableProps(dt);
     this.updatePedestrians(dt);
     this.updateBuddyNpc(dt);
     this.updateProjectiles(dt);
     this.updateParticles(dt);
+    this.updateShockwaves(dt);
     this.updatePickupsAndMissions(dt);
     this.updateWantedSystem(dt);
     this.updateCamera(dt);
@@ -2099,37 +3419,78 @@ export class KtaGameEngine {
   }
 
   private updateAimTarget() {
-    if (this.drivenVehicle || this.isWasted) {
+    const inArmedVehicle =
+      this.drivenVehicle && (this.drivenVehicle.kind === 'tank' || this.drivenVehicle.kind === 'heli');
+    if (this.isWasted || (this.drivenVehicle && !inArmedVehicle)) {
       this.aimTarget = null;
       return;
     }
 
-    const aiming = this.isAimActive();
-    const maxRange = aiming ? 48 : 30;
-    const minDot = aiming ? 0.84 : 0.9;
-    const camFwdYaw = this.cameraOrbitYaw + Math.PI;
-    const fx = Math.sin(camFwdYaw);
-    const fz = Math.cos(camFwdYaw);
+    const aiming = this.isAimActive() || Boolean(inArmedVehicle);
+    const maxRange = inArmedVehicle ? 95 : aiming ? 65 : 42;
+    const minDot = inArmedVehicle ? 0.78 : aiming ? 0.82 : 0.88;
+
+    const ox = this.drivenVehicle ? this.drivenVehicle.x : this.playerX;
+    const oy = this.drivenVehicle
+      ? this.drivenVehicle.y + (this.drivenVehicle.kind === 'tank' ? 2.1 : 1.0)
+      : this.playerY + 1.4;
+    const oz = this.drivenVehicle ? this.drivenVehicle.z : this.playerZ;
+
+    const camFwdYaw = this.drivenVehicle ? this.smoothedDriveCamYaw + Math.PI : this.cameraOrbitYaw + Math.PI;
+    const aimPitch = -Math.sin(this.cameraPitch) * (inArmedVehicle ? 0.65 : 0.55);
+    const rawFx = Math.sin(camFwdYaw);
+    const rawFy = aimPitch;
+    const rawFz = Math.cos(camFwdYaw);
+    const fLen = Math.hypot(rawFx, rawFy, rawFz) || 1;
+    const fx = rawFx / fLen;
+    const fy = rawFy / fLen;
+    const fz = rawFz / fLen;
 
     let bestScore = -9999;
     let best: typeof this.aimTarget = null;
 
+    // 1. Lock onto Airborne Police Helicopters (from foot, tank, or gunship heli!)
+    for (const h of this.policeHelis) {
+      if (h.crashed) continue;
+      const dx = h.x - ox;
+      const dy = h.y + 1.1 - oy;
+      const dz = h.z - oz;
+      const dist3 = Math.hypot(dx, dy, dz);
+      if (dist3 < 2 || dist3 > 125) continue;
+      const dot = (dx * fx + dy * fy + dz * fz) / dist3;
+      if (dot < 0.76) continue;
+      const pct = Math.max(0, Math.round((h.hp / h.maxHp) * 100));
+      const score = 210 + dot * 110 - dist3 * 0.75;
+      if (score > bestScore) {
+        bestScore = score;
+        best = {
+          x: h.x,
+          y: h.y + 1.1,
+          z: h.z,
+          label: this.language === 'ar' ? `هليكوبتر الشرطة (${pct}%)` : `Police Chopper (${pct}%)`,
+          isEnemy: true,
+        };
+      }
+    }
+
+    // 2. Lock onto Pedestrians / Hostiles / Police Officers when on foot or in Tank/Heli
     for (const ped of this.peds) {
-      if (ped.dead || ped.isPartner || ped.isBuddy) continue;
-      const dx = ped.x - this.playerX;
-      const dz = ped.z - this.playerZ;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.8 || dist > maxRange) continue;
-      const dot = (dx * fx + dz * fz) / dist;
+      if (ped.dead || ped.isPartner || ped.isBuddy || ped.isPrisoner) continue;
+      const dx = ped.x - ox;
+      const dy = ped.y + 1.28 - oy;
+      const dz = ped.z - oz;
+      const dist3 = Math.hypot(dx, dy, dz);
+      if (dist3 < 0.8 || dist3 > maxRange) continue;
+      const dot = (dx * fx + dy * fy + dz * fz) / dist3;
       if (dot < minDot) continue;
 
       const isPriority = ped.isHostile || ped.isPolice;
-      const score = (isPriority ? 140 : 40) + dot * 85 - dist * 1.3;
+      const score = (isPriority ? 140 : 40) + dot * 85 - dist3 * 1.1;
       if (score > bestScore) {
         bestScore = score;
         best = {
           x: ped.x,
-          y: 1.28,
+          y: ped.y + 1.28,
           z: ped.z,
           label: ped.isPolice
             ? this.language === 'ar'
@@ -2147,20 +3508,21 @@ export class KtaGameEngine {
       }
     }
 
-    if (!best) {
-      for (const v of this.vehicles) {
-        if (v === this.drivenVehicle || v.exploded) continue;
-        const dx = v.x - this.playerX;
-        const dz = v.z - this.playerZ;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 1.5 || dist > maxRange) continue;
-        const dot = (dx * fx + dz * fz) / dist;
-        if (dot < 0.93) continue;
-        const score = dot * 75 - dist * 1.4;
-        if (score > bestScore) {
-          bestScore = score;
-          best = { x: v.x, y: v.y + 0.9, z: v.z, label: v.name, isEnemy: v.isPolice };
-        }
+    // 3. Lock onto Vehicles / Enemy Tanks / Police Cruisers
+    for (const v of this.vehicles) {
+      if (v === this.drivenVehicle || v.exploded) continue;
+      const dx = v.x - ox;
+      const dy = v.y + 1.0 - oy;
+      const dz = v.z - oz;
+      const dist3 = Math.hypot(dx, dy, dz);
+      if (dist3 < 2.2 || dist3 > maxRange) continue;
+      const dot = (dx * fx + dy * fy + dz * fz) / dist3;
+      if (dot < (inArmedVehicle ? 0.82 : 0.91)) continue;
+      const priority = v.isTank ? 180 : v.isPolice ? 120 : 10;
+      const score = priority + dot * 80 - dist3 * 1.1;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x: v.x, y: v.y + 1.0, z: v.z, label: v.name, isEnemy: Boolean(v.isPolice || v.isTank) };
       }
     }
 
@@ -2247,7 +3609,7 @@ export class KtaGameEngine {
       if (distSq > 110 * 110) {
         p.rig.group.visible = false;
       } else {
-        _cullSphere.center.set(p.x, 1, p.z);
+        _cullSphere.center.set(p.x, p.y + 1, p.z);
         _cullSphere.radius = 2.5;
         p.rig.group.visible = _frustum.intersectsSphere(_cullSphere);
       }
@@ -2264,7 +3626,14 @@ export class KtaGameEngine {
 
     const aiming = this.isAimActive();
     const sprinting = !aiming && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchInput.boost);
-    const baseSpeed = (aiming ? 4.4 : sprinting ? 11.6 : 6.9) * this.character.stats.speedMultiplier;
+    const flashMul = this.activeCheats.has('flashrun') ? 2.05 : 1.0;
+    const sizeSpeedBonus = this.activeCheats.has('giantheight') ? 1.28 : 1.0;
+    const isFlying = this.activeCheats.has('skyflight') && (this.playerY > 0.35 || this.keys.has('Space'));
+    const baseSpeed =
+      (isFlying ? 19.5 : aiming ? 4.4 : sprinting ? 11.6 : 6.9) *
+      this.character.stats.speedMultiplier *
+      flashMul *
+      sizeSpeedBonus;
 
     const len = Math.hypot(moveX, moveZ);
     let targetVx = 0;
@@ -2309,7 +3678,7 @@ export class KtaGameEngine {
       const col = this.resolveBuildingCollision(
         this.playerX + this.playerVx * dt,
         this.playerZ + this.playerVz * dt,
-        0.52,
+        0.52 * Math.max(0.7, this.currentPlayerScale),
         this.playerY,
       );
       if (col.hit) {
@@ -2324,6 +3693,8 @@ export class KtaGameEngine {
       const swing = Math.sin(this.walkPhase) * amp;
       this.playerRig.leftLeg.rotation.x = swing;
       this.playerRig.rightLeg.rotation.x = -swing;
+      this.playerRig.leftKnee.rotation.x = Math.max(0, -swing * 0.95);
+      this.playerRig.rightKnee.rotation.x = Math.max(0, swing * 0.95);
       this.playerRig.leftArm.rotation.x = -swing * 0.72;
       this.playerRig.rightArm.rotation.x = aiming
         ? -1.42
@@ -2332,6 +3703,8 @@ export class KtaGameEngine {
       const idleBreath = Math.sin(this.clock.elapsedTime * 2.4) * 0.03;
       this.playerRig.leftLeg.rotation.x = THREE.MathUtils.lerp(this.playerRig.leftLeg.rotation.x, 0, 0.22);
       this.playerRig.rightLeg.rotation.x = THREE.MathUtils.lerp(this.playerRig.rightLeg.rotation.x, 0, 0.22);
+      this.playerRig.leftKnee.rotation.x = THREE.MathUtils.lerp(this.playerRig.leftKnee.rotation.x, 0, 0.22);
+      this.playerRig.rightKnee.rotation.x = THREE.MathUtils.lerp(this.playerRig.rightKnee.rotation.x, 0, 0.22);
       this.playerRig.leftArm.rotation.x = THREE.MathUtils.lerp(this.playerRig.leftArm.rotation.x, idleBreath, 0.18);
       this.playerRig.rightArm.rotation.x = THREE.MathUtils.lerp(
         this.playerRig.rightArm.rotation.x,
@@ -2340,19 +3713,64 @@ export class KtaGameEngine {
       );
     }
 
-    const interiorFloorY = this.currentInterior ? 0.34 : 0;
-    const groundY = Math.max(interiorFloorY, this.getRampHeightAt(this.playerX, this.playerZ));
-    if (this.keys.has('Space') && this.playerY <= groundY + 0.06) {
-      this.playerVy = 8.0;
+    const groundY = this.getSupportingSurfaceY(this.playerX, this.playerZ, this.playerY, 1.35);
+
+    if (this.activeCheats.has('skyflight')) {
+      this.flightTrailTimer -= dt;
+      if (this.keys.has('Space')) {
+        this.playerVy = THREE.MathUtils.damp(this.playerVy, 17.5, 9, dt);
+        if (this.flightTrailTimer <= 0) {
+          this.flightTrailTimer = 0.07;
+          this.spawnBurst(this.playerX, this.playerY + 0.3, this.playerZ, 0x38bdf8, 2, 3.5, 2);
+        }
+      } else if (this.playerY > groundY + 0.2) {
+        // Gentle hover glide when releasing jump mid-air
+        this.playerVy = Math.max(-3.2, this.playerVy - 7.5 * dt);
+      } else {
+        this.playerVy = 0;
+      }
+    } else {
+      if (this.keys.has('Space') && this.playerY <= groundY + 0.08) {
+        this.playerVy = this.activeCheats.has('superjump') ? 21.5 : 8.2;
+      }
+      this.playerVy -= (this.activeCheats.has('lowgravity') ? 9.5 : 24) * dt;
     }
-    this.playerVy -= 24 * dt;
+
+    const prevVy = this.playerVy;
     this.playerY += this.playerVy * dt;
     if (this.playerY <= groundY) {
-      if (this.playerVy < -7.5) {
+      if (this.activeCheats.has('titanstomp') && prevVy < -8.5) {
+        this.triggerCameraShake(0.45, 0.32);
+        this.spawnBurst(this.playerX, groundY + 0.2, this.playerZ, 0x38bdf8, 16, 14, 10);
+        for (const ped of this.peds) {
+          if (!ped.dead && !ped.isPartner && !ped.isBuddy) {
+            const d = Math.hypot(ped.x - this.playerX, ped.z - this.playerZ);
+            if (d < 11) this.damagePed(ped, 110, (ped.x - this.playerX) / (d + 0.1), (ped.z - this.playerZ) / (d + 0.1));
+          }
+        }
+        for (const v of this.vehicles) {
+          if (!v.exploded && Math.hypot(v.x - this.playerX, v.z - this.playerZ) < 11) {
+            v.vy = Math.max(v.vy, 8.0);
+            v.y = Math.max(v.y, 0.25);
+            this.damageVehicle(v, 55);
+          }
+        }
+        soundEngine.playAction('crash');
+      } else if (prevVy < -7.5) {
         this.spawnBurst(this.playerX, groundY + 0.1, this.playerZ, 0xd6d3d1, 4, 2.5, 4);
       }
       this.playerY = groundY;
       this.playerVy = 0;
+    }
+
+    // Water channel safety rescue (keeps player safely on bridges or beach!)
+    if (this.isInWaterChannel(this.playerX, this.playerZ, this.playerY)) {
+      this.spawnBurst(this.playerX, 0.4, this.playerZ, 0x38bdf8, 10, 6);
+      this.playerX = this.playerX < 215 ? MAINLAND_SHORE_X - 8 : ISLAND_BOUNDS.minX + 6;
+      this.playerZ = THREE.MathUtils.clamp(this.playerZ, -120, 120);
+      this.playerY = 0.25;
+      this.playerVy = 0;
+      this.showBanner(this.language === 'ar' ? 'الميه عميقة! رجعت للشط' : 'Deep water! Back to shore', 'info', 1.8);
     }
 
     this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
@@ -2362,6 +3780,68 @@ export class KtaGameEngine {
 
   private updateDrivenVehicle(dt: number) {
     const v = this.drivenVehicle!;
+
+    // Flyable Armed Gunship Helicopter Flight Physics
+    if (v.kind === 'heli') {
+      let throttle = -this.touchInput.y;
+      let steer = -this.touchInput.x;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) throttle += 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) throttle -= 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steer += 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steer -= 1;
+
+      const ascend = this.keys.has('Space');
+      const descend = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchInput.boost;
+      const targetVy = ascend ? 13.5 : descend ? -11.5 : 0;
+      v.vy = THREE.MathUtils.damp(v.vy, targetVy, 5.5, dt);
+
+      const topSpeed = v.maxSpeed * (this.activeCheats.has('turbocar') ? 1.4 : 1.0);
+      if (throttle > 0.05) v.speed = Math.min(topSpeed, v.speed + v.accel * dt);
+      else if (throttle < -0.05) v.speed = Math.max(-topSpeed * 0.45, v.speed - v.accel * dt);
+      else v.speed *= Math.pow(0.42, dt);
+
+      v.yaw += steer * 2.1 * dt;
+
+      const col = this.resolveBuildingCollision(
+        v.x + Math.sin(v.yaw) * v.speed * dt,
+        v.z + Math.cos(v.yaw) * v.speed * dt,
+        2.5,
+        v.y,
+      );
+      if (col.hit) v.speed *= 0.25;
+      v.x = col.x;
+      v.z = col.z;
+
+      const surfaceY = this.getSupportingSurfaceY(v.x, v.z, v.y, 2.2);
+      v.y = THREE.MathUtils.clamp(v.y + v.vy * dt, surfaceY, 96);
+      if (v.y <= surfaceY + 0.05 && v.vy < 0) v.vy = 0;
+
+      if (v.y <= 0.35 && this.isInWaterChannel(v.x, v.z, v.y)) {
+        v.y = 4.5;
+        v.vy = 5.0;
+      }
+
+      const targetPitch = THREE.MathUtils.clamp(v.speed * 0.0085, -0.26, 0.28);
+      const targetRoll = steer * 0.28;
+      v.chassisPitch = THREE.MathUtils.damp(v.chassisPitch, targetPitch, 6.5, dt);
+      v.chassisRoll = THREE.MathUtils.damp(v.chassisRoll, targetRoll, 6.5, dt);
+
+      if (v.rig.heliMainRotor) v.rig.heliMainRotor.rotation.y += dt * 26;
+      if (v.rig.heliTailRotor) v.rig.heliTailRotor.rotation.x += dt * 34;
+
+      v.rig.group.position.set(v.x, v.y, v.z);
+      v.rig.group.rotation.y = v.yaw;
+      v.rig.group.rotation.x = v.chassisPitch;
+      v.rig.group.rotation.z = v.chassisRoll;
+
+      this.playerX = v.x;
+      this.playerY = v.y;
+      this.playerZ = v.z;
+      this.playerYaw = v.yaw;
+      soundEngine.updateEngine(true, 0.32 + (Math.abs(v.speed) / v.maxSpeed) * 0.5, true);
+      return;
+    }
+
     let throttle = -this.touchInput.y;
     let steer = -this.touchInput.x;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) throttle += 1;
@@ -2371,8 +3851,9 @@ export class KtaGameEngine {
 
     const nitro = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchInput.boost;
     const handbrake = this.keys.has('Space');
-    const topSpeed = v.maxSpeed * this.character.stats.speedMultiplier * (nitro ? 1.18 : 1.0);
-    const accel = v.accel * (nitro ? 1.25 : 1.0);
+    const turboMul = this.activeCheats.has('turbocar') ? 1.55 : 1.0;
+    const topSpeed = v.maxSpeed * this.character.stats.speedMultiplier * (nitro ? 1.18 : 1.0) * turboMul;
+    const accel = v.accel * (nitro ? 1.25 : 1.0) * (this.activeCheats.has('turbocar') ? 1.65 : 1.0);
 
     v.prevSpeed = v.speed;
     if (throttle > 0) v.speed = Math.min(topSpeed, v.speed + accel * dt);
@@ -2382,15 +3863,15 @@ export class KtaGameEngine {
     if (handbrake) v.speed *= Math.pow(0.22, dt);
 
     const steerRate =
-      (handbrake ? 2.6 : 1.95) *
+      (v.kind === 'tank' ? 1.45 : handbrake ? 2.6 : 1.95) *
       this.character.stats.handlingMultiplier *
-      THREE.MathUtils.clamp(Math.abs(v.speed) / 8, 0.3, 1.0);
-    if (Math.abs(v.speed) > 0.4) {
-      v.yaw += steer * steerRate * (v.speed >= 0 ? 1 : -1) * dt;
+      THREE.MathUtils.clamp(Math.abs(v.speed) / 8, v.kind === 'tank' ? 0.55 : 0.3, 1.0);
+    if (Math.abs(v.speed) > 0.25 || (v.kind === 'tank' && Math.abs(steer) > 0.1)) {
+      v.yaw += steer * steerRate * (v.speed >= -0.2 ? 1 : -1) * dt;
     }
 
     // Sub-stepped horizontal movement prevents wall tunneling
-    const stepRadius = v.kind === 'bike' ? 1.05 : 1.85;
+    const stepRadius = v.kind === 'bike' ? 1.05 : v.kind === 'tank' ? 2.35 : 1.85;
     const totalDx = Math.sin(v.yaw) * v.speed * dt;
     const totalDz = Math.cos(v.yaw) * v.speed * dt;
     const steps = Math.max(1, Math.ceil(Math.hypot(totalDx, totalDz) / 0.45));
@@ -2412,12 +3893,86 @@ export class KtaGameEngine {
     }
 
     if (hitWall && Math.abs(v.speed) > 7) {
+      const impactSpeed = Math.abs(v.speed);
+      const heavyCrash = impactSpeed > 18.5 && v.kind !== 'tank';
       soundEngine.playAction('crash');
-      this.spawnBurst(v.x + Math.sin(v.yaw) * 1.6, v.y + 0.8, v.z + Math.cos(v.yaw) * 1.6, 0xfbbf24, 8, 10);
-      this.damageVehicle(v, Math.abs(v.speed) * 0.35);
-      v.speed = -v.speed * 0.28;
+      this.spawnBurst(
+        v.x + Math.sin(v.yaw) * 1.6,
+        v.y + 0.8,
+        v.z + Math.cos(v.yaw) * 1.6,
+        0xfbbf24,
+        heavyCrash ? 14 : 8,
+        heavyCrash ? 14 : 10,
+      );
+      this.triggerCameraShake(heavyCrash ? 0.45 : 0.18, heavyCrash ? 0.34 : 0.15);
+      if (v.kind !== 'tank') {
+        this.damageVehicle(v, impactSpeed * (heavyCrash ? 0.85 : 0.35));
+      }
+
+      if (heavyCrash && v.kind === 'bike') {
+        this.ejectFromBike(v, impactSpeed);
+        v.rig.group.position.set(v.x, v.y, v.z);
+        return;
+      }
+      if (heavyCrash) {
+        this.damagePlayer(Math.round((impactSpeed - 15) * 1.35));
+        this.showBanner(
+          this.language === 'ar' ? 'خبطة جامدة في المبنى!' : 'Heavy Wall Impact!',
+          'alert',
+          1.8,
+        );
+      }
+      v.speed = -v.speed * 0.25;
     } else if (hitWall) {
       v.speed *= 0.4;
+    }
+
+    // Tank Turret 360-degree tracking & Barrel elevation/recoil
+    if (v.kind === 'tank' && v.rig.tankTurret) {
+      const desiredWorldYaw = this.aimTarget
+        ? Math.atan2(this.aimTarget.x - v.x, this.aimTarget.z - v.z)
+        : this.smoothedDriveCamYaw + Math.PI;
+      let targetLocalYaw = desiredWorldYaw - v.yaw;
+      while (targetLocalYaw > Math.PI) targetLocalYaw -= Math.PI * 2;
+      while (targetLocalYaw < -Math.PI) targetLocalYaw += Math.PI * 2;
+      let tDiff = targetLocalYaw - v.turretYaw;
+      while (tDiff > Math.PI) tDiff -= Math.PI * 2;
+      while (tDiff < -Math.PI) tDiff += Math.PI * 2;
+      v.turretYaw += tDiff * Math.min(1, dt * 6.5);
+      v.rig.tankTurret.rotation.y = v.turretYaw;
+
+      if (v.rig.tankBarrel) {
+        let desiredPitch = THREE.MathUtils.clamp(this.cameraPitch * 0.65, -0.45, 0.16);
+        if (this.aimTarget) {
+          const dx = this.aimTarget.x - v.x;
+          const dy = this.aimTarget.y - (v.y + 2.05);
+          const dz = this.aimTarget.z - v.z;
+          desiredPitch = THREE.MathUtils.clamp(-Math.atan2(dy, Math.max(1, Math.hypot(dx, dz))), -0.52, 0.18);
+        }
+        v.barrelPitch = THREE.MathUtils.damp(v.barrelPitch, desiredPitch, 8, dt);
+        v.rig.tankBarrel.rotation.x = v.barrelPitch;
+        v.barrelRecoil = Math.max(0, v.barrelRecoil - dt * 2.2);
+        v.rig.tankBarrel.position.z = 1.35 - v.barrelRecoil;
+      }
+    }
+
+    // Dynamic Brake Lights glow bright when braking/reversing
+    v.rig.taillights.emissiveIntensity = throttle < -0.1 || handbrake ? 2.8 : 0.75;
+
+    // Realistic Speed Bump suspension hop ("مطبات الشارع")
+    if (this.speedBumpCooldown <= 0 && Math.abs(v.speed) > 6 && v.y <= 0.1 && v.kind !== 'tank') {
+      for (const bump of this.city.speedBumps) {
+        const hitBump =
+          bump.axis === 'z'
+            ? Math.abs(v.x - bump.x) < 5.6 && Math.abs(v.z - bump.z) < 0.9
+            : Math.abs(v.z - bump.z) < 5.6 && Math.abs(v.x - bump.x) < 0.9;
+        if (hitBump) {
+          this.speedBumpCooldown = 0.5;
+          v.vy = Math.max(v.vy, Math.min(3.5, Math.abs(v.speed) * 0.14));
+          v.chassisPitch = -0.06;
+          break;
+        }
+      }
     }
 
     // Drift tire smoke & Nitro exhaust sparks
@@ -2430,15 +3985,16 @@ export class KtaGameEngine {
       this.spawnBurst(v.x - Math.sin(v.yaw) * 2.1, v.y + 0.35, v.z - Math.cos(v.yaw) * 2.1, 0x38bdf8, 1, 2.0, 0);
     }
 
-    // Heavier grounded gravity (38 m/s^2)
-    const groundY = this.getRampHeightAt(v.x, v.z);
-    if (v.y <= groundY + 0.08 && groundY > 0.35 && Math.abs(v.speed) > 13) {
+    // Heavier grounded gravity + Bridges/Overpasses/Rooftops support
+    const groundY = this.getSupportingSurfaceY(v.x, v.z, v.y, 1.55);
+    const onStuntRamp = this.getRampHeightAt(v.x, v.z) > 0.35;
+    if (v.y <= groundY + 0.08 && onStuntRamp && Math.abs(v.speed) > 13 && v.kind !== 'tank') {
       v.vy = Math.max(v.vy, Math.abs(v.speed) * 0.38);
     }
-    v.vy -= 38 * dt;
+    v.vy -= (this.activeCheats.has('lowgravity') ? 16 : 38) * dt;
     v.y += v.vy * dt;
     if (v.y <= groundY) {
-      if (this.airTime > 0.6 && v.y <= 0.15) {
+      if (this.airTime > 0.65 && Math.abs(v.y - groundY) < 0.5) {
         this.stats.stuntsLanded += 1;
         this.cash += 175;
         this.addRespect(45);
@@ -2454,8 +4010,18 @@ export class KtaGameEngine {
       this.airTime = 0;
       v.y = groundY;
       v.vy = 0;
-    } else {
+    } else if (v.y > groundY + 1.2) {
       this.airTime += dt;
+    }
+
+    // Water channel safety rescue if vehicle drives off into the sea
+    if (this.isInWaterChannel(v.x, v.z, v.y)) {
+      this.spawnBurst(v.x, 0.5, v.z, 0x38bdf8, 12, 8);
+      v.x = v.x < 215 ? MAINLAND_SHORE_X - 10 : ISLAND_BOUNDS.minX + 8;
+      v.z = THREE.MathUtils.clamp(v.z, -110, 110);
+      v.y = 0.3;
+      v.vy = 0;
+      v.speed *= 0.25;
     }
 
     // Realistic suspension pitch (squat/dive) & corner body roll
@@ -2464,7 +4030,9 @@ export class KtaGameEngine {
     const targetRoll =
       v.kind === 'bike'
         ? -steer * 0.34 * Math.min(1, Math.abs(v.speed) / 14)
-        : steer * 0.055 * Math.min(1, Math.abs(v.speed) / 16);
+        : v.kind === 'tank'
+          ? 0
+          : steer * 0.055 * Math.min(1, Math.abs(v.speed) / 16);
     v.chassisPitch = THREE.MathUtils.damp(v.chassisPitch, targetPitch, 9, dt);
     v.chassisRoll = THREE.MathUtils.damp(v.chassisRoll, targetRoll, 9, dt);
 
@@ -2472,6 +4040,10 @@ export class KtaGameEngine {
     v.rig.group.rotation.y = v.yaw;
     v.rig.group.rotation.x = v.chassisPitch;
     v.rig.group.rotation.z = v.chassisRoll;
+
+    if (v.kind === 'bike' && v.rig.riderMount) {
+      this.playerRig.head.rotation.y = steer * 0.25;
+    }
 
     v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.8));
     v.rig.frontSteerPivots.forEach((p) => (p.rotation.y = steer * 0.42));
@@ -2486,6 +4058,7 @@ export class KtaGameEngine {
 
   private updateTrafficAndPolice(dt: number) {
     const px = this.getPlayerPosX();
+    const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
     const pz = this.getPlayerPosZ();
 
     for (const v of this.vehicles) {
@@ -2497,34 +4070,147 @@ export class KtaGameEngine {
         v.rig.sirenBlue.emissiveIntensity = activeChase && !flip ? 2.2 : 0.15;
       }
 
-      if (!v.exploded && v.hp < 50) {
+      if (!v.exploded && v.hp < Math.max(45, v.maxHp * 0.42)) {
         v.smokeTimer -= dt;
         if (v.smokeTimer <= 0) {
           v.smokeTimer = 0.14;
-          const color = v.hp < 25 ? 0xf97316 : 0x334155;
+          const color = v.hp < v.maxHp * 0.2 ? 0xf97316 : 0x334155;
           this.spawnBurst(v.x + Math.sin(v.yaw) * 1.4, v.y + 1.0, v.z + Math.cos(v.yaw) * 1.4, color, 2, 2.2, -3);
         }
       }
 
       if (v === this.drivenVehicle) continue;
 
-      if (v.y > 0 || v.vy !== 0) {
-        v.vy -= 38 * dt;
-        v.y += v.vy * dt;
-        if (v.y <= 0) {
-          v.y = 0;
-          v.vy = 0;
+      // Gently land unmanned helicopter if player jumped out mid-flight
+      if (v.kind === 'heli') {
+        const surfY = this.getSupportingSurfaceY(v.x, v.z, v.y, 2.2);
+        if (v.y > surfY + 0.06) {
+          v.y = Math.max(surfY, v.y - 7.5 * dt);
+          if (v.rig.heliMainRotor) v.rig.heliMainRotor.rotation.y += dt * 14;
+          if (v.rig.heliTailRotor) v.rig.heliTailRotor.rotation.x += dt * 20;
+          v.rig.group.position.set(v.x, v.y, v.z);
         }
-        v.rig.group.position.y = v.y;
+        continue;
       }
 
+      // Smoothly track road, bridge, and overpass decks for all ground AI vehicles
+      const supportY = this.getSupportingSurfaceY(v.x, v.z, v.y, 1.65);
+      if (v.y > supportY + 0.05 || v.vy !== 0) {
+        v.vy -= 38 * dt;
+        v.y += v.vy * dt;
+        if (v.y <= supportY) {
+          v.y = supportY;
+          v.vy = 0;
+        }
+      } else {
+        v.y = THREE.MathUtils.lerp(v.y, supportY, Math.min(1, dt * 16));
+      }
+      v.rig.group.position.y = v.y;
+
       if (v.exploded) continue;
+
+      // 5-Star Heavy Army Battle Tank AI
+      if (v.isPolice && v.isTank && this.wantedStars > 0) {
+        const dx = px - v.x;
+        const dz = pz - v.z;
+        const dist = Math.hypot(dx, dz);
+        const targetYaw = Math.atan2(dx, dz);
+
+        if (dist > 140) {
+          const flankAngle = Math.random() * Math.PI * 2;
+          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 64, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
+          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 64, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+          const col = this.resolveBuildingCollision(sx, sz, 2.5, 0);
+          v.x = col.x;
+          v.z = col.z;
+          v.y = this.getSupportingSurfaceY(v.x, v.z, 0, 1.6);
+        }
+
+        let diff = targetYaw - v.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        v.yaw += THREE.MathUtils.clamp(diff, -1.2 * dt, 1.2 * dt);
+
+        if (v.rig.tankTurret) {
+          let tDiff = targetYaw - v.yaw - v.turretYaw;
+          while (tDiff > Math.PI) tDiff -= Math.PI * 2;
+          while (tDiff < -Math.PI) tDiff += Math.PI * 2;
+          v.turretYaw += tDiff * Math.min(1, dt * 3.8);
+          v.rig.tankTurret.rotation.y = v.turretYaw;
+        }
+        if (v.rig.tankBarrel && v.barrelRecoil > 0) {
+          v.barrelRecoil = Math.max(0, v.barrelRecoil - dt * 2.0);
+          v.rig.tankBarrel.position.z = 1.35 - v.barrelRecoil;
+        }
+
+        if (dist > 24) {
+          v.speed = 11.5;
+          const col = this.resolveBuildingCollision(
+            v.x + Math.sin(v.yaw) * v.speed * dt,
+            v.z + Math.cos(v.yaw) * v.speed * dt,
+            2.35,
+            v.y,
+          );
+          if (col.hit) v.yaw += 1.25 * dt;
+          v.x = col.x;
+          v.z = col.z;
+        } else {
+          v.speed *= 0.85;
+        }
+
+        v.shootCooldown -= dt;
+        if (v.shootCooldown <= 0 && dist < 56 && !this.isWasted) {
+          v.shootCooldown = 2.9;
+          v.barrelRecoil = 0.4;
+          const fireYaw = v.yaw + v.turretYaw;
+          const sx = v.x + Math.sin(fireYaw) * 4.1;
+          const sy = v.y + 2.0;
+          const sz = v.z + Math.cos(fireYaw) * 4.1;
+          const horiz = Math.max(1, Math.hypot(px - sx, pz - sz));
+          const shellSpd = 44;
+          const vy = ((py + 1.0 - sy) / horiz) * shellSpd;
+          this.spawnBurst(sx, sy, sz, 0xf97316, 6, 8);
+          this.spawnPooledProjectile(
+            sx,
+            sy,
+            sz,
+            Math.sin(fireYaw) * shellSpd,
+            vy,
+            Math.cos(fireYaw) * shellSpd,
+            fireYaw,
+            1.7,
+            28,
+            0xef4444,
+            true,
+            true,
+            false,
+          );
+        }
+
+        v.rig.group.position.set(v.x, v.y, v.z);
+        v.rig.group.rotation.y = v.yaw;
+        v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.4));
+        continue;
+      }
 
       if (v.isPolice && !v.isTraffic && this.wantedStars > 0) {
         const dx = px - v.x;
         const dz = pz - v.z;
         const dist = Math.hypot(dx, dz);
-        const targetYaw = Math.atan2(dx, dz);
+
+        // Spread patrol cars around the player ("في كل حتة") instead of queueing 20 cars behind
+        if (dist > 135) {
+          const flankAngle = Math.random() * Math.PI * 2;
+          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 58, WORLD_MIN_X + 12, MAINLAND_SHORE_X - 12);
+          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 58, -WORLD_LIMIT_Z + 12, WORLD_LIMIT_Z - 12);
+          const col = this.resolveBuildingCollision(sx, sz, 2.0, 0);
+          v.x = col.x;
+          v.z = col.z;
+          v.y = this.getSupportingSurfaceY(v.x, v.z, 0, 1.5);
+          v.yaw = Math.atan2(px - v.x, pz - v.z);
+        }
+
+        const targetYaw = Math.atan2(px - v.x, pz - v.z);
         let diff = targetYaw - v.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
@@ -2548,13 +4234,14 @@ export class KtaGameEngine {
           v.speed *= 0.85;
           if (v.deployedCops < 2) {
             const activeCops = this.peds.filter((p) => p.isPolice && !p.dead).length;
-            if (activeCops < 5) {
+            if (activeCops < 14) {
               v.deployedCops += 1;
               const side = v.deployedCops === 1 ? 2.4 : -2.4;
               this.spawnSingleNpc(300 + v.deployedCops, {
                 isPolice: true,
                 nearX: v.x + Math.cos(v.yaw) * side,
                 nearZ: v.z - Math.sin(v.yaw) * side,
+                nearY: v.y,
               });
             }
           }
@@ -2566,10 +4253,10 @@ export class KtaGameEngine {
         v.speed = 11.0;
         const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
         const nz = v.z + Math.cos(v.yaw) * v.speed * dt;
-        if (Math.abs(nx) > 116 || Math.abs(nz) > 116) {
+        if (nx < WORLD_MIN_X + 12 || nx > MAINLAND_SHORE_X - 12 || Math.abs(nz) > WORLD_LIMIT_Z - 12) {
           v.yaw += Math.PI;
-          v.x = THREE.MathUtils.clamp(v.x, -114, 114);
-          v.z = THREE.MathUtils.clamp(v.z, -114, 114);
+          v.x = THREE.MathUtils.clamp(v.x, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
+          v.z = THREE.MathUtils.clamp(v.z, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
         } else {
           const col = this.resolveBuildingCollision(nx, nz, 1.8, v.y);
           if (col.hit) v.yaw += Math.PI / 2;
@@ -2580,6 +4267,9 @@ export class KtaGameEngine {
         }
         v.rig.group.position.set(v.x, v.y, v.z);
         v.rig.group.rotation.y = v.yaw;
+        if (v.trafficRider) {
+          v.trafficRider.head.rotation.y = Math.sin(this.clock.elapsedTime * 2 + v.x * 0.1) * 0.15;
+        }
         if ((v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) < 85 * 85) {
           v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.5));
         }
@@ -2619,7 +4309,59 @@ export class KtaGameEngine {
 
   private updateBuddyNpc(dt: number) {
     const buddy = this.buddyNpc;
-    if (!buddy || this.drivenVehicle) return;
+    if (!buddy) return;
+
+    // When Abqarino is riding inside player's vehicle, he visibly sits in passengerMount & provides drive-by cover!
+    if (this.drivenVehicle) {
+      if (!this.buddyActive) return;
+      const v = this.drivenVehicle;
+      buddy.x = v.x;
+      buddy.y = v.y;
+      buddy.z = v.z;
+      buddy.rig.group.visible = true;
+
+      buddy.shootCooldown -= dt;
+      let targetPos: { x: number; y: number; z: number } | null = null;
+      let bestD = 34;
+
+      for (const h of this.policeHelis) {
+        if (h.crashed) continue;
+        const d = Math.hypot(h.x - v.x, h.y - v.y, h.z - v.z);
+        if (d < 48 && d < bestD + 14) {
+          bestD = d;
+          targetPos = { x: h.x, y: h.y + 1.0, z: h.z };
+        }
+      }
+      if (!targetPos) {
+        for (const ped of this.peds) {
+          if (ped.dead || ped.isPrisoner) continue;
+          if (ped.isHostile || (ped.isPolice && this.wantedStars > 0)) {
+            const d = Math.hypot(ped.x - v.x, ped.z - v.z);
+            if (d < bestD) {
+              bestD = d;
+              targetPos = { x: ped.x, y: ped.y + 1.25, z: ped.z };
+            }
+          }
+        }
+      }
+
+      if (targetPos && buddy.shootCooldown <= 0) {
+        buddy.shootCooldown = 0.42;
+        const aimYaw = Math.atan2(targetPos.x - v.x, targetPos.z - v.z);
+        const sy = v.y + 1.55;
+        const sx = v.x + Math.sin(aimYaw) * 1.2;
+        const sz = v.z + Math.cos(aimYaw) * 1.2;
+        const horiz = Math.max(1, Math.hypot(targetPos.x - sx, targetPos.z - sz));
+        const spd = 56;
+        const vy = ((targetPos.y - sy) / horiz) * spd;
+        buddy.rig.rightArm.rotation.x = -1.4;
+        this.spawnBurst(sx, sy, sz, 0x14b8a6, 2, 4);
+        this.spawnPooledProjectile(sx, sy, sz, Math.sin(aimYaw) * spd, vy, Math.cos(aimYaw) * spd, aimYaw, 1.3, 24, 0x14b8a6, false, false, true);
+      } else if (!targetPos) {
+        buddy.rig.rightArm.rotation.x = -0.65;
+      }
+      return;
+    }
 
     const px = this.playerX;
     const pz = this.playerZ;
@@ -2650,9 +4392,10 @@ export class KtaGameEngine {
     const distToFollow = Math.hypot(followTargetX - buddy.x, followTargetZ - buddy.z);
 
     if (distToFollow > 32) {
-      const col = this.resolveBuildingCollision(followTargetX, followTargetZ, 0.5);
+      const col = this.resolveBuildingCollision(followTargetX, followTargetZ, 0.5, this.playerY);
       buddy.x = col.x;
       buddy.z = col.z;
+      buddy.y = this.playerY;
     } else if (distToFollow > 1.3) {
       const moveYaw = Math.atan2(followTargetX - buddy.x, followTargetZ - buddy.z);
       const spd = distToFollow > 8 ? 9.5 : 6.4;
@@ -2660,24 +4403,31 @@ export class KtaGameEngine {
         buddy.x + Math.sin(moveYaw) * spd * dt,
         buddy.z + Math.cos(moveYaw) * spd * dt,
         0.48,
+        buddy.y,
       );
       buddy.x = col.x;
       buddy.z = col.z;
+      buddy.y = this.getSupportingSurfaceY(buddy.x, buddy.z, Math.max(buddy.y, this.playerY), 1.4);
       buddy.yaw = moveYaw;
       buddy.walkPhase += dt * spd * 1.5;
       const swing = Math.sin(buddy.walkPhase) * 0.65;
       buddy.rig.leftLeg.rotation.x = swing;
       buddy.rig.rightLeg.rotation.x = -swing;
+      buddy.rig.leftKnee.rotation.x = Math.max(0, -swing * 0.9);
+      buddy.rig.rightKnee.rotation.x = Math.max(0, swing * 0.9);
     } else {
+      buddy.y = this.getSupportingSurfaceY(buddy.x, buddy.z, Math.max(buddy.y, this.playerY), 1.4);
       buddy.rig.leftLeg.rotation.x = THREE.MathUtils.lerp(buddy.rig.leftLeg.rotation.x, 0, 0.2);
       buddy.rig.rightLeg.rotation.x = THREE.MathUtils.lerp(buddy.rig.rightLeg.rotation.x, 0, 0.2);
+      buddy.rig.leftKnee.rotation.x = THREE.MathUtils.lerp(buddy.rig.leftKnee.rotation.x, 0, 0.2);
+      buddy.rig.rightKnee.rotation.x = THREE.MathUtils.lerp(buddy.rig.rightKnee.rotation.x, 0, 0.2);
     }
 
     // Buddy Auto-Aim & Fire at closest active Hostile / Pursuing Police
     let targetEnemy: PedEntity | null = null;
     let bestD = 26;
     for (const ped of this.peds) {
-      if (ped.dead) continue;
+      if (ped.dead || ped.isPrisoner) continue;
       if (ped.isHostile || (ped.isPolice && this.wantedStars > 0)) {
         const d = Math.hypot(ped.x - buddy.x, ped.z - buddy.z);
         if (d < bestD) {
@@ -2694,10 +4444,10 @@ export class KtaGameEngine {
       buddy.rig.rightArm.rotation.x = -1.45;
       if (buddy.shootCooldown <= 0) {
         buddy.shootCooldown = 0.45;
-        this.spawnBurst(buddy.x + Math.sin(aimYaw) * 0.8, 1.32, buddy.z + Math.cos(aimYaw) * 0.8, 0x14b8a6, 2, 4);
+        this.spawnBurst(buddy.x + Math.sin(aimYaw) * 0.8, buddy.y + 1.32, buddy.z + Math.cos(aimYaw) * 0.8, 0x14b8a6, 2, 4);
         this.spawnPooledProjectile(
           buddy.x + Math.sin(aimYaw) * 0.85,
-          1.32,
+          buddy.y + 1.32,
           buddy.z + Math.cos(aimYaw) * 0.85,
           Math.sin(aimYaw) * 52,
           0,
@@ -2724,12 +4474,13 @@ export class KtaGameEngine {
       buddy.rig.rightArm.rotation.x = THREE.MathUtils.lerp(buddy.rig.rightArm.rotation.x, -0.25, 0.2);
     }
 
-    buddy.rig.group.position.set(buddy.x, 0, buddy.z);
+    buddy.rig.group.position.set(buddy.x, buddy.y, buddy.z);
     buddy.rig.group.rotation.y = buddy.yaw;
   }
 
   private updatePedestrians(dt: number) {
     const px = this.getPlayerPosX();
+    const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
     const pz = this.getPlayerPosZ();
 
     if (this.partnerNpc) {
@@ -2745,14 +4496,14 @@ export class KtaGameEngine {
         if (ped.fallProgress < 1) {
           ped.fallProgress = Math.min(1, ped.fallProgress + dt * 2.8);
           ped.rig.group.rotation.x = (Math.PI / 2) * ped.fallProgress;
-          ped.rig.group.position.y = 0.22 * ped.fallProgress;
+          ped.rig.group.position.y = ped.y + 0.22 * ped.fallProgress;
         }
         ped.deadTimer -= dt;
         if (ped.deadTimer <= 0) {
           this.scene.remove(ped.rig.group);
           this.peds.splice(i, 1);
-          if (this.peds.length < 18) {
-            this.spawnSingleNpc(Math.floor(Math.random() * 100));
+          if (this.peds.length < 44) {
+            this.spawnSingleNpc(Math.floor(Math.random() * 150));
           }
         }
         continue;
@@ -2761,10 +4512,11 @@ export class KtaGameEngine {
       const dToPlayer = Math.hypot(ped.x - px, ped.z - pz);
 
       const canShoot =
-        (ped.isPolice && this.wantedStars > 0 && dToPlayer < 32) ||
-        (ped.isHostile &&
-          dToPlayer < 24 &&
-          (this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack' || this.wantedStars > 0));
+        !ped.isPrisoner &&
+        ((ped.isPolice && this.wantedStars > 0 && dToPlayer < 34) ||
+          (ped.isHostile &&
+            dToPlayer < 24 &&
+            (this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack' || this.wantedStars > 0)));
 
       if (canShoot) {
         const targetYaw = Math.atan2(px - ped.x, pz - ped.z);
@@ -2774,13 +4526,16 @@ export class KtaGameEngine {
         ped.shootCooldown -= dt;
         if (ped.shootCooldown <= 0 && !this.isWasted) {
           ped.shootCooldown = ped.isPolice ? 1.25 : 1.65;
+          const horiz = Math.max(1, dToPlayer);
+          const spd = 34;
+          const vy = ((py + 1.1 - (ped.y + 1.32)) / horiz) * spd;
           this.spawnPooledProjectile(
             ped.x,
-            1.32,
+            ped.y + 1.32,
             ped.z,
-            Math.sin(targetYaw) * 34,
-            0,
-            Math.cos(targetYaw) * 34,
+            Math.sin(targetYaw) * spd,
+            vy,
+            Math.cos(targetYaw) * spd,
             targetYaw,
             1.15,
             ped.isPolice ? 9 : 7,
@@ -2790,18 +4545,37 @@ export class KtaGameEngine {
             false,
           );
         }
-        if (ped.isPolice && dToPlayer > 14) {
+        if (ped.isPolice && !ped.stationed && dToPlayer > 14) {
           const nx = ped.x + Math.sin(ped.yaw) * ped.speed * dt;
           const nz = ped.z + Math.cos(ped.yaw) * ped.speed * dt;
-          const col = this.resolveBuildingCollision(nx, nz, 0.45);
+          const col = this.resolveBuildingCollision(nx, nz, 0.45, ped.y);
           ped.x = col.x;
           ped.z = col.z;
           ped.walkPhase += dt * ped.speed * 3.5;
           const s = Math.sin(ped.walkPhase) * 0.6;
           ped.rig.leftLeg.rotation.x = s;
           ped.rig.rightLeg.rotation.x = -s;
-          ped.rig.group.position.set(ped.x, 0, ped.z);
+          ped.rig.leftKnee.rotation.x = Math.max(0, -s * 0.9);
+          ped.rig.rightKnee.rotation.x = Math.max(0, s * 0.9);
+          ped.rig.group.position.set(ped.x, ped.y, ped.z);
         }
+        continue;
+      }
+
+      // Stationed Police HQ Officers & Jailed Prisoner stay neatly at their assigned room/courtyard posts
+      if (ped.stationed) {
+        ped.rig.leftLeg.rotation.x = 0;
+        ped.rig.rightLeg.rotation.x = 0;
+        ped.rig.leftKnee.rotation.x = 0;
+        ped.rig.rightKnee.rotation.x = 0;
+        ped.rig.rightArm.rotation.x = -0.2;
+        if (dToPlayer < 7 && !ped.isPrisoner) {
+          ped.rig.head.rotation.y = THREE.MathUtils.clamp(Math.atan2(px - ped.x, pz - ped.z) - ped.yaw, -0.55, 0.55);
+        } else {
+          ped.rig.head.rotation.y = Math.sin(this.clock.elapsedTime * 1.4 + ped.x) * 0.14;
+        }
+        ped.rig.group.position.set(ped.x, ped.y, ped.z);
+        ped.rig.group.rotation.y = ped.yaw;
         continue;
       }
 
@@ -2811,7 +4585,7 @@ export class KtaGameEngine {
         ped.turnTimer = 2.5 + Math.random() * 4;
       }
 
-      if (this.drivenVehicle && dToPlayer < 2.2 && Math.abs(this.drivenVehicle.speed) > 9) {
+      if (this.drivenVehicle && dToPlayer < 2.4 && Math.abs(this.drivenVehicle.speed) > 7) {
         this.damagePed(ped, 100, Math.sin(this.drivenVehicle.yaw), Math.cos(this.drivenVehicle.yaw));
         soundEngine.playAction('crash');
         continue;
@@ -2822,12 +4596,16 @@ export class KtaGameEngine {
 
       const nx = ped.x + Math.sin(ped.yaw) * moveSpeed * dt;
       const nz = ped.z + Math.cos(ped.yaw) * moveSpeed * dt;
-      const col = this.resolveBuildingCollision(nx, nz, 0.45);
-      if (col.hit || Math.abs(nx) > 120 || Math.abs(nz) > 120) {
+      const col = this.resolveBuildingCollision(nx, nz, 0.45, ped.y);
+      const hitSeaEdge =
+        (nx > MAINLAND_SHORE_X - 8 && nx < ISLAND_BOUNDS.minX + 4) ||
+        (nx >= ISLAND_BOUNDS.minX && (Math.abs(nz) > ISLAND_BOUNDS.maxZ - 8 || nx > ISLAND_BOUNDS.maxX - 4));
+      if (col.hit || hitSeaEdge || nx < WORLD_MIN_X + 10 || Math.abs(nz) > WORLD_LIMIT_Z - 10) {
         ped.yaw += Math.PI * 0.75;
       } else {
         ped.x = col.x;
         ped.z = col.z;
+        ped.y = this.getSupportingSurfaceY(ped.x, ped.z, ped.y, 1.2);
       }
 
       if (ped.rig.group.visible) {
@@ -2835,17 +4613,19 @@ export class KtaGameEngine {
         const s = Math.sin(ped.walkPhase) * 0.6;
         ped.rig.leftLeg.rotation.x = s;
         ped.rig.rightLeg.rotation.x = -s;
+        ped.rig.leftKnee.rotation.x = Math.max(0, -s * 0.85);
+        ped.rig.rightKnee.rotation.x = Math.max(0, s * 0.85);
         ped.rig.leftArm.rotation.x = ped.fleeTimer > 0 ? -2.4 : -s * 0.6;
         ped.rig.rightArm.rotation.x = ped.fleeTimer > 0 ? -2.4 : ped.isHostile ? -1.1 : s * 0.6;
       }
-      ped.rig.group.position.x = ped.x;
-      ped.rig.group.position.z = ped.z;
+      ped.rig.group.position.set(ped.x, ped.y, ped.z);
       ped.rig.group.rotation.y = ped.yaw;
     }
   }
 
   private updateProjectiles(dt: number) {
     const px = this.getPlayerPosX();
+    const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
     const pz = this.getPlayerPosZ();
 
     for (let i = 0; i < MAX_PROJECTILES; i++) {
@@ -2858,33 +4638,43 @@ export class KtaGameEngine {
       p.z += p.vz * dt;
       p.mesh.position.set(p.x, p.y, p.z);
 
-      let hit = p.life <= 0 || p.y <= 0.08;
+      const groundY = this.getSupportingSurfaceY(p.x, p.z, p.y, 1.5);
+      let hit = p.life <= 0 || p.y <= groundY + 0.08;
       const wallCol = this.resolveBuildingCollision(p.x, p.z, 0.15, p.y);
       if (wallCol.hit) hit = true;
 
       if (!hit && p.fromEnemy) {
-        if (Math.hypot(px - p.x, pz - p.z) < (this.drivenVehicle ? 2.0 : 0.9)) {
+        if (Math.hypot(px - p.x, pz - p.z) < (this.drivenVehicle ? 2.1 : 0.9) && Math.abs(p.y - (py + 1.1)) < 2.2) {
           hit = true;
           this.damagePlayer(p.damage);
         }
       } else if (!hit && !p.fromEnemy) {
-        if (!p.fromBuddy) {
+        for (const h of this.policeHelis) {
+          if (h.crashed) continue;
+          if (Math.hypot(h.x - p.x, h.z - p.z) < 4.5 && p.y >= h.y - 1.2 && p.y <= h.y + 3.6) {
+            hit = true;
+            this.damagePoliceHeli(h, p.damage);
+            break;
+          }
+        }
+        if (!hit && !p.fromBuddy) {
           for (const v of this.vehicles) {
             if (v === this.drivenVehicle || v.exploded) continue;
-            if (Math.hypot(v.x - p.x, v.z - p.z) < (v.kind === 'bike' ? 1.1 : 1.9)) {
+            const hitR = v.kind === 'bike' ? 1.1 : v.kind === 'tank' ? 2.5 : 1.9;
+            if (Math.hypot(v.x - p.x, v.z - p.z) < hitR && Math.abs(p.y - (v.y + 1.0)) < 2.4) {
               hit = true;
               this.spawnBurst(p.x, p.y, p.z, 0xfbbf24, 4, 7);
               this.damageVehicle(v, p.damage);
-              if (v.isPolice) this.addWanted(1);
+              if (v.isPolice) this.addCrimeHeat(75);
               break;
             }
           }
         }
         if (!hit) {
           for (const ped of this.peds) {
-            if (ped.dead) continue;
+            if (ped.dead || ped.isPrisoner) continue;
             if (p.fromBuddy && !ped.isHostile && !ped.isPolice) continue;
-            if (Math.hypot(ped.x - p.x, ped.z - p.z) < 1.15) {
+            if (Math.hypot(ped.x - p.x, ped.z - p.z) < 1.15 && Math.abs(p.y - (ped.y + 1.1)) < 2.2) {
               hit = true;
               if (!p.explosive) {
                 this.damagePed(ped, p.damage, p.vx * 0.02, p.vz * 0.02);
@@ -2897,7 +4687,7 @@ export class KtaGameEngine {
 
       if (hit) {
         if (p.explosive) {
-          this.triggerExplosion(p.x, p.z);
+          this.triggerExplosion(p.x, p.z, p.y);
         }
         p.active = false;
         p.mesh.visible = false;
@@ -2923,9 +4713,36 @@ export class KtaGameEngine {
     }
   }
 
+  private updateShockwaves(dt: number) {
+    for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+      const sw = this.shockwavePool[i];
+      if (!sw.active) continue;
+      sw.life -= dt;
+      if (sw.life <= 0) {
+        sw.active = false;
+        sw.fireball.visible = false;
+        sw.ring.visible = false;
+        continue;
+      }
+      const p = 1 - sw.life / sw.maxLife;
+      const fbMat = sw.fireball.material as THREE.MeshBasicMaterial;
+      const rMat = sw.ring.material as THREE.MeshBasicMaterial;
+      const fbScale = 1 + p * 5.2;
+      sw.fireball.scale.setScalar(fbScale);
+      fbMat.opacity = Math.max(0, (1 - p) * 0.85);
+      fbMat.color.setHex(p < 0.25 ? 0xfff7ed : p < 0.6 ? 0xf97316 : 0x475569);
+
+      const ringScale = 0.8 + p * sw.maxRadius;
+      sw.ring.scale.setScalar(ringScale);
+      rMat.opacity = Math.max(0, (1 - p) * 0.8);
+    }
+  }
+
   private updatePickupsAndMissions(dt: number) {
     const px = this.getPlayerPosX();
+    const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
     const pz = this.getPlayerPosZ();
+    const magnetOn = this.activeCheats.has('regenmagnet');
 
     for (let i = this.city.pickups.length - 1; i >= 0; i--) {
       const pk = this.city.pickups[i];
@@ -2934,10 +4751,22 @@ export class KtaGameEngine {
         pk.mesh.visible = pk.cooldown <= 0;
         continue;
       }
+      if (magnetOn) {
+        const dx = px - pk.x;
+        const dz = pz - pk.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.2 && d < 22) {
+          pk.x += (dx / d) * 14 * dt;
+          pk.z += (dz / d) * 14 * dt;
+          pk.mesh.position.x = pk.x;
+          pk.mesh.position.z = pk.z;
+        }
+      }
       pk.mesh.rotation.y += dt * 2.2;
-      pk.mesh.position.y = (pk.temporary ? 0.65 : 1.15) + Math.sin(this.clock.elapsedTime * 3 + pk.x) * 0.15;
+      const basePkY = pk.y ?? (pk.temporary ? 0.65 : 1.15);
+      pk.mesh.position.y = basePkY + Math.sin(this.clock.elapsedTime * 3 + pk.x) * 0.15;
 
-      if (Math.hypot(pk.x - px, pk.z - pz) < 2.4) {
+      if (Math.hypot(pk.x - px, pk.z - pz) < 2.6 && Math.abs(basePkY - (py + 1.0)) < 3.6) {
         soundEngine.playAction('pickup');
         if (pk.kind === 'health') {
           this.health = Math.min(this.maxHealth, this.health + 45);
@@ -2951,6 +4780,7 @@ export class KtaGameEngine {
           this.showBanner(`+$${val}`, 'gold', 1.8);
         } else if (pk.kind === 'wanted') {
           this.wantedStars = 0;
+          this.crimeHeat = 0;
           soundEngine.setPoliceSiren(false);
           this.showBanner(this.language === 'ar' ? 'اختفيت عن الشرطة!' : 'Wanted Level Cleared!', 'success', 2.5);
         }
@@ -3021,10 +4851,17 @@ export class KtaGameEngine {
         break;
       }
     }
+    for (const h of this.policeHelis) {
+      if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < 42) {
+        nearCop = true;
+        break;
+      }
+    }
     if (!nearCop) {
       this.wantedHideTimer += dt / 11;
       if (this.wantedHideTimer >= 1) {
         this.wantedStars = 0;
+        this.crimeHeat = 0;
         this.wantedHideTimer = 0;
         soundEngine.setPoliceSiren(false);
         this.showBanner(this.language === 'ar' ? 'هربت من الشرطة بسلام!' : 'Escaped the Heat!', 'success', 2.5);
@@ -3035,7 +4872,9 @@ export class KtaGameEngine {
   }
 
   private damagePlayer(amt: number) {
-    if (this.isWasted) return;
+    if (this.isWasted || amt <= 0 || this.activeCheats.has('godmode')) return;
+    this.damageFlashTimer = 0.36;
+    this.triggerCameraShake(0.22, 0.18);
     if (this.armor > 0) {
       const absorb = Math.min(this.armor, amt);
       this.armor -= absorb;
@@ -3049,6 +4888,16 @@ export class KtaGameEngine {
       soundEngine.stopEngine();
       soundEngine.setPoliceSiren(false);
       this.emitHud();
+    }
+  }
+
+  private applyCameraShakeOffset() {
+    if (this.cameraShakeTimer > 0 && this.cameraShakeAmp > 0) {
+      const fade = Math.min(1, this.cameraShakeTimer / 0.25);
+      const s = this.cameraShakeAmp * fade;
+      this.camera.position.x += (Math.random() - 0.5) * s;
+      this.camera.position.y += (Math.random() - 0.5) * s * 0.7;
+      this.camera.position.z += (Math.random() - 0.5) * s;
     }
   }
 
@@ -3066,12 +4915,12 @@ export class KtaGameEngine {
       if (!this.draggingCam) {
         if (this.driveCamRecenterDelay > 0) {
           this.driveCamRecenterDelay -= dt;
-        } else if (Math.abs(v.speed) > 1.2) {
+        } else if (v.kind !== 'tank' && Math.abs(v.speed) > 1.2) {
           this.driveCamRelYaw = THREE.MathUtils.damp(this.driveCamRelYaw, 0, 2.8, dt);
         }
       }
 
-      if (this.driveCamMode === 'hood') {
+      if (this.driveCamMode === 'hood' && v.kind !== 'tank' && v.kind !== 'heli') {
         const targetFov = 72 + speedRatio * 10;
         this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
         this.camera.updateProjectionMatrix();
@@ -3088,6 +4937,7 @@ export class KtaGameEngine {
           pz + Math.cos(lookYaw) * 24,
         );
         this.camera.lookAt(_vec3B);
+        this.applyCameraShakeOffset();
         return;
       }
 
@@ -3098,39 +4948,48 @@ export class KtaGameEngine {
       this.smoothedDriveCamYaw += yawDiff * (1 - Math.exp(-(this.draggingCam ? 18 : 7.5) * dt));
 
       const isWide = this.driveCamMode === 'wide';
-      const targetFov = (isWide ? 72 : 64) + speedRatio * 10;
+      const targetFov = (v.kind === 'heli' ? 68 : isWide ? 72 : 64) + speedRatio * 10;
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5, dt);
       this.camera.updateProjectionMatrix();
 
-      const dist = (isWide ? 12.6 : 8.9) + speedRatio * 1.8;
-      const height = isWide ? 5.1 : 3.45;
+      const dist =
+        v.kind === 'heli'
+          ? 13.8 + speedRatio * 2.4
+          : v.kind === 'tank'
+            ? 11.4 + speedRatio * 1.4
+            : (isWide ? 12.6 : 8.9) + speedRatio * 1.8;
+      const height = v.kind === 'heli' ? 4.8 : v.kind === 'tank' ? 4.3 : isWide ? 5.1 : 3.45;
       const desiredX = px + Math.sin(this.smoothedDriveCamYaw) * dist;
       const desiredZ = pz + Math.cos(this.smoothedDriveCamYaw) * dist;
-      const desiredY = py + height + Math.sin(this.cameraPitch) * 1.9;
+      const desiredY = py + height + Math.sin(this.cameraPitch) * 2.3;
 
       _vec3A.set(desiredX, desiredY, desiredZ);
       this.camera.position.lerp(_vec3A, 1 - Math.exp(-10 * dt));
-      _vec3B.set(px, py + 1.15, pz);
+      const lookPitchOffset =
+        v.kind === 'tank' || v.kind === 'heli' ? -Math.sin(this.cameraPitch) * 6.0 : 0;
+      _vec3B.set(px, py + (v.kind === 'tank' ? 1.85 : 1.25) + lookPitchOffset, pz);
       this.camera.lookAt(_vec3B);
+      this.applyCameraShakeOffset();
       return;
     }
 
-    // On-Foot Camera (Over-the-shoulder ADS aiming + Indoor containment!)
+    // On-Foot Camera (Over-the-shoulder ADS aiming + Giant/Mini scaling + Indoor containment!)
     const aiming = this.isAimActive();
     const indoors = Boolean(this.currentInterior);
     const targetFov = aiming ? 46 : indoors ? 56 : 60;
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 8, dt);
     this.camera.updateProjectionMatrix();
 
-    const dist = indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4;
-    const height = indoors ? 1.85 : aiming ? 1.78 : 2.65;
+    const scaleCamMul = indoors ? 1.0 : 0.6 + 0.4 * this.currentPlayerScale;
+    const dist = (indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4) * scaleCamMul;
+    const height = (indoors ? 1.85 : aiming ? 1.78 : 2.65) * scaleCamMul;
     const rightX = Math.cos(this.cameraOrbitYaw);
     const rightZ = -Math.sin(this.cameraOrbitYaw);
-    const shoulderOffset = aiming ? 0.62 : 0.22;
+    const shoulderOffset = (aiming ? 0.62 : 0.22) * scaleCamMul;
 
     let desiredX = px + Math.sin(this.cameraOrbitYaw) * dist + rightX * shoulderOffset;
     let desiredZ = pz + Math.cos(this.cameraOrbitYaw) * dist + rightZ * shoulderOffset;
-    let desiredY = py + height + Math.sin(this.cameraPitch) * (aiming ? 1.3 : 1.8);
+    let desiredY = py + height + Math.sin(this.cameraPitch) * (aiming ? 1.3 : 1.8) * scaleCamMul;
 
     if (this.currentInterior) {
       const b = this.currentInterior.bounds;
@@ -3142,9 +5001,10 @@ export class KtaGameEngine {
     _vec3A.set(desiredX, desiredY, desiredZ);
     this.camera.position.lerp(_vec3A, 1 - Math.exp(-(aiming ? 15 : 10) * dt));
 
-    const lookHeight = aiming ? 1.48 : 1.38;
+    const lookHeight = (aiming ? 1.48 : 1.38) * this.currentPlayerScale;
     _vec3B.set(px + rightX * shoulderOffset, py + lookHeight, pz + rightZ * shoulderOffset);
     this.camera.lookAt(_vec3B);
+    this.applyCameraShakeOffset();
   }
 
   private emitHud() {
@@ -3189,7 +5049,7 @@ export class KtaGameEngine {
       blips.push({
         x: v.x,
         z: v.z,
-        type: v.isPolice && !v.isTraffic ? 'police' : 'vehicle',
+        type: v.isTank ? 'tank' : v.kind === 'heli' ? 'heli' : v.isPolice && !v.isTraffic ? 'police' : 'vehicle',
       });
     });
     this.peds.forEach((ped) => {
@@ -3197,14 +5057,29 @@ export class KtaGameEngine {
         blips.push({ x: ped.x, z: ped.z, type: ped.isPolice ? 'police' : 'hostile' });
       }
     });
-    if (this.buddyNpc && !this.drivenVehicle) {
-      blips.push({ x: this.buddyNpc.x, z: this.buddyNpc.z, type: 'buddy' });
+    this.policeHelis.forEach((h) => {
+      if (!h.crashed) {
+        blips.push({ x: h.x, z: h.z, type: 'heli' });
+      }
+    });
+    if (this.buddyNpc) {
+      blips.push({
+        x: this.drivenVehicle && this.buddyActive ? px : this.buddyNpc.x,
+        z: this.drivenVehicle && this.buddyActive ? pz : this.buddyNpc.z,
+        type: 'buddy',
+      });
     }
     this.city.interiors.forEach((interior) => {
       blips.push({
         x: interior.doorSpot.x,
         z: interior.doorSpot.z,
-        type: interior.isSafehouse ? 'house' : 'shop',
+        type: interior.isSafehouse
+          ? 'house'
+          : interior.kind === 'police'
+            ? 'policeStation'
+            : interior.kind === 'hospital'
+              ? 'hospital'
+              : 'shop',
       });
     });
     this.city.garagePads.forEach((g) => blips.push({ x: g.x, z: g.z, type: 'shop' }));
@@ -3234,6 +5109,7 @@ export class KtaGameEngine {
       vehicleKind: this.drivenVehicle?.kind ?? null,
       vehicleSpeedKmh: this.drivenVehicle ? Math.round(Math.abs(this.drivenVehicle.speed) * 3.8) : 0,
       vehicleHp: this.drivenVehicle ? Math.round(this.drivenVehicle.hp) : 100,
+      damageFlash: Math.min(1, this.damageFlashTimer / 0.35),
       activeWeapon: this.activeWeapon,
       radioStation: this.radioStation,
       timeOfDay: this.timeOfDay,
@@ -3250,6 +5126,7 @@ export class KtaGameEngine {
       aimTargetName: this.aimTarget?.label ?? null,
       isAiming: this.isAimActive(),
       driveCamMode: this.driveCamMode,
+      activeCheats: Array.from(this.activeCheats),
       bannerMessage: this.bannerMessage,
       subtitle: this.subtitle,
       playerX: px,
@@ -3282,8 +5159,14 @@ export class KtaGameEngine {
     this.sharedParticleGeo.dispose();
     this.sharedBulletGeo.dispose();
     this.sharedRocketGeo.dispose();
+    this.sharedFireballGeo.dispose();
+    this.sharedShockRingGeo.dispose();
     this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
     this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
+    this.shockwavePool.forEach((s) => {
+      (s.fireball.material as THREE.Material).dispose();
+      (s.ring.material as THREE.Material).dispose();
+    });
     this.city.pool.dispose();
     this.textures.dispose();
     this.renderer.dispose();

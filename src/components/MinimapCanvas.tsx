@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { HudSnapshot } from '../types/game';
-import { ROAD_CENTERS } from '../game/city';
+import { BRIDGE_MAP_RECTS, ISLAND_BOUNDS, MAINLAND_SHORE_X, ROAD_CENTERS, WORLD_MIN_X } from '../game/city';
 
 interface MinimapCanvasProps {
   hud: HudSnapshot;
@@ -12,7 +12,7 @@ interface MinimapCanvasProps {
 export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
   hud,
   size = 148,
-  range = 85,
+  range = 92,
   fullMap = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -27,15 +27,16 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
     const h = size;
     ctx.clearRect(0, 0, w, h);
 
+    // Ocean Backdrop
     ctx.fillStyle = '#0c4a6e';
     ctx.fillRect(0, 0, w, h);
 
-    const scale = fullMap ? w / 290 : w / (range * 2);
+    const scale = fullMap ? w / 520 : w / (range * 2);
     const cx = w / 2;
     const cy = h / 2;
 
     const toScreen = (wx: number, wz: number) => {
-      const refX = fullMap ? 0 : hud.playerX;
+      const refX = fullMap ? 60 : hud.playerX;
       const refZ = fullMap ? 0 : hud.playerZ;
       return {
         x: cx + (wx - refX) * scale,
@@ -43,26 +44,59 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
       };
     };
 
-    const landTL = toScreen(-135, -135);
-    const landBR = toScreen(128, 135);
+    // Mainland City Ground
+    const landTL = toScreen(WORLD_MIN_X, -188);
+    const landBR = toScreen(MAINLAND_SHORE_X - 4, 188);
     ctx.fillStyle = '#1f2937';
     ctx.fillRect(landTL.x, landTL.y, landBR.x - landTL.x, landBR.y - landTL.y);
 
-    const sandTL = toScreen(128, -135);
-    const sandBR = toScreen(148, 135);
+    // Mainland Beach Strip
+    const sandTL = toScreen(174, -188);
+    const sandBR = toScreen(MAINLAND_SHORE_X, 188);
     ctx.fillStyle = '#a18054';
     ctx.fillRect(sandTL.x, sandTL.y, sandBR.x - sandTL.x, sandBR.y - sandTL.y);
 
+    // Palm Island ("جزيرة النخيل")
+    const islSandTL = toScreen(ISLAND_BOUNDS.minX, ISLAND_BOUNDS.minZ);
+    const islSandBR = toScreen(ISLAND_BOUNDS.maxX, ISLAND_BOUNDS.maxZ);
+    ctx.fillStyle = '#a18054';
+    ctx.fillRect(islSandTL.x, islSandTL.y, islSandBR.x - islSandTL.x, islSandBR.y - islSandTL.y);
+
+    const islGrassTL = toScreen(ISLAND_BOUNDS.minX + 4, ISLAND_BOUNDS.minZ + 10);
+    const islGrassBR = toScreen(ISLAND_BOUNDS.maxX - 4, ISLAND_BOUNDS.maxZ - 10);
+    ctx.fillStyle = '#1f4d32';
+    ctx.fillRect(islGrassTL.x, islGrassTL.y, islGrassBR.x - islGrassTL.x, islGrassBR.y - islGrassTL.y);
+
+    // Liberty Fountain Park
     const parkTL = toScreen(-48, -48);
     ctx.fillStyle = '#1f4d32';
     ctx.fillRect(parkTL.x, parkTL.y, 40 * scale, 40 * scale);
 
+    // Expanded 7x7 City Road Grid
     ctx.fillStyle = '#475569';
     ROAD_CENTERS.forEach((rc) => {
-      const pH = toScreen(-118, rc - 6);
-      ctx.fillRect(pH.x, pH.y, 236 * scale, 12 * scale);
-      const pV = toScreen(rc - 6, -118);
-      ctx.fillRect(pV.x, pV.y, 12 * scale, 236 * scale);
+      const pH = toScreen(-174, rc - 6);
+      ctx.fillRect(pH.x, pH.y, 348 * scale, 12 * scale);
+      const pV = toScreen(rc - 6, -174);
+      ctx.fillRect(pV.x, pV.y, 12 * scale, 348 * scale);
+    });
+
+    // Palm Island Road Network
+    const islRoadV = toScreen(258, -117);
+    ctx.fillRect(islRoadV.x, islRoadV.y, 12 * scale, 234 * scale);
+    [-56, 56].forEach((bz) => {
+      const islLink = toScreen(246, bz - 6);
+      ctx.fillRect(islLink.x, islLink.y, 46 * scale, 12 * scale);
+    });
+
+    // Bridges & Elevated City Overpasses
+    BRIDGE_MAP_RECTS.forEach((br) => {
+      const tl = toScreen(br.x - br.w / 2, br.z - br.d / 2);
+      ctx.fillStyle = br.kind === 'suspension' ? '#d97706' : '#0ea5e9';
+      ctx.fillRect(tl.x, tl.y, br.w * scale, br.d * scale);
+      ctx.strokeStyle = br.kind === 'suspension' ? '#fef08a' : '#bae6fd';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(tl.x, tl.y, br.w * scale, br.d * scale);
     });
 
     hud.buildingsForMap.forEach((b) => {
@@ -74,6 +108,23 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
     hud.blips.forEach((blip) => {
       const p = toScreen(blip.x, blip.z);
       if (p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) return;
+
+      if (blip.type === 'heli') {
+        const s = fullMap ? 7 : 5.6;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(p.x - s, p.y - s);
+        ctx.lineTo(p.x + s, p.y + s);
+        ctx.moveTo(p.x + s, p.y - s);
+        ctx.lineTo(p.x - s, p.y + s);
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, fullMap ? 3.5 : 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
 
       if (blip.type === 'house') {
         const s = fullMap ? 8.5 : 6.4;
@@ -101,6 +152,47 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
         ctx.lineWidth = 1.1;
         ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
         ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+        return;
+      }
+
+      if (blip.type === 'policeStation') {
+        const s = fullMap ? 9.5 : 7.4;
+        ctx.fillStyle = '#1d4ed8';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(p.x - s * 0.36, p.y - s * 0.34, s * 0.36, s * 0.22);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(p.x, p.y - s * 0.34, s * 0.36, s * 0.22);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(p.x - s * 0.16, p.y + s * 0.02, s * 0.32, s * 0.28);
+        return;
+      }
+
+      if (blip.type === 'hospital') {
+        const s = fullMap ? 9.5 : 7.4;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(p.x - s * 0.12, p.y - s * 0.34, s * 0.24, s * 0.68);
+        ctx.fillRect(p.x - s * 0.34, p.y - s * 0.12, s * 0.68, s * 0.24);
+        return;
+      }
+
+      if (blip.type === 'tank') {
+        const s = fullMap ? 8.5 : 6.6;
+        ctx.fillStyle = '#84cc16';
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.fillStyle = '#bef264';
+        ctx.fillRect(p.x - 1, p.y - s * 0.72, 2, s * 0.52);
         return;
       }
 
