@@ -39,7 +39,13 @@ import {
   VehicleRig,
 } from './models';
 import { soundEngine } from './audio';
-import { CharacterInstance, attachInstanceToRig, createCharacterInstance, loadCharacterModel } from './characters';
+import {
+  CharacterInstance,
+  CharacterModelId,
+  attachInstanceToRig,
+  createCharacterInstance,
+  loadCharacterModel,
+} from './characters';
 import { calculateLevel } from './saveSystem';
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
@@ -227,6 +233,17 @@ export class KtaGameEngine {
 
   private playerRig!: CharacterRig;
   private heroCharacter: CharacterInstance | null = null;
+  /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
+  private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity }[] = [];
+  private npcModelCursor = 0;
+  private static readonly NPC_MODEL_IDS: CharacterModelId[] = [
+    'ped_casual',
+    'ped_hoodie',
+    'ped_beach',
+    'ped_worker',
+    'ped_female_worker',
+  ];
+  private static readonly NPC_MODEL_RANGE = 62;
   private playerX = -28;
   private playerY = 0;
   private playerZ = -48;
@@ -805,6 +822,30 @@ export class KtaGameEngine {
     this.syncEquippedWeaponMesh();
   }
 
+  /**
+   * Swap an NPC's primitive body for a rigged model. The primitive meshes stay
+   * hidden underneath as the far LOD and as the fallback if a model cannot load.
+   */
+  private attachNpcModel(rig: CharacterRig, modelId: CharacterModelId, height = 1.78, ped?: PedEntity) {
+    void loadCharacterModel(modelId)
+      .then((model) => {
+        if (this.disposed) return;
+        const instance = createCharacterInstance(model, height);
+        attachInstanceToRig(rig.group, instance);
+        this.npcModels.push({ instance, rig, ped });
+      })
+      .catch(() => {
+        /* primitive body stays */
+      });
+  }
+
+  private nextNpcModelId(): CharacterModelId {
+    const list = KtaGameEngine.NPC_MODEL_IDS;
+    const id = list[this.npcModelCursor % list.length];
+    this.npcModelCursor += 1;
+    return id;
+  }
+
   private spawnPartnerCharacter() {
     // Aseela (or Kimo if playing as Aseela) waiting at Aseela's Corniche Café
     const partnerIsAseela = this.character.id !== 'aseela';
@@ -816,6 +857,7 @@ export class KtaGameEngine {
       hair: 0x111827,
       sunglasses: !partnerIsAseela,
     });
+    this.attachNpcModel(rig, partnerIsAseela ? 'ped_female_worker' : 'char_bouncer', 1.74);
     const px = 76;
     const pz = -29;
     rig.group.position.set(px, 0.22, pz);
@@ -845,6 +887,7 @@ export class KtaGameEngine {
   }
 
   private spawnBuddyCharacter() {
+    // model attached below once the rig exists
     // Abqarino (or Kimo if playing as Abqarino) standing ready as interactive Co-op Buddy
     const buddyIsAbqarino = this.character.id !== 'abqarino';
     const rig = createCharacterMesh({
@@ -857,6 +900,7 @@ export class KtaGameEngine {
       castShadow: true,
     });
     rig.weaponMeshes.smg.visible = true;
+    this.attachNpcModel(rig, 'char_bruiser', 1.82);
     const bx = -22;
     const bz = -46;
     rig.group.position.set(bx, 0, bz);
@@ -1126,6 +1170,8 @@ export class KtaGameEngine {
     const initYaw = options?.yaw ?? Math.random() * Math.PI * 2;
     rig.group.position.set(x, y, z);
     rig.group.rotation.y = initYaw;
+    const pedModelId = this.nextNpcModelId();
+
     this.scene.add(rig.group);
     const ped: PedEntity = {
       id: `ped-${Date.now()}-${idx}-${Math.random()}`,
@@ -1149,6 +1195,7 @@ export class KtaGameEngine {
       turnTimer: 2 + Math.random() * 4,
     };
     this.peds.push(ped);
+    this.attachNpcModel(rig, pedModelId, 1.72 + (idx % 3) * 0.04, ped);
     return ped;
   }
 
@@ -3696,6 +3743,7 @@ export class KtaGameEngine {
     this.resolveVehicleToVehicleCollisions();
     this.updateBreakableProps(dt);
     this.updatePedestrians(dt);
+    this.updateNpcModels(dt);
     this.updateBuddyNpc(dt);
     this.updateProjectiles(dt);
     this.updateParticles(dt);
@@ -4796,6 +4844,25 @@ export class KtaGameEngine {
 
     buddy.rig.group.position.set(buddy.x, buddy.y, buddy.z);
     buddy.rig.group.rotation.y = buddy.yaw;
+  }
+
+  private updateNpcModels(dt: number) {
+    if (!this.npcModels.length) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    for (const entry of this.npcModels) {
+      const pos = entry.ped ? entry.ped : null;
+      const ex = pos ? pos.x : entry.rig.group.position.x;
+      const ez = pos ? pos.z : entry.rig.group.position.z;
+      const dist = Math.hypot(ex - px, ez - pz);
+      // LOD: animate and show the real model near the player, fall back to the
+      // primitive body far away so a street of pedestrians stays cheap.
+      const near = dist < KtaGameEngine.NPC_MODEL_RANGE;
+      if (entry.instance.root.visible !== near) entry.instance.root.visible = near;
+      if (!near) continue;
+      const speed = pos ? (pos.dead ? 0 : pos.speed) : 0;
+      entry.instance.update(dt, speed);
+    }
   }
 
   private updatePedestrians(dt: number) {
