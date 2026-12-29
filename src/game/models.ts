@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { ShopOption, VehicleKind, WeaponId } from '../types/game';
 import { BrandAssetSlot, makeShopSignTexture } from './textures';
+import { applyEdgeWear } from './materials';
+
+/** Geometry detail multiplier: 1 on phones, 2 on strong devices ("high poly"). */
+let MODEL_DETAIL = 1;
+export function setModelDetail(detail: number) {
+  MODEL_DETAIL = Math.max(1, Math.min(3, Math.round(detail)));
+}
+export function getModelDetail() {
+  return MODEL_DETAIL;
+}
 
 export interface VehicleRig {
   group: THREE.Group;
@@ -140,6 +150,7 @@ export function createContactShadow(rx: number, rz: number, pool?: ModelAssetPoo
 }
 
 function makeWheel(radius: number, width: number, pool?: ModelAssetPool): THREE.Group {
+  const radialSegments = 10 * MODEL_DETAIL;
   const wheel = new THREE.Group();
   const tireMat = pool?.tireMat ?? new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88, metalness: 0.08 });
   const rimMat = pool?.rimMat ?? new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.92 });
@@ -273,6 +284,8 @@ export function createVehicleMesh(
     clearcoat: 0.9,
     clearcoatRoughness: 0.1,
   });
+
+  applyEdgeWear(bodyMat as unknown as THREE.MeshStandardMaterial, 0.4);
 
   const secondaryMat = new THREE.MeshStandardMaterial({
     color: kind === 'police' ? 0xf8fafc : 0x18181b,

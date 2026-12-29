@@ -16,9 +16,11 @@ import {
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
 import { buildCityWorld, BuiltCity, ROAD_CENTERS, WORLD_LIMIT } from './city';
+import { applyEdgeWear } from './materials';
 import {
   CharacterRig,
   createCharacterMesh,
+  setModelDetail,
   createPickupMesh,
   createVehicleMesh,
   EnterableInteriorResult,
@@ -284,6 +286,7 @@ export class KtaGameEngine {
 
     this.quality = createQualityProfile(this.isSoftwareGl);
     this.renderScale = this.quality.renderScale;
+    setModelDetail(this.quality.modelDetail);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl && !this.quality.postFx,
@@ -320,6 +323,7 @@ export class KtaGameEngine {
       volumetricLamps: this.quality.volumetricLamps,
       detail: this.quality.modelDetail,
     });
+    this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
     this.initObjectPools();
 
     if (this.quality.postFx) {
@@ -374,7 +378,13 @@ export class KtaGameEngine {
   private initObjectPools() {
     this.sharedParticleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
     for (let i = 0; i < MAX_PARTICLES; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffc56b,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       const mesh = new THREE.Mesh(this.sharedParticleGeo, mat);
       mesh.visible = false;
       mesh.frustumCulled = false;
@@ -385,7 +395,13 @@ export class KtaGameEngine {
     this.sharedBulletGeo = new THREE.BoxGeometry(0.12, 0.12, 0.72);
     this.sharedRocketGeo = new THREE.SphereGeometry(0.24, 8, 8);
     for (let i = 0; i < MAX_PROJECTILES; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xfff0a8,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       const mesh = new THREE.Mesh(this.sharedBulletGeo, mat);
       mesh.visible = false;
       this.scene.add(mesh);
