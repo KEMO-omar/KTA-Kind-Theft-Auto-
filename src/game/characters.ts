@@ -213,11 +213,15 @@ export interface CharacterLook {
  * a shmagh over one shoulder, dark glasses.
  */
 export interface CharacterProps {
+  /** Metres to lift every face piece: some rigs put the head bone at the jaw. */
+  faceLift?: number;
   moustache?: number;
   beard?: number;
   watch?: number;
   shmagh?: number;
   sunglasses?: number;
+  /** Clear spectacles: same frame as the sunglasses, thinner and lighter. */
+  glasses?: number;
 }
 
 export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
@@ -253,7 +257,7 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
       LightBrown: 0x3a3f47,
     },
     bald: true,
-    props: { moustache: 0x16120f, beard: 0x16120f, watch: 0xc9ccd2, shmagh: 0xe8e5dc },
+    props: { moustache: 0x241f1c, watch: 0xc9ccd2, shmagh: 0xe8e5dc },
   },
   // Master Refa'i El-Desouki: older, heavy, suit and tie, big moustache.
   refai: {
@@ -269,7 +273,7 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
       Skin: 0xb88153,
       Eyebrows: 0x6f6d68,
     },
-    props: { moustache: 0x2a2522 },
+    props: { moustache: 0x241f1c },
   },
   // His Excellency the Counsellor: older, white hair, suit and glasses.
   mostashar: {
@@ -302,7 +306,7 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
       Skin_Darker: 0xae7a4f,
       Eyebrows: 0x8d8a84,
     },
-    props: { moustache: 0x8d8a84 },
+    props: { moustache: 0x8d8a84, glasses: 0x2b3038 },
   },
   // Selim El-Ansary (Haj Selim): forties, sharp, black suit and dark glasses.
   selim: {
@@ -330,19 +334,35 @@ function addGlasses(root: THREE.Object3D, radiusMetres: number) {
   if (!head) return false;
   root.updateMatrixWorld(true);
   const boneScale = head.getWorldScale(new THREE.Vector3()).x || 1;
-  const r = radiusMetres / boneScale;
+  // The head bone on these rigs sits at the base of the skull, so a fixed metre
+  // offset puts the glasses on the jaw. Measure the skull from Head -> Head_end
+  // and hang them off that instead.
+  let r = radiusMetres / boneScale;
+  let upMetres = 0.075;
+  let forwardMetres = 0.05;
+  const headEnd = root.getObjectByName('Head_end');
+  if (headEnd) {
+    const base = head.getWorldPosition(new THREE.Vector3());
+    const top = headEnd.getWorldPosition(new THREE.Vector3());
+    const skull = base.distanceTo(top);
+    if (skull > 0.05) {
+      r = (skull * 0.17) / boneScale;
+      upMetres = skull * 0.5;
+      forwardMetres = skull * 0.24;
+    }
+  }
   const group = new THREE.Group();
-  const rimMat = new THREE.MeshStandardMaterial({ color: GLASSES_RIM, metalness: 0.55, roughness: 0.42 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x14171c, metalness: 0.25, roughness: 0.5 });
   const lensMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdfe9f0,
+    color: 0xc9dbe6,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.3,
     roughness: 0.08,
     metalness: 0,
     depthWrite: false,
   });
   [-1, 1].forEach((side) => {
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.11, 8, 18), rimMat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.2, 8, 18), rimMat);
     rim.position.x = side * r * 1.08;
     const lens = new THREE.Mesh(new THREE.CircleGeometry(r * 0.94, 18), lensMat);
     lens.position.set(side * r * 1.08, 0, -r * 0.02);
@@ -350,9 +370,14 @@ function addGlasses(root: THREE.Object3D, radiusMetres: number) {
   });
   const bridge = new THREE.Mesh(new THREE.BoxGeometry(r * 0.3, r * 0.1, r * 0.1), rimMat);
   group.add(bridge);
-  // Sit them on the face, slightly forward of the head bone origin.
-  group.position.set(0, r * 0.15, r * 1.35);
-  group.rotation.x = -0.08;
+  // Temple arms so they read as glasses from the side too.
+  [-1, 1].forEach((side) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(r * 0.08, r * 0.08, r * 0.7), rimMat);
+    arm.position.set(side * r * 1.05, r * 0.02, -r * 0.4);
+    group.add(arm);
+  });
+  group.position.set(0, upMetres / boneScale, forwardMetres / boneScale);
+  group.rotation.x = -0.06;
   head.add(group);
   return true;
 }
@@ -445,13 +470,30 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
   if (!head) return;
   root.updateMatrixWorld(true);
   const hs = boneScaleOf(head);
-  const r = HEAD_RADIUS / hs;
+  // Size the props off the skull this rig actually has, so a moustache reads the
+  // same on a stock ped as on the bouncer body instead of shrinking with the
+  // bone scale.
+  let r = HEAD_RADIUS / hs;
+  const headEnd = root.getObjectByName('Head_end');
+  let skullMetres = 0.24;
+  if (headEnd) {
+    const measured = head
+      .getWorldPosition(new THREE.Vector3())
+      .distanceTo(headEnd.getWorldPosition(new THREE.Vector3()));
+    if (measured > 0.05) skullMetres = measured;
+  }
+  r = (skullMetres * 0.45) / hs;
+  // Some rigs put the head bone at the jaw instead of the eyes, so a look can
+  // lift its face pieces by a measured number of metres.
+  const lift = (props.faceLift ?? 0) / hs;
+  const up = (f: number) => lift + f * r;
+  const fwd = (f: number) => f * r;
 
   if (props.moustache !== undefined) {
     const mat = new THREE.MeshStandardMaterial({ color: props.moustache, roughness: 0.85 });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(r * 1.24, r * 0.26, r * 0.3), mat);
-    m.position.set(0, -r * 0.2, r * 1.06);
-    m.rotation.x = 0.12;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(r * 0.87, r * 0.26, r * 0.34), mat);
+    m.position.set(0, up(-0.15), fwd(1.22));
+    m.rotation.x = 0.14;
     head.add(m);
   }
   if (props.beard !== undefined) {
@@ -459,28 +501,44 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
     // Jaw line, chin and the two cheek strips: three pieces read as a beard
     // where one box reads as a mask.
     const jaw = new THREE.Mesh(new THREE.BoxGeometry(r * 1.5, r * 0.62, r * 0.62), mat);
-    jaw.position.set(0, -r * 0.78, r * 0.62);
+    jaw.position.set(0, up(-0.78), fwd(0.62));
     head.add(jaw);
     [-1, 1].forEach((side) => {
       const cheek = new THREE.Mesh(new THREE.BoxGeometry(r * 0.22, r * 0.8, r * 0.5), mat);
-      cheek.position.set(side * r * 0.66, -r * 0.34, r * 0.62);
+      cheek.position.set(side * r * 0.66, up(-0.34), fwd(0.62));
       head.add(cheek);
     });
   }
-  if (props.sunglasses !== undefined) {
-    const mat = new THREE.MeshStandardMaterial({ color: props.sunglasses, roughness: 0.18, metalness: 0.1 });
+  if (props.sunglasses !== undefined || props.glasses !== undefined) {
+    const spec = props.sunglasses !== undefined;
+    const mat = new THREE.MeshStandardMaterial({
+      color: props.sunglasses ?? props.glasses,
+      roughness: spec ? 0.18 : 0.3,
+      metalness: spec ? 0.1 : 0.35,
+      transparent: !spec,
+      opacity: spec ? 1 : 0.55,
+    });
     [-1, 1].forEach((side) => {
       const lens = new THREE.Mesh(new THREE.BoxGeometry(r * 0.78, r * 0.34, r * 0.06), mat);
-      lens.position.set(side * r * 0.44, r * 0.1, r * 1.0);
+      lens.position.set(side * r * 0.44, up(0.75), fwd(1.0));
       head.add(lens);
     });
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(r * 0.3, r * 0.08, r * 0.06), mat);
-    bridge.position.set(0, r * 0.16, r * 1.0);
-    head.add(bridge);
+    bridge.position.set(0, up(0.81), fwd(1.0));
+    const browBar = new THREE.Mesh(new THREE.BoxGeometry(r * 1.72, r * 0.07, r * 0.07), mat);
+    browBar.position.set(0, up(0.94), fwd(1.0));
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(r * 0.06, r * 0.06, r * 0.55), mat);
+    armL.position.set(-r * 0.82, up(0.85), fwd(0.74));
+    const armR = armL.clone();
+    armR.position.x = r * 0.82;
+    head.add(bridge, browBar, armL, armR);
   }
 
   if (props.watch !== undefined) {
-    const wrist = root.getObjectByName('RightHand') ?? root.getObjectByName('RightHand_End');
+    const wrist =
+      root.getObjectByName('WristR') ??
+      root.getObjectByName('RightHand') ??
+      root.getObjectByName('RightHand_End');
     if (wrist) {
       const ws = boneScaleOf(wrist);
       const mat = new THREE.MeshStandardMaterial({ color: props.watch, metalness: 0.75, roughness: 0.32 });
@@ -504,30 +562,32 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
       // A shmagh is cloth: a folded band over the shoulder and two lengths
       // hanging off it, bent rather than flat, so it does not read as a plank.
       const strip = (width: number, length: number, folds: number) => {
-        const geo = new THREE.PlaneGeometry(width / cs, length / cs, 1, 8);
+        const geo = new THREE.PlaneGeometry(width / cs, length / cs, 4, 16);
         const pos = geo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < pos.count; i++) {
           const y = pos.getY(i);
           const t = (y + length / cs / 2) / (length / cs);
-          pos.setZ(i, Math.sin(t * Math.PI * folds) * (width / cs) * 0.22);
-          pos.setX(i, pos.getX(i) * (1 - t * 0.12));
+          const wave = Math.sin(t * Math.PI * folds) * (width / cs) * 0.16;
+          const curl = Math.sin(t * Math.PI) * (width / cs) * 0.05;
+          pos.setZ(i, wave + curl);
+          pos.setX(i, pos.getX(i) * (1 - t * 0.18));
         }
         geo.computeVertexNormals();
         return new THREE.Mesh(geo, mat);
       };
-      const overShoulder = strip(0.16, 0.3, 1);
-      overShoulder.position.set(-0.09 / cs, 0.16 / cs, 0.02 / cs);
-      overShoulder.rotation.set(-1.15, 0.1, 0.22);
+      const overShoulder = strip(0.3, 0.34, 1);
+      overShoulder.position.set(-0.11 / cs, 0.15 / cs, 0.02 / cs);
+      overShoulder.rotation.set(-1.2, 0.1, 0.3);
       chest.add(overShoulder);
 
-      const front = strip(0.17, 0.62, 2);
-      front.position.set(-0.12 / cs, -0.12 / cs, 0.09 / cs);
-      front.rotation.set(-0.12, 0.12, 0.1);
+      const front = strip(0.3, 0.66, 2);
+      front.position.set(-0.14 / cs, -0.14 / cs, 0.1 / cs);
+      front.rotation.set(-0.1, 0.16, 0.16);
       chest.add(front);
 
-      const back = strip(0.19, 0.5, 1);
-      back.position.set(-0.1 / cs, -0.06 / cs, -0.11 / cs);
-      back.rotation.set(0.16, -0.1, 0.06);
+      const back = strip(0.28, 0.54, 1);
+      back.position.set(-0.12 / cs, -0.08 / cs, -0.12 / cs);
+      back.rotation.set(0.16, -0.1, 0.1);
       chest.add(back);
     }
   }
