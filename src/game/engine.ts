@@ -637,9 +637,10 @@ export class KtaGameEngine {
         horizon: 0xa8cfe8,
         ground: 0x2a3340,
         sun: 0xfff7e0,
-        sunIntensity: 34,
+        sunIntensity: 20,
+        sunHalo: 0.22,
         cloud: 0xffffff,
-        cloudCoverage: 0.62,
+        cloudCoverage: 0.4,
         haze: 0.22,
         envIntensity: 1,
       };
@@ -649,16 +650,16 @@ export class KtaGameEngine {
       // times the height of whatever casts them, and every face has a lit side
       // and a shadow side instead of one even wash.
       this.sunOffset.set(-124, 58, 92);
-      this.sunLight.color.setHex(0xffe3b6);
-      this.sunLight.intensity = 4.5;
+      this.sunLight.color.setHex(0xfff4e6);
+      this.sunLight.intensity = 4.4;
       // Shade is sky-lit, so it is cool, but not blue enough to tint the road.
-      this.hemiLight.color.setHex(0xb7c0c6);
-      this.hemiLight.groundColor.setHex(0x3d352c);
-      this.hemiLight.intensity = 0.72;
+      this.hemiLight.color.setHex(0xbcc4c9);
+      this.hemiLight.groundColor.setHex(0x53514a);
+      this.hemiLight.intensity = 0.98;
       this.setGrade({
         exposure: 1.06,
-        bloom: 0.26,
-        bloomThreshold: 1.35,
+        bloom: 0.1,
+        bloomThreshold: 1.55,
         rays: 0.42,
         contrast: 1.18,
         saturation: 0.93,
@@ -728,7 +729,7 @@ export class KtaGameEngine {
 
     const emissiveScale = mode === 'day' ? 0.1 : mode === 'sunset' ? 0.42 : 0.7;
     this.city?.buildingMats.forEach((m) => (m.emissiveIntensity = emissiveScale));
-    this.city?.lampBulbMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.15 : mode === 'sunset' ? 1.6 : 2.6));
+    this.city?.lampBulbMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0 : mode === 'sunset' ? 1.6 : 2.6));
     this.city?.neonMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.45 : 1.8));
     // Interior lights: dim in daylight, warm at dusk, brightest at night.
     if (this.city?.lightPoolMat) {
@@ -742,11 +743,13 @@ export class KtaGameEngine {
     }
     if (this.city?.lampGlowMat) {
       this.city.lampGlowMat.opacity = mode === 'day' ? 0 : mode === 'sunset' ? 0.35 : 0.95;
+      // Opacity alone left the quads visible against the sky, so hide them outright.
+      if (this.city.lampGlowMesh) this.city.lampGlowMesh.visible = mode !== 'day';
     }
     // Night asphalt is lifted to a dark blue-grey so the road keeps its detail
     // instead of reading as a black void next to lit pavement.
     if (this.city?.roadMats) {
-      const roadColor = mode === 'night' ? 0x3d4454 : mode === 'sunset' ? 0xd8d6cf : 0xd2d2cf;
+      const roadColor = mode === 'night' ? 0x3d4454 : mode === 'sunset' ? 0xb4b5b3 : 0x9aa0a2;
       this.city.roadMats.forEach((m) => {
         m.color.setHex(roadColor);
         // A touch of self-illumination keeps the asphalt readable at night

@@ -205,6 +205,8 @@ export interface BuiltCity {
   shopPoolMat: THREE.MeshBasicMaterial | null;
   roadPoolMat: THREE.MeshBasicMaterial;
   lampGlowMat: THREE.MeshBasicMaterial;
+  /** Crossed quads at the lamp heads; they have no business showing in daylight. */
+  lampGlowMesh: THREE.Object3D | null;
   roadMats: THREE.MeshStandardMaterial[];
   lods: THREE.LOD[];
   flagUniforms: Array<{ value: number }>;
@@ -257,6 +259,7 @@ export function buildCityWorld(
   let lightPoolMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
   let roadPoolMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
   let lampGlowMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
+  let lampGlowMesh: THREE.Object3D | null = null;
   const lods: THREE.LOD[] = [];
   const flagUniforms: Array<{ value: number }> = [];
   const glowMeshes: THREE.Object3D[] = [];
@@ -704,10 +707,10 @@ export function buildCityWorld(
       normalScale: new THREE.Vector2(0.6, 0.6),
       roughnessMap: useNormals ? textures.sidewalkRough : null,
       roughness: 0.95,
-      color: new THREE.Color(0x9fa4a6),
+      color: new THREE.Color(0x8b8f90),
     }),
   );
-  const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x74746e, roughness: 0.9 }));
+  const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6e7073, roughness: 0.92 }));
   const grassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: withRepeat(textures.grass, 22, 22),
@@ -1709,9 +1712,17 @@ export function buildCityWorld(
     const doorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2b2f31, roughness: 0.55 }));
     const bandMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
     const shutterMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6d6a63, roughness: 0.72, metalness: 0.25 }));
-    const interiorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x27231f, roughness: 0.95 }));
-    const floorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x39322b, roughness: 0.9 }));
-    const counterMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4c4034, roughness: 0.85 }));
+    // Interiors get a low emissive of their own: there is no bounce light in the
+    // renderer, so without it a shop reads as a black hole in daylight.
+    const interiorMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x2b2723, roughness: 0.95, emissive: 0x2a2621, emissiveIntensity: 0.85 }),
+    );
+    const floorMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x3b342d, roughness: 0.9, emissive: 0x2f2a24, emissiveIntensity: 0.7 }),
+    );
+    const counterMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x4e4236, roughness: 0.85, emissive: 0x3a3229, emissiveIntensity: 0.55 }),
+    );
     const lampMat = pool.trackMat(
       new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc477, emissiveIntensity: 1.1, roughness: 0.4 }),
     );
@@ -1807,9 +1818,9 @@ export function buildCityWorld(
         color: 0xffffff,
         roughness: 0.4,
         metalness: 0,
-        envMapIntensity: 0.08,
-        emissive: 0x101010,
-        emissiveIntensity: 0.2,
+        envMapIntensity: 0.22,
+        emissive: 0x24282b,
+        emissiveIntensity: 0.7,
         transparent: true,
         opacity: 0.92,
       }),
@@ -2388,6 +2399,7 @@ export function buildCityWorld(
     glow.instanceMatrix.needsUpdate = true;
     glow.renderOrder = 3;
     scene.add(glow);
+    lampGlowMesh = glow;
   }
 
   // Procedural instancing: grass tufts, beach rocks and street clutter are all
@@ -2589,6 +2601,7 @@ export function buildCityWorld(
     shopPoolMat,
     roadPoolMat,
     lampGlowMat,
+    lampGlowMesh,
     roadMats: [roadMatH, roadMatV, interMat],
     lods,
     flagUniforms,

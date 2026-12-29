@@ -7,6 +7,8 @@ export interface SkyPalette {
   ground: number;
   sun: number;
   sunIntensity: number;
+  /** Scale on the sun's glow. Daylight wants a small disc, not a bokeh ball. */
+  sunHalo?: number;
   cloud: number;
   cloudCoverage: number;
   haze: number;
@@ -33,6 +35,7 @@ uniform vec3 uGround;
 uniform vec3 uSunColor;
 uniform vec3 uCloudColor;
 uniform float uSunIntensity;
+uniform float uSunHalo;
 uniform float uSunSize;
 uniform float uCloudCoverage;
 uniform float uHaze;
@@ -55,7 +58,7 @@ void main() {
   // Sun disk + halo.
   float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
   float disk = smoothstep(1.0 - uSunSize, 1.0 - uSunSize * 0.35, sunDot);
-  float halo = pow(sunDot, 24.0) * 0.5 + pow(sunDot, 5.0) * 0.08;
+  float halo = (pow(sunDot, 24.0) * 0.5 + pow(sunDot, 5.0) * 0.08) * uSunHalo;
   vec3 sunLight = uSunColor * (disk * uSunIntensity + halo);
 
   // Horizon haze band, keeps the city fog and the sky tied together.
@@ -67,7 +70,7 @@ void main() {
   float cloudA = texture2D(uCloudTex, cuv + vec2(uTime * 0.004, 0.0)).r;
   float cloudB = texture2D(uCloudTex, cuv * 1.7 + vec2(uTime * 0.007, 0.02)).r;
   float clouds = smoothstep(0.55, 1.0, cloudA * 0.65 + cloudB * 0.45) * smoothstep(-0.05, 0.25, h) * uCloudCoverage;
-  sky = mix(sky, uCloudColor + uSunColor * pow(sunDot, 4.0) * 0.35, clouds * 0.85);
+  sky = mix(sky, uCloudColor + uSunColor * pow(sunDot, 4.0) * 0.35, clouds * 0.6);
 
   gl_FragColor = vec4(sky + sunLight, 1.0);
 }
@@ -142,6 +145,7 @@ export class SkySystem {
         uSunColor: { value: new THREE.Color(0xffd7a3) },
         uCloudColor: { value: new THREE.Color(0xfff1e0) },
         uSunIntensity: { value: 18 },
+        uSunHalo: { value: 1.0 },
         uSunSize: { value: 0.00055 },
         uCloudCoverage: { value: 0.5 },
         uHaze: { value: 0.35 },
@@ -166,6 +170,7 @@ export class SkySystem {
     (u.uSunColor.value as THREE.Color).setHex(palette.sun);
     (u.uCloudColor.value as THREE.Color).setHex(palette.cloud);
     u.uSunIntensity.value = palette.sunIntensity;
+    u.uSunHalo.value = palette.sunHalo ?? 1.0;
     u.uCloudCoverage.value = palette.cloudCoverage;
     u.uHaze.value = palette.haze;
     (u.uSunDir.value as THREE.Vector3).copy(sunDir).normalize();
@@ -176,6 +181,7 @@ export class SkySystem {
       palette.ground,
       palette.sun,
       palette.sunIntensity,
+      palette.sunHalo ?? 1.0,
       palette.cloud,
       palette.cloudCoverage,
       palette.haze,
