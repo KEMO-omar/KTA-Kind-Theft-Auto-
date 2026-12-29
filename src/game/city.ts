@@ -573,7 +573,7 @@ export function buildCityWorld(
       normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: useNormals ? withRepeat(textures.intersectionRough, 3, 3) : null,
       roughness: 0.78,
-      color: new THREE.Color(0xd2d2cf),
+      color: new THREE.Color(0xb8b2a6),
       polygonOffset: true,
       polygonOffsetFactor: -2,
     }),
@@ -1597,44 +1597,71 @@ export function buildCityWorld(
   });
 
   // ------------------------------------------------------------ street level
-  // Every ordinary block gets a shopfront strip along its four edges, plus
-  // planters and benches at the kerb. Nothing at eye level was the biggest
-  // thing missing: a blank wall is the one thing you never walk past in a real
-  // street. Four instanced meshes cover the whole city, so this is 4 draw calls
-  // instead of seven hundred.
+  // Every ordinary block gets a shopfront strip along its four edges. Nothing at
+  // eye level was the biggest thing missing from the city: a blank wall is the
+  // one thing you never walk past in a real street.
+  //
+  // The strip is a ground floor, not a podium: plinth, glass, a thin dark frame,
+  // a dark sign band and a cornice, about 2.7 m to the top of the cornice against
+  // buildings of 6.4 m and up. Bays vary in width, shops are separated by solid
+  // piers, each shop has a doorway, and the sign bands vary in height and tone.
+  // All of it is instanced for the whole city, so the fronts cost a handful of
+  // draw calls instead of one per shop.
   {
     const LANDMARK_BLOCKS = new Set([
       '-28,-28', '-28,-84', '-84,84', '-84,-28',
       '28,84', '84,-28', '28,-28', '-28,28',
     ]);
     const MOD_W = 6.6;
-    const slots: { x: number; z: number; yaw: number; tone: number; awning: boolean }[] = [];
+    const PLINTH_H = 0.3;
+    const GLASS_H = 1.6;
+    const GLASS_Y = PLINTH_H + GLASS_H / 2;
+    const FRAME_Y = PLINTH_H + GLASS_H + 0.05;
+    const BAND_Y = FRAME_Y + 0.1;
+    const BACK_H = 2.75;
+
+    type Slot = {
+      x: number;
+      z: number;
+      yaw: number;
+      tone: number;
+      glassW: number;
+      doorSide: number;
+      pier: boolean;
+      bandH: number;
+    };
+    const slots: Slot[] = [];
     const planterSlots: { x: number; z: number }[] = [];
-    const fasciaTones = [
-      CITY_PALETTE.offWhite,
-      CITY_PALETTE.sand,
-      CITY_PALETTE.ochre,
+    // Sign-band tones are the palette pulled down dark. A dark band with no
+    // lettering reads as deliberate; a white one reads as unfinished.
+    const bandTones = [
       CITY_PALETTE.brick,
       CITY_PALETTE.seaTeal,
+      CITY_PALETTE.ochre,
+      CITY_PALETTE.olive,
       CITY_PALETTE.cement,
-    ];
+      CITY_PALETTE.sand,
+    ].map((c) => new THREE.Color(c).multiplyScalar(0.42).getHex());
+
     for (const bx of BLOCK_CENTERS) {
       for (const bz of BLOCK_CENTERS) {
         if (LANDMARK_BLOCKS.has(`${bx},${bz}`)) continue;
         const district = districtAt(bx, bz);
-        const n = 5;
-        for (let i = 0; i < n; i++) {
-          const t = (i - (n - 1) / 2) * MOD_W;
-          const tone = fasciaTones[Math.floor(hash01(bx + i, bz) * fasciaTones.length) % fasciaTones.length];
-          // Awnings are off for now: a tilted slab is seen from underneath, and
-          // the underside in shade reads as a black bar over the glass. They
-          // need cloth shading to work, which is its own pass.
-          const awning = false;
+        for (let i = 0; i < 5; i++) {
+          const t = (i - 2) * MOD_W;
+          const h1 = hash01(bx + i, bz);
+          const slot: Omit<Slot, 'x' | 'z' | 'yaw'> = {
+            tone: bandTones[Math.floor(h1 * bandTones.length) % bandTones.length],
+            glassW: 0.84 + hash01(bx + i * 5, bz + 3) * 0.16,
+            doorSide: hash01(bx + i * 7, bz + 11) > 0.5 ? 1 : -1,
+            pier: hash01(bx + i * 13, bz + 5) > 0.6,
+            bandH: 0.42 + hash01(bx + i * 3, bz + 17) * 0.3,
+          };
           // Every edge faces the street that runs along it.
-          slots.push({ x: bx + t, z: bz - 21.5, yaw: Math.PI, tone, awning });
-          slots.push({ x: bx + t, z: bz + 21.5, yaw: 0, tone, awning });
-          slots.push({ x: bx - 21.5, z: bz + t, yaw: -Math.PI / 2, tone, awning });
-          slots.push({ x: bx + 21.5, z: bz + t, yaw: Math.PI / 2, tone, awning });
+          slots.push({ ...slot, x: bx + t, z: bz - 21.5, yaw: Math.PI });
+          slots.push({ ...slot, x: bx + t, z: bz + 21.5, yaw: 0 });
+          slots.push({ ...slot, x: bx - 21.5, z: bz + t, yaw: -Math.PI / 2 });
+          slots.push({ ...slot, x: bx + 21.5, z: bz + t, yaw: Math.PI / 2 });
         }
         // Kerb-side dressing: a planter row inside the fronts, so the plaza has
         // an edge and somewhere to stand instead of one open expanse.
@@ -1650,84 +1677,119 @@ export function buildCityWorld(
     }
 
     const frontMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xc9c2b6, roughness: 0.86 }));
-    const plinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8d877c, roughness: 0.92 }));
+    const plinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6f6a61, roughness: 0.92 }));
     const backerMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xa9a296, roughness: 0.9 }));
-    // Shop glass is not a void: it takes the sky and shows a dim interior, so it
-    // sits a few stops lighter than the building's windows at night.
+    // Shop glass is nearly black with a faint cool cast: you are looking into a
+    // dim interior and the reflection does the work, not the colour. A flat
+    // near-black plane just reads as a hole, so the glass carries a soft sky
+    // gradient at the top and a dim interior below it.
+    const glassCanvas = document.createElement('canvas');
+    glassCanvas.width = 64;
+    glassCanvas.height = 128;
+    const glassCtx = glassCanvas.getContext('2d')!;
+    const glassGrad = glassCtx.createLinearGradient(0, 0, 0, 128);
+    glassGrad.addColorStop(0, '#8fa0ac');
+    glassGrad.addColorStop(0.22, '#5d6a74');
+    glassGrad.addColorStop(0.45, '#2b333a');
+    glassGrad.addColorStop(0.7, '#1a2025');
+    glassGrad.addColorStop(1, '#141a1e');
+    glassCtx.fillStyle = glassGrad;
+    glassCtx.fillRect(0, 0, 64, 128);
+    // One dim warm strip, as if a light is on somewhere at the back of the shop.
+    glassCtx.fillStyle = 'rgba(196, 168, 118, 0.18)';
+    glassCtx.fillRect(10, 74, 44, 10);
+    const glassTex = new THREE.CanvasTexture(glassCanvas);
+    glassTex.colorSpace = THREE.SRGBColorSpace;
     const glassMat = pool.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x4a5560,
-        roughness: 0.14,
-        metalness: 0.46,
-        emissive: 0x27333c,
-        emissiveIntensity: 0.3,
+        map: glassTex,
+        color: 0xffffff,
+        roughness: 0.16,
+        metalness: 0.35,
+        emissive: 0x0d1216,
+        emissiveIntensity: 0.2,
       }),
     );
-    const fasciaMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 }));
-    const awningMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+    const darkMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x33383c, roughness: 0.7 }));
+    const doorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x1d2124, roughness: 0.6 }));
+    const bandMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }));
 
-    // Module geometry, built facing +z, origin on the ground at the kerb line.
-    const plinthGeo = new THREE.BoxGeometry(6.5, 0.36, 0.6);
-    const glassGeo = new THREE.BoxGeometry(5.9, 2.05, 0.12);
-    const frameGeo = new THREE.BoxGeometry(6.6, 0.16, 0.2);
-    const fasciaGeo = new THREE.BoxGeometry(6.6, 1.0, 0.66);
-    const awningGeo = new THREE.BoxGeometry(6.1, 0.08, 1.25);
+    const plinthGeo = new THREE.BoxGeometry(6.5, PLINTH_H, 0.6);
+    const backerGeo = new THREE.BoxGeometry(6.5, BACK_H, 0.3);
+    const glassGeo = new THREE.BoxGeometry(6.2, GLASS_H, 0.1);
+    const railGeo = new THREE.BoxGeometry(6.6, 0.1, 0.16);
+    const mullionGeo = new THREE.BoxGeometry(0.07, GLASS_H, 0.14);
+    const doorGeo = new THREE.BoxGeometry(1.0, GLASS_H + 0.25, 0.12);
+    const pierGeo = new THREE.BoxGeometry(0.55, BACK_H, 0.64);
+    const bandGeo = new THREE.BoxGeometry(6.6, 1, 0.62);
+    const corniceGeo = new THREE.BoxGeometry(6.6, 0.12, 0.72);
 
-    const mullionGeo = new THREE.BoxGeometry(0.14, 2.05, 0.2);
-    // The backs of the shops face the plaza. Without this the glass shows from
-    // inside as a blue wall; a concrete backer makes it a shop, not a screen.
-    const backerGeo = new THREE.BoxGeometry(6.5, 3.9, 0.3);
+    const pierCount = slots.filter((s) => s.pier).length;
     const plinth = new THREE.InstancedMesh(plinthGeo, plinthMat, slots.length);
-    const mullion = new THREE.InstancedMesh(mullionGeo, frontMat, slots.length * 3);
-    const glass = new THREE.InstancedMesh(glassGeo, glassMat, slots.length);
-    const frame = new THREE.InstancedMesh(frameGeo, plinthMat, slots.length * 2);
     const backer = new THREE.InstancedMesh(backerGeo, backerMat, slots.length);
-    // A thin dark cornice above the sign band, so the fascia reads as a sign on
-    // the shop and not as part of the wall behind it.
-    const corniceGeo = new THREE.BoxGeometry(6.6, 0.14, 0.8);
-    const cornice = new THREE.InstancedMesh(corniceGeo, plinthMat, slots.length);
-    const fascia = new THREE.InstancedMesh(fasciaGeo, fasciaMat, slots.length);
-    const awnings = new THREE.InstancedMesh(awningGeo, awningMat, slots.filter((s) => s.awning).length);
+    const glass = new THREE.InstancedMesh(glassGeo, glassMat, slots.length);
+    const rail = new THREE.InstancedMesh(railGeo, darkMat, slots.length);
+    const mullion = new THREE.InstancedMesh(mullionGeo, darkMat, slots.length * 2);
+    const doors = new THREE.InstancedMesh(doorGeo, doorMat, slots.length);
+    const piers = new THREE.InstancedMesh(pierGeo, plinthMat, Math.max(pierCount, 1));
+    const band = new THREE.InstancedMesh(bandGeo, bandMat, slots.length);
+    const cornice = new THREE.InstancedMesh(corniceGeo, darkMat, slots.length);
 
     const dummy = new THREE.Object3D();
     const tmpColour = new THREE.Color();
-    let frameIdx = 0;
-    let mullionIdx = 0;
-    let awningIdx = 0;
-    slots.forEach((s, i) => {
-      dummy.rotation.set(0, s.yaw, 0);
-      const place = (mesh: THREE.InstancedMesh, idx: number, y: number, z: number, rx = 0) => {
-        dummy.position.set(s.x + Math.sin(s.yaw) * z, y, s.z + Math.cos(s.yaw) * z);
-        dummy.rotation.set(rx, s.yaw, 0);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(idx, dummy.matrix);
-      };
-      place(plinth, i, 0.18, 0.14);
-      place(glass, i, 1.5, 0.02);
-      place(frame, frameIdx++, 0.42, 0.05);
-      place(frame, frameIdx++, 2.62, 0.05);
-      // Mullions divide the glass, so a shopfront is bays rather than a slab.
-      for (const mx of [-2.0, 0, 2.0]) {
-        dummy.position.set(s.x + Math.sin(s.yaw) * 0.06 + Math.cos(s.yaw) * mx, 1.5, s.z + Math.cos(s.yaw) * 0.06 - Math.sin(s.yaw) * mx);
-        dummy.rotation.set(0, s.yaw, 0);
-        dummy.updateMatrix();
-        mullion.setMatrixAt(mullionIdx++, dummy.matrix);
-      }
-      // Shop heights vary, so the strip does not read as one long ribbon.
-      const fasciaH = 0.78 + hash01(s.x, s.z) * 0.55;
-      dummy.scale.set(1, fasciaH, 1);
-      dummy.position.set(s.x + Math.sin(s.yaw) * 0.12, 2.7 + fasciaH / 2, s.z + Math.cos(s.yaw) * 0.12);
+    const at = (s: Slot, localX: number, y: number, localZ: number) => {
+      dummy.position.set(
+        s.x + Math.sin(s.yaw) * localZ + Math.cos(s.yaw) * localX,
+        y,
+        s.z + Math.cos(s.yaw) * localZ - Math.sin(s.yaw) * localX,
+      );
       dummy.rotation.set(0, s.yaw, 0);
       dummy.updateMatrix();
-      fascia.setMatrixAt(i, dummy.matrix);
+    };
+    let mullionIdx = 0;
+    let pierIdx = 0;
+    slots.forEach((s, i) => {
       dummy.scale.set(1, 1, 1);
-      fascia.setColorAt(i, tmpColour.setHex(s.tone));
-      place(cornice, i, 2.7 + fasciaH + 0.07, 0.16);
-      if (s.awning) {
-        place(awnings, awningIdx++, 2.74, 0.62, -0.18);
-        awnings.setColorAt(awningIdx - 1, tmpColour.setHex(s.tone).multiplyScalar(0.92));
+      at(s, 0, PLINTH_H / 2, 0.12);
+      plinth.setMatrixAt(i, dummy.matrix);
+      at(s, 0, BACK_H / 2, -0.34);
+      backer.setMatrixAt(i, dummy.matrix);
+
+      // Glass, narrower than the module so the piers and jambs read.
+      dummy.scale.set(s.glassW, 1, 1);
+      at(s, 0, GLASS_Y, 0.02);
+      glass.setMatrixAt(i, dummy.matrix);
+      dummy.scale.set(1, 1, 1);
+
+      at(s, 0, FRAME_Y, 0.06);
+      rail.setMatrixAt(i, dummy.matrix);
+
+      // Two thin dark mullions split the glass into three bays.
+      for (const mx of [-1.55, 1.55]) {
+        at(s, mx, GLASS_Y, 0.06);
+        mullion.setMatrixAt(mullionIdx++, dummy.matrix);
       }
+
+      // One bay is a doorway, so the shop has an entrance you can walk into.
+      at(s, s.doorSide * 2.3, PLINTH_H + (GLASS_H + 0.25) / 2, 0.07);
+      doors.setMatrixAt(i, dummy.matrix);
+
+      if (s.pier) {
+        at(s, 3.05, BACK_H / 2, 0.04);
+        piers.setMatrixAt(pierIdx++, dummy.matrix);
+      }
+
+      // Sign band: dark, and its height varies shop to shop.
+      dummy.scale.set(1, s.bandH, 1);
+      at(s, 0, BAND_Y + s.bandH / 2, 0.1);
+      band.setMatrixAt(i, dummy.matrix);
+      band.setColorAt(i, tmpColour.setHex(s.tone));
+      dummy.scale.set(1, 1, 1);
+
+      at(s, 0, BAND_Y + s.bandH + 0.06, 0.14);
+      cornice.setMatrixAt(i, dummy.matrix);
     });
+    piers.count = pierIdx;
 
     // Planters, two instanced meshes: a stone box and the olive hedge on top.
     if (planterSlots.length) {
@@ -1753,7 +1815,7 @@ export function buildCityWorld(
       });
     }
 
-    [plinth, backer, glass, frame, mullion, cornice, fascia, awnings].forEach((mesh) => {
+    [plinth, backer, glass, rail, mullion, doors, piers, band, cornice].forEach((mesh) => {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       // The buffer spans the whole city, so culling by its centre would drop

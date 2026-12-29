@@ -385,11 +385,12 @@ function makeIntersectionCanvas(): HTMLCanvasElement {
   c.height = 256;
   const ctx = c.getContext('2d')!;
   const rng = makeRng(3131);
-  ctx.fillStyle = '#23262f';
+  // Same asphalt as the road, so the crossings do not come out navy against it.
+  ctx.fillStyle = '#5c584f';
   ctx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1600; i++) {
-    const v = 30 + Math.floor(rng() * 30);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    const v = 88 + Math.floor(rng() * 22);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 1})`;
     ctx.fillRect(rng() * 256, rng() * 256, 1.6, 1.6);
   }
   return c;
