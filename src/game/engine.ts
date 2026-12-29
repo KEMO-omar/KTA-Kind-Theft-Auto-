@@ -64,7 +64,7 @@ import {
   SPEAKER_NAME,
   type ScriptLine,
 } from '../data/voiceLines';
-import { campaignMissionInfo, type CampaignMission } from '../data/campaignMission';
+import { campaignMissionInfo, type CampaignGameplay, type CampaignMission } from '../data/campaignMission';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
@@ -333,6 +333,8 @@ export class KtaGameEngine {
   private isAimingToggle = false;
   private aimTarget: { x: number; y: number; z: number; label: string; isEnemy: boolean } | null = null;
   private aimTargetScreen: { x: number; y: number } | null = null;
+  private activeCampaign: CampaignMission | null = null;
+  private campaignFightActive = false;
 
   private driveCamMode: DriveCameraMode = 'chase';
   private driveCamRelYaw = 0;
@@ -2789,9 +2791,14 @@ export class KtaGameEngine {
         value: ped.isPolice ? 180 : ped.isHostile ? 140 : 65,
       });
 
-      if ((this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack') && ped.isHostile) {
-        this.activeMission.progress += 1;
-        if (this.activeMission.progress >= this.activeMission.total) {
+      const mission = this.activeMission;
+      if (
+        mission &&
+        (mission.id === 'sweep' || mission.id === 'coop-hack' || this.campaignFightActive) &&
+        ped.isHostile
+      ) {
+        mission.progress += 1;
+        if (mission.progress >= mission.total) {
           this.completeMission();
         }
       }
@@ -3220,6 +3227,11 @@ export class KtaGameEngine {
     scene.index += 1;
     if (scene.index >= scene.lines.length) {
       this.storyScene = null;
+      const fight = this.activeCampaign?.gameplay;
+      if (fight) {
+        this.beginCampaignFight(fight);
+        return;
+      }
       this.completeMission();
       return;
     }
@@ -3251,6 +3263,8 @@ export class KtaGameEngine {
       this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw);
     });
     const lines = mission.lines({ characterId: this.character.id });
+    this.activeCampaign = mission;
+    this.campaignFightActive = false;
     this.activeMission = campaignMissionInfo(mission, lines);
     this.startStoryScene(lines);
     this.emitHud();
@@ -3275,6 +3289,30 @@ export class KtaGameEngine {
       title: { en: `Chapter 1: Meet ${partnerName}`, ar: `القصة 1: ميعاد مع ${partnerName}` },
       reward: 900,
     };
+  }
+
+  /**
+   * After a campaign scene: put the armed guards in the world and hand the
+   * player the objective the mission has been talking about. Uses the same
+   * hostile and kill machinery the Sweep and Co-op missions already use.
+   */
+  private beginCampaignFight(fight: CampaignGameplay) {
+    if (!this.activeMission) return;
+    for (let i = 0; i < fight.hostiles.count; i++) {
+      this.spawnSingleNpc(200 + i, {
+        isHostile: true,
+        nearX: fight.hostiles.x + (Math.random() - 0.5) * fight.hostiles.spread,
+        nearZ: fight.hostiles.z + (Math.random() - 0.5) * fight.hostiles.spread,
+      });
+    }
+    this.campaignFightActive = true;
+    this.activeMission.objective = fight.objective;
+    this.activeMission.progress = 0;
+    this.activeMission.total = fight.hostiles.count;
+    this.activeMission.timeLeft = fight.timeLimit ?? 0;
+    const banner = fight.startBanner;
+    if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+    this.emitHud();
   }
 
   private startMission(id: string) {
@@ -3526,6 +3564,8 @@ export class KtaGameEngine {
 
   private completeMission() {
     if (!this.activeMission) return;
+    this.activeCampaign = null;
+    this.campaignFightActive = false;
     const wasStory = Boolean(this.activeMission.isStory);
     const wasCoop = Boolean(this.activeMission.isCoop);
     const missionId = this.activeMission.id;
@@ -3587,6 +3627,8 @@ export class KtaGameEngine {
 
   private failMission(reason: string) {
     this.activeMission = null;
+    this.activeCampaign = null;
+    this.campaignFightActive = false;
     this.clearMissionMarkers();
     this.showBanner(reason, 'alert', 3.5);
     this.emitHud();

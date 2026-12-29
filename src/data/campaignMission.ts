@@ -23,6 +23,23 @@ export interface CampaignMission {
   cast: CampaignCast[];
   /** The lines, in play order. */
   lines: (ctx: CampaignContext) => ScriptLine[];
+  /**
+   * What the player does once the scene has played. Without this a campaign
+   * mission is only a scene, which is how 10-12 shipped at first.
+   */
+  gameplay?: CampaignGameplay;
+}
+
+/** The fight that follows a campaign scene, run with the engine's own machinery. */
+export interface CampaignGameplay {
+  /** Shown as the objective once the scene ends. */
+  objective: { en: string; ar: string };
+  /** Armed hostiles to take down, placed around a point in the world. */
+  hostiles: { count: number; x: number; z: number; spread: number };
+  /** Seconds on the clock once the fight starts; 0 means no clock. */
+  timeLimit?: number;
+  /** Said on the banner when the fight starts. */
+  startBanner?: { en: string; ar: string };
 }
 
 export interface CampaignContext {

@@ -124,4 +124,15 @@ export const MISSION_10: CampaignMission = {
     { key: 'mostashar', x: 279, z: -84, yaw: -Math.PI / 2 },
   ],
   lines: () => [MISSION_10_BRIDGE, MISSION_10_GATE, MISSION_10_AFTER_GATE, MISSION_10_BREACH].flat(),
+  // The gate the scene talks about: six guards, and the clock the design doc
+  // puts on the entry. The drones are still missing meshes.
+  gameplay: {
+    objective: {
+      en: 'Take down the six guards holding the tower gate',
+      ar: 'اتعامل مع الستة حرس اللي واقفين على بوابة البرج',
+    },
+    hostiles: { count: 6, x: 279, z: -84, spread: 20 },
+    timeLimit: 120,
+    startBanner: { en: 'Six guards on the gate. Go!', ar: 'ستة حرس على البوابة. يلا بينا!' },
+  },
 };
