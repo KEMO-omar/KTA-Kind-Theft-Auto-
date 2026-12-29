@@ -119,7 +119,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         <main className="relative z-10 flex flex-col items-center justify-center px-6 text-center max-w-3xl mx-auto">
           <div className="animate-logo-reveal mb-5">
             <img
-              src="/logo.png"
+              src={`${import.meta.env.BASE_URL}logo.png`}
               alt="Kind Theft Auto"
               className="w-60 sm:w-80 md:w-96 h-auto mx-auto drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
             />
@@ -204,7 +204,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between px-6 py-4 md:px-10 border-b border-white/10">
         <div className="flex items-center gap-4">
-          <img src="/logo.png" alt="KTA" className="h-10 w-auto" />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="KTA" className="h-10 w-auto" />
           <h1 className="font-display text-xl sm:text-2xl font-bold tracking-wide text-white">
             {t.chooseProtagonist}
           </h1>
