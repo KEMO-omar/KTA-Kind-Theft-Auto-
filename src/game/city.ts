@@ -2031,6 +2031,18 @@ export function buildCityWorld(
       color: 0xef4444,
     },
     {
+      id: 'name-in-file',
+      title: { en: 'A Name in a File', ar: 'اسم في ملف' },
+      description: {
+        en: 'Meet the officer outside Metro Police HQ.',
+        ar: 'قابل المأمور قدام مقر قيادة الشرطة.',
+      },
+      x: -28,
+      z: 76,
+      reward: 1600,
+      color: 0xf59e0b,
+    },
+    {
       id: 'stunt',
       title: { en: 'Bay Stunt Show', ar: 'عرض نطات الكورنيش' },
       description: { en: 'Land 2 vehicle ramp jumps at high speed!', ar: 'نط بعربية أو موتوسيكل مرتين من على الرامب!' },

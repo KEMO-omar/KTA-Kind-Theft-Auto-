@@ -56,6 +56,13 @@ import {
   loadCharacterModel,
 } from './characters';
 import { calculateLevel } from './saveSystem';
+import {
+  MISSION_9_BACKROOM,
+  MISSION_9_OFFICE,
+  SPEAKER_COLOR,
+  SPEAKER_NAME,
+  type ScriptLine,
+} from '../data/voiceLines';
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
 import { PlanarReflection } from './reflection';
@@ -341,6 +348,9 @@ export class KtaGameEngine {
   private bannerTimer = 0;
   private subtitle: DialogueSubtitle | null = null;
   private voices = new VoicePlayer();
+  /** A recorded story scene: who speaks next, and how long the current take runs. */
+  private storyScene: { lines: ScriptLine[]; index: number; timer: number } | null = null;
+  private storyActors: THREE.Group[] = [];
   private subtitleTimer = 0;
   private hudEmitTimer = 0;
   private autoSaveTimer = 0;
@@ -3088,6 +3098,66 @@ export class KtaGameEngine {
     }
   }
 
+  /** Put one of the story cast in the world, wearing his own clothes. */
+  private spawnStoryActor(key: string, x: number, z: number, yaw: number) {
+    const look = CHARACTER_LOOKS[key];
+    if (!look) return;
+    const rig = createCharacterMesh({
+      jacket: 0x33383c,
+      shirt: 0xdedbd2,
+      pants: 0x1e293b,
+      skin: 0xd49a6a,
+      hair: 0x111827,
+      sunglasses: false,
+      castShadow: true,
+    });
+    rig.group.position.set(x, 0, z);
+    rig.group.rotation.y = yaw;
+    this.scene.add(rig.group);
+    this.attachNpcModel(rig, look.modelId, look.height, undefined, look);
+    this.storyActors.push(rig.group);
+  }
+
+  /** Start a recorded scene: each line plays in order, then the mission ends. */
+  private startStoryScene(lines: ScriptLine[]) {
+    this.storyScene = { lines, index: -1, timer: 0.8 };
+  }
+
+  /** How long to hold a line nobody recorded, so it can be read. */
+  private readingTime(text: string): number {
+    return Math.min(4.6, Math.max(1.8, 1.2 + text.length * 0.055));
+  }
+
+  private tickStoryScene(dt: number) {
+    const scene = this.storyScene;
+    if (!scene) return;
+    scene.timer -= dt;
+    if (scene.timer > 0) return;
+    scene.index += 1;
+    if (scene.index >= scene.lines.length) {
+      this.storyScene = null;
+      this.completeMission();
+      return;
+    }
+    const line = scene.lines[scene.index];
+    const name = this.language === 'ar' ? SPEAKER_NAME[line.speaker].ar : SPEAKER_NAME[line.speaker].en;
+    const colour = SPEAKER_COLOR[line.speaker];
+    const read = this.readingTime(line.text);
+    this.speak(name, line.text, colour, read);
+    if (this.activeMission) this.activeMission.progress = scene.index + 1;
+
+    if (line.voice) {
+      // The take owns the timing: the next line waits for this one to finish.
+      const voice = line.voice;
+      void this.voices.play(voice.character, voice.line).then((seconds) => {
+        if (this.storyScene !== scene) return;
+        scene.timer = Math.max(1.1, seconds + 0.55);
+      });
+    } else {
+      scene.timer = read + 0.25;
+    }
+  }
+
   private startMission(id: string) {
     this.clearMissionMarkers();
     const partnerName = this.getPartnerName();
@@ -3159,6 +3229,32 @@ export class KtaGameEngine {
           4.5,
         );
       }
+      this.emitHud();
+      return;
+    }
+
+    if (id === 'name-in-file') {
+      // Mission 9, "A Name in a File": the officer hands over what he has, then
+      // Refa'i and Bilal talk it through. Every line is Kimo's own recording.
+      if (!this.storyActors.length) {
+        this.spawnStoryActor('tamer', -28.4, 78.2, Math.PI);
+        this.spawnStoryActor('refai', -26.6, 77.4, Math.PI * 0.85);
+        this.spawnStoryActor('bilal', -30.2, 77.6, -Math.PI * 0.85);
+      }
+      this.activeMission = {
+        id: 'name-in-file',
+        isStory: false,
+        title: { en: 'A Name in a File', ar: 'اسم في ملف' },
+        objective: {
+          en: 'Stand and listen: the officer, then Refa\'i and Bilal.',
+          ar: 'اقف واسمع: المأمور، وبعده رفاعي وبلال.',
+        },
+        progress: 0,
+        total: MISSION_9_OFFICE.length + MISSION_9_BACKROOM.length,
+        timeLeft: 0,
+        rewardCash: 1600,
+      };
+      this.startStoryScene([...MISSION_9_OFFICE, ...MISSION_9_BACKROOM]);
       this.emitHud();
       return;
     }
@@ -3749,6 +3845,8 @@ export class KtaGameEngine {
       this.subtitleTimer -= dt;
       if (this.subtitleTimer <= 0) this.subtitle = null;
     }
+
+    this.tickStoryScene(dt);
 
     for (const atm of this.city.atms) {
       if (atm.cooldown > 0) atm.cooldown = Math.max(0, atm.cooldown - dt);

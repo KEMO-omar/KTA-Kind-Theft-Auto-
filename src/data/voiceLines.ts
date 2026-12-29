@@ -1,69 +1,147 @@
 import type { VoiceCharacterId } from '../game/voices';
 
 /**
- * Recorded dialogue as scenes use it.
+ * The recorded scenes, line by line.
  *
- * Kimo recorded every line himself. The orders below are his: who speaks, in
- * what order, in which mission. A scene plays them by walking its list, so the
- * recording and the scene cannot drift apart without this file changing.
- *
- * Kimo and Abqarino are not in here. Their voices are generated elsewhere, and
- * no recorded take should ever be attached to one of their lines.
+ * Text comes from Kimo's own script. A line with `voice` is one of his takes and
+ * its length drives the scene; a line without one (Kimo, Abqarino) is text only
+ * and is held for a readable moment. Recorded takes are never attached to Kimo
+ * or Abqarino.
  */
 
-export interface VoiceTurn {
-  character: VoiceCharacterId;
-  line: number;
-  /** Mission this scene belongs to, for the mission builder. */
-  mission: number;
+export type ScriptSpeaker = 'kimo' | 'abqarino' | VoiceCharacterId;
+
+export interface ScriptLine {
+  speaker: ScriptSpeaker;
+  text: string;
+  voice?: { character: VoiceCharacterId; line: number };
 }
 
-const t = (character: VoiceCharacterId, line: number, mission: number): VoiceTurn => ({ character, line, mission });
+const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
+const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
+const said = (character: VoiceCharacterId, line: number, text: string): ScriptLine => ({
+  speaker: character,
+  text,
+  voice: { character, line },
+});
 
-/** Mission 9, "A Name in a File" - Refa'i and Bilal, sixteen lines alternating. */
-export const SCENE_REFAI_M9: VoiceTurn[] = [
-  t('rafai', 1, 9),
-  t('bilal', 1, 9),
-  t('rafai', 2, 9),
-  t('bilal', 2, 9),
-  t('rafai', 3, 9),
-  t('bilal', 3, 9),
-  t('rafai', 4, 9),
-  t('bilal', 4, 9),
-  t('rafai', 5, 9),
-  t('bilal', 5, 9),
-  t('rafai', 6, 9),
-  t('bilal', 6, 9),
-  t('rafai', 7, 9),
-  t('rafai', 8, 9),
-  t('bilal', 7, 9),
-  t('rafai', 9, 9),
+/** Mission 9, first half: the officer's office at the police HQ, at night. */
+export const MISSION_9_OFFICE: ScriptLine[] = [
+  abq('الدورية رجعت تلف. عندك دقيقتين.'),
+  kimo('الملف في إيدي.'),
+  abq('والإنذار اللي في السقف؟'),
+  kimo('بيعد. مش بيرن.'),
+  abq('لسه. الفرق ثانية.'),
+  said('tamer', 1, 'إنت اللي فتحت الدرج؟'),
+  kimo('أنا.'),
+  said('tamer', 2, 'الدرج ده مش بتاعي.'),
+  kimo('طب بتاع مين؟'),
+  said('tamer', 3, 'بتاع اللي دفع تمنه.'),
+  kimo('فيه اسمك؟'),
+  said('tamer', 4, 'قعد تلات سنين في الدرج. أنا مش زعلان إنه مشي.'),
+  kimo('ولو حد سألك؟'),
+  said('tamer', 5, 'هقول مفيش حاجة حصلت. ده اللي بقوله كل ليلة.'),
+  kimo('وأنا؟'),
+  said('tamer', 6, 'إنت مش هنا.'),
+  said('tamer', 7, 'أنا مش سايبك. أنا مش شايفك. اقفل الدرج وراك.'),
+  kimo('ليه سايبني أطلع؟'),
 ];
 
-/** Mission 10, "The Gate" - the Counsellor alone. */
-export const SCENE_MOSTASHAR_M10: VoiceTurn[] = Array.from({ length: 10 }, (_, i) => t('mostashar', i + 1, 10));
-
-/** Mission 11, "The Last Round" - the Counsellor with Kimo, then Selim. */
-export const SCENE_TOWER_M11: VoiceTurn[] = [
-  ...Array.from({ length: 9 }, (_, i) => t('mostashar', i + 11, 11)),
-  ...Array.from({ length: 7 }, (_, i) => t('selim', i + 1, 11)),
+/** Mission 9, second half: the room behind the paper shop, after midnight. */
+export const MISSION_9_BACKROOM: ScriptLine[] = [
+  said('rafai', 1, 'الملف مشي من القسم؟'),
+  said('bilal', 1, 'قبل نص ساعة.'),
+  said('rafai', 2, 'ونص ساعة قعدت فين؟'),
+  said('bilal', 2, 'جيت على طول.'),
+  said('rafai', 3, 'أنا دفعت في الملف ده تمن مطبعتين.'),
+  said('bilal', 3, 'أنا هجيبه.'),
+  said('rafai', 4, 'إنت هتجيب ورق من قسم شرطة؟'),
+  said('bilal', 4, 'عندي ناس هناك.'),
+  said('rafai', 5, 'عندك ناس بتاخد. مفيش حد فيهم بيدي.'),
+  said('bilal', 5, 'أقول للحاج؟'),
+  said('rafai', 6, 'الحاج بيسأل عن الأرض. أنا اللي هسأل عن الملف.'),
+  said('bilal', 6, 'واللي في الملف؟'),
+  said('rafai', 7, 'اللي في الملف دفع. إنت شوفت حد دفع وزعل؟'),
+  said('rafai', 8, 'اقفله بالفلوس. الدم بيغلي الورق.'),
+  said('bilal', 7, 'والكاميرات اللي في المطبعة؟'),
+  said('rafai', 9, 'شوف مين شاف الكاميرات. وأنا عايز أعرف قبل القسم يعرف.'),
 ];
 
-/** Mission 9, "A Name in a File" - Tamer's own seven lines. */
-export const SCENE_TAMER_M9: VoiceTurn[] = Array.from({ length: 7 }, (_, i) => t('tamer', i + 1, 9));
+/** Mission 10: the tower gate on Palm Island, at night. */
+export const MISSION_10_GATE: ScriptLine[] = [
+  said('mostashar', 1, 'مساء الخير. حضرتك مين؟'),
+  kimo('مش مهم.'),
+  said('mostashar', 2, 'بالعكس. أنا بكتب الأسماء.'),
+  kimo('افتح البوابة.'),
+  said('mostashar', 3, 'البوابة مش بتاعتي. أنا مستشار.'),
+  kimo('طب إنت واقف هنا ليه؟'),
+  said('mostashar', 4, 'عشان أقولك إنها مقفولة.'),
+  kimo('وأنا هفتحها.'),
+  said(
+    'mostashar',
+    5,
+    'إفتح. بس اللي هيفتح البوابة دي هيتحاسب على كل حاجة وراها. من الحديد لحد آخر دور.',
+  ),
+  kimo('أنا مش جاي أتحاسب.'),
+  said('mostashar', 6, 'كله جاي يخبّط. مفيش حد جاي يقرا.'),
+  said('mostashar', 7, 'أنا معايا سيديهات.'),
+  kimo('سيديهات إيه؟'),
+  said('mostashar', 8, 'الجزيرة دي كلها. كل عقد، وكل تصريح، وكل حاجة ممكن تتحبس عليها.'),
+  kimo('والحرس؟'),
+  said('mostashar', 9, 'الحرس بيتأجر. الورق هو اللي بيفضل.'),
+  kimo('هبعتلك حد يقراهم.'),
+  said('mostashar', 10, 'ابعت. أنا مش مستعجل.'),
+];
 
-/** Every recorded line, keyed by mission, for the mission builder. */
-export const VOICE_BY_MISSION: Record<number, VoiceTurn[]> = {
-  9: [...SCENE_TAMER_M9, ...SCENE_REFAI_M9],
-  10: SCENE_MOSTASHAR_M10,
-  11: SCENE_TOWER_M11,
-};
+/** Mission 11: the top floor of the Palm Tower, before dawn. */
+export const MISSION_11_TOWER: ScriptLine[] = [
+  said('mostashar', 11, 'وصلت قبل الخمس دقايق.'),
+  kimo('عندي الملف.'),
+  said('mostashar', 12, 'شوفته.'),
+  kimo('وعندي التسجيل.'),
+  said('mostashar', 13, 'شوفته.'),
+  kimo('يبقى إنت عارف.'),
+  said('mostashar', 14, 'الاسم مكتوب. إنت عايز حد يصدقه.'),
+  kimo('أنا مش جاي أسمع كلام.'),
+  said('mostashar', 15, 'الحاج مش بيتكلم كتير.'),
+  kimo('وأنا مش جاي أتكلم.'),
+  said('mostashar', 16, 'عشان كده إحنا بنتكلم.'),
+  said('mostashar', 17, 'أنا معايا سيديهات.'),
+  kimo('إنت كل مرة.'),
+  said('mostashar', 18, 'كل مرة. لأن كل مرة بتفرق.'),
+  kimo('الهليكوبتر مستنياك.'),
+  said('mostashar', 19, 'خد وقتك. إحنا معانا وقت. إنت اللي معندكش.'),
+  said('selim', 1, 'إنت كيمو.'),
+  kimo('عارف اسمي؟'),
+  said('selim', 2, 'أنا عارف كل اللي في الملف.'),
+  said('selim', 3, 'البرج ده بني في تلات سنين. الأرض اللي تحته، أنا استنيت عليها عشرين.'),
+  kimo('والكافيه كان واقف عليها.'),
+  said('selim', 4, 'وأنا استنيت. ده الفرق بينا.'),
+  kimo('معايا اللي في الملف.'),
+  said('selim', 5, 'وريه لمين؟'),
+  kimo('للمحكمة.'),
+  said('selim', 6, 'المحكمة بتفتح الصبح. أنا هكون هناك قبلها.'),
+  said('selim', 7, 'خد الورق معاك. أنا مش محتاج أشيله.'),
+];
 
 /** Speaker names as the subtitle shows them. */
-export const VOICE_SPEAKER: Record<VoiceCharacterId, { en: string; ar: string }> = {
+export const SPEAKER_NAME: Record<ScriptSpeaker, { en: string; ar: string }> = {
+  kimo: { en: 'Kimo', ar: 'كيمو' },
+  abqarino: { en: 'Abqarino', ar: 'عبقرينو' },
   tamer: { en: 'Tamer El-Gayyar', ar: 'تامر الجيار' },
-  rafai: { en: "Master Refa'i", ar: 'المعلم رفاعي' },
+  rafai: { en: "Master Refa'i", ar: 'رفاعي الدسوقي' },
   mostashar: { en: 'The Counsellor', ar: 'سيادة المستشار' },
-  selim: { en: 'Haj Selim', ar: 'الحاج سليم' },
+  selim: { en: 'Haj Selim', ar: 'سليم الأنصاري' },
   bilal: { en: 'Bilal', ar: 'بلال' },
+};
+
+/** Subtitle colour per speaker, matching how each one is drawn in the city. */
+export const SPEAKER_COLOR: Record<ScriptSpeaker, string> = {
+  kimo: '#f59e0b',
+  abqarino: '#14b8a6',
+  tamer: '#94a3b8',
+  rafai: '#a16207',
+  mostashar: '#b45309',
+  selim: '#334155',
+  bilal: '#7f1d1d',
 };

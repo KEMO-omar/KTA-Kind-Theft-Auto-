@@ -442,15 +442,38 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
     const chest = root.getObjectByName('Chest') ?? root.getObjectByName('Spine');
     if (chest) {
       const cs = boneScaleOf(chest);
-      const mat = new THREE.MeshStandardMaterial({ color: props.shmagh, roughness: 0.95, side: THREE.DoubleSide });
-      // One length over the left shoulder and one hanging down the back.
-      const over = new THREE.Mesh(new THREE.BoxGeometry(0.13 / cs, 0.34 / cs, 0.03 / cs), mat);
-      over.position.set(-0.1 / cs, 0.14 / cs, 0.06 / cs);
-      over.rotation.z = 0.16;
-      chest.add(over);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.15 / cs, 0.42 / cs, 0.03 / cs), mat);
-      back.position.set(-0.12 / cs, 0.02 / cs, -0.1 / cs);
-      back.rotation.z = 0.1;
+      const mat = new THREE.MeshStandardMaterial({
+        color: props.shmagh,
+        roughness: 0.96,
+        side: THREE.DoubleSide,
+      });
+      // A shmagh is cloth: a folded band over the shoulder and two lengths
+      // hanging off it, bent rather than flat, so it does not read as a plank.
+      const strip = (width: number, length: number, folds: number) => {
+        const geo = new THREE.PlaneGeometry(width / cs, length / cs, 1, 8);
+        const pos = geo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          const t = (y + length / cs / 2) / (length / cs);
+          pos.setZ(i, Math.sin(t * Math.PI * folds) * (width / cs) * 0.22);
+          pos.setX(i, pos.getX(i) * (1 - t * 0.12));
+        }
+        geo.computeVertexNormals();
+        return new THREE.Mesh(geo, mat);
+      };
+      const overShoulder = strip(0.16, 0.3, 1);
+      overShoulder.position.set(-0.09 / cs, 0.16 / cs, 0.02 / cs);
+      overShoulder.rotation.set(-1.15, 0.1, 0.22);
+      chest.add(overShoulder);
+
+      const front = strip(0.17, 0.62, 2);
+      front.position.set(-0.12 / cs, -0.12 / cs, 0.09 / cs);
+      front.rotation.set(-0.12, 0.12, 0.1);
+      chest.add(front);
+
+      const back = strip(0.19, 0.5, 1);
+      back.position.set(-0.1 / cs, -0.06 / cs, -0.11 / cs);
+      back.rotation.set(0.16, -0.1, 0.06);
       chest.add(back);
     }
   }
