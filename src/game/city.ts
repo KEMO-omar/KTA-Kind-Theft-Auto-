@@ -112,6 +112,7 @@ export interface BuiltCity {
   lampBulbMats: THREE.MeshStandardMaterial[];
   buildingMats: THREE.MeshStandardMaterial[];
   neonMats: THREE.MeshStandardMaterial[];
+  windowLitMat: THREE.MeshStandardMaterial;
   lods: THREE.LOD[];
   flagUniforms: Array<{ value: number }>;
   waterMesh: THREE.Mesh;
@@ -152,6 +153,7 @@ export function buildCityWorld(
   const garagePads: GaragePad[] = [];
   const lampBulbMats: THREE.MeshStandardMaterial[] = [];
   const neonMats: THREE.MeshStandardMaterial[] = [];
+  let windowLitMat: THREE.MeshStandardMaterial = null as unknown as THREE.MeshStandardMaterial;
   const lods: THREE.LOD[] = [];
   const flagUniforms: Array<{ value: number }> = [];
   const glowMeshes: THREE.Object3D[] = [];
@@ -173,6 +175,33 @@ export function buildCityWorld(
       }),
     ),
   );
+
+  // Real brick / stone walls, one material per wall type. UVs are scaled per
+  // building from the material's real tile size, so the grain stays physical.
+  const wallMats = textures.walls.map((w, i) =>
+    pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: w.map,
+        normalMap: useNormals ? w.normalMap : null,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughnessMap: useNormals ? w.roughnessMap : null,
+        roughness: 0.92,
+        metalness: 0.02,
+        color: new THREE.Color().setHSL(0.08 + i * 0.02, 0.05 + i * 0.03, 0.62 + i * 0.04),
+      }),
+    ),
+  );
+  const wallTiles = [1.389, 1.389, 2.0, 1.6];
+  const makeWallBox = (w: number, h: number, d: number, idx: number) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+    const tile = wallTiles[idx % wallTiles.length];
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * (w / tile), uv.getY(i) * (h / tile));
+    }
+    uv.needsUpdate = true;
+    return geo;
+  };
 
   // Per-building tints: clones share the facade textures but shift colour and
   // window glow so a street does not read as one repeated block.
@@ -245,9 +274,10 @@ export function buildCityWorld(
     new THREE.MeshStandardMaterial({
       map: textures.roadH,
       normalMap: useNormals ? textures.roadHNormal : null,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: useNormals ? textures.roadHRough : null,
-      roughness: 0.92,
+      roughness: 0.78,
+      color: new THREE.Color(0xc9ccd2),
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -256,9 +286,10 @@ export function buildCityWorld(
     new THREE.MeshStandardMaterial({
       map: textures.roadV,
       normalMap: useNormals ? textures.roadVNormal : null,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: useNormals ? textures.roadVRough : null,
-      roughness: 0.92,
+      roughness: 0.78,
+      color: new THREE.Color(0xc9ccd2),
       polygonOffset: true,
       polygonOffsetFactor: -1,
     }),
@@ -267,9 +298,10 @@ export function buildCityWorld(
     new THREE.MeshStandardMaterial({
       map: textures.intersection,
       normalMap: useNormals ? textures.intersectionNormal : null,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: useNormals ? textures.intersectionRough : null,
-      roughness: 0.92,
+      roughness: 0.78,
+      color: new THREE.Color(0xc9ccd2),
       polygonOffset: true,
       polygonOffsetFactor: -2,
     }),
@@ -340,16 +372,18 @@ export function buildCityWorld(
       normalMap: useNormals ? textures.sidewalkNormal : null,
       normalScale: new THREE.Vector2(0.6, 0.6),
       roughnessMap: useNormals ? textures.sidewalkRough : null,
-      roughness: 0.9,
+      roughness: 0.95,
+      color: new THREE.Color(0x9fa4a6),
     }),
   );
   const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }));
   const grassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
-      map: withRepeat(textures.grass, 16, 16),
-      normalMap: useNormals ? withRepeat(textures.grassNormal, 16, 16) : null,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.92,
+      map: withRepeat(textures.grass, 22, 22),
+      normalMap: useNormals ? withRepeat(textures.grassNormal, 22, 22) : null,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.94,
+      color: new THREE.Color(0xd7dcc8),
     }),
   );
   const roofMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
@@ -809,7 +843,7 @@ export function buildCityWorld(
           ringMesh: ring,
         });
 
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(16, 26, 20), buildingMats[0]);
+        const mesh = new THREE.Mesh(makeWallBox(16, 26, 20, 0), wallMats[0]);
         mesh.position.set(bx + 10, 0.2 + 13, bz + 4);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -850,7 +884,7 @@ export function buildCityWorld(
           ringMesh: ring,
         });
 
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(15, 22, 24), buildingMats[2]);
+        const mesh = new THREE.Mesh(makeWallBox(15, 22, 24, 2), wallMats[2]);
         mesh.position.set(bx - 10, 0.2 + 11, bz + 3);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -942,7 +976,7 @@ export function buildCityWorld(
           }),
         );
 
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(30, 28, 15), buildingMats[1]);
+        const tower = new THREE.Mesh(makeWallBox(30, 28, 15, 1), wallMats[1]);
         tower.position.set(bx, 0.2 + 14, bz + 9);
         tower.castShadow = true;
         tower.receiveShadow = true;
@@ -1000,7 +1034,8 @@ export function buildCityWorld(
 
       subLayouts.forEach((b, bIdx) => {
         const matIdx = (ix * 5 + iz * 3 + bIdx * 7) % buildingMats.length;
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), buildingMats[matIdx]);
+        const wallIdx = matIdx % wallMats.length;
+        const mesh = new THREE.Mesh(makeWallBox(b.w, b.h, b.d, wallIdx), wallMats[wallIdx]);
         mesh.position.set(bx + b.dx, 0.2 + b.h / 2, bz + b.dz);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -1184,6 +1219,84 @@ export function buildCityWorld(
     missionSpots.push({ ...mc, ringMesh });
   });
 
+
+  // ---------------------------------------------------------------------------
+  // Windows: instanced quads on every building face, split into unlit glass and
+  // lit rooms. This is what gives the facades depth now that the walls are real
+  // brick instead of a painted window grid.
+  // ---------------------------------------------------------------------------
+  {
+    const glassMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.windowDark,
+        color: 0xffffff,
+        metalness: 0.45,
+        roughness: 0.14,
+        envMapIntensity: 1.3,
+      }),
+    );
+    const litMat = pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.windowLit,
+        emissiveMap: textures.windowLit,
+        emissive: new THREE.Color(0xffe3b0),
+        emissiveIntensity: 0.55,
+        roughness: 0.3,
+        metalness: 0.1,
+      }),
+    );
+    windowLitMat = litMat;
+
+    const winGeo = pool.trackGeo(new THREE.PlaneGeometry(1.9, 2.2));
+    const placements: Array<{ x: number; y: number; z: number; ry: number; lit: boolean }> = [];
+    const hash = (a: number, b: number) => {
+      const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+
+    buildings.forEach((b, bi) => {
+      if (b.h < 4) return;
+      const floors = Math.max(1, Math.floor((b.h - 3.2) / 3.4));
+      const colsX = Math.max(1, Math.floor((b.w - 1.6) / 2.7));
+      const colsZ = Math.max(1, Math.floor((b.d - 1.6) / 2.7));
+      for (let f = 0; f < floors; f++) {
+        const y = 3.2 + f * 3.4;
+        for (let c = 0; c < colsX; c++) {
+          const x = b.x - b.w / 2 + 1.5 + c * ((b.w - 3) / Math.max(1, colsX - 1 || 1));
+          for (const sign of [1, -1]) {
+            placements.push({ x, y, z: b.z + sign * (b.d / 2 + 0.06), ry: sign > 0 ? 0 : Math.PI, lit: hash(bi * 3 + c, f * 5) > 0.42 });
+          }
+        }
+        for (let c = 0; c < colsZ; c++) {
+          const z = b.z - b.d / 2 + 1.5 + c * ((b.d - 3) / Math.max(1, colsZ - 1 || 1));
+          for (const sign of [1, -1]) {
+            placements.push({ x: b.x + sign * (b.w / 2 + 0.06), y, z, ry: sign > 0 ? Math.PI / 2 : -Math.PI / 2, lit: hash(bi + 99, f + c) > 0.45 });
+          }
+        }
+      }
+    });
+
+    const lit = placements.filter((p) => p.lit);
+    const dark = placements.filter((p) => !p.lit);
+    const winDummy = new THREE.Object3D();
+    const buildWindows = (list: typeof placements, material: THREE.Material) => {
+      if (!list.length) return;
+      const inst = new THREE.InstancedMesh(winGeo, material, list.length);
+      list.forEach((p, i) => {
+        winDummy.position.set(p.x, p.y, p.z);
+        winDummy.rotation.set(0, p.ry, 0);
+        winDummy.scale.set(1, 1, 1);
+        winDummy.updateMatrix();
+        inst.setMatrixAt(i, winDummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      inst.castShadow = false;
+      inst.receiveShadow = false;
+      scene.add(inst);
+    };
+    buildWindows(lit, litMat);
+    buildWindows(dark, glassMat);
+  }
 
   // ---------------------------------------------------------------------------
   // Road decals: crosswalks, manhole covers, skid marks. One InstancedMesh per
@@ -1474,6 +1587,7 @@ export function buildCityWorld(
     lampBulbMats,
     buildingMats,
     neonMats,
+    windowLitMat,
     lods,
     flagUniforms,
     waterMesh,

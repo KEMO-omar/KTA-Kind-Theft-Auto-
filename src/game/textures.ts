@@ -54,6 +54,9 @@ export interface CityTextures {
   grassTuft: THREE.CanvasTexture;
   paintDecal: THREE.CanvasTexture;
   lanePaint: THREE.CanvasTexture;
+  windowLit: THREE.CanvasTexture;
+  windowDark: THREE.CanvasTexture;
+  walls: Array<{ map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }>;
   roadHRough: THREE.CanvasTexture;
   roadVRough: THREE.CanvasTexture;
   intersectionRough: THREE.CanvasTexture;
@@ -417,6 +420,37 @@ function makeIntersectionCanvas(): HTMLCanvasElement {
   return c;
 }
 
+/** Window: dark frame, glass with a soft sky gradient and a mullion cross. */
+function makeWindowCanvas(lit: boolean): HTMLCanvasElement {
+  const w = 64;
+  const h = 96;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#2a2622';
+  ctx.fillRect(0, 0, w, h);
+  const glass = ctx.createLinearGradient(0, 0, 0, h);
+  if (lit) {
+    glass.addColorStop(0, '#fff3d0');
+    glass.addColorStop(0.55, '#ffd89a');
+    glass.addColorStop(1, '#c98b4a');
+  } else {
+    glass.addColorStop(0, '#5b7387');
+    glass.addColorStop(0.45, '#2c3a48');
+    glass.addColorStop(1, '#131a22');
+  }
+  ctx.fillStyle = glass;
+  ctx.fillRect(5, 5, w - 10, h - 10);
+  ctx.fillStyle = '#2a2622';
+  ctx.fillRect(w / 2 - 1.5, 5, 3, h - 10);
+  ctx.fillRect(5, h * 0.42, w - 10, 3);
+  // Sill highlight.
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(4, h - 6, w - 8, 2);
+  return c;
+}
+
 /** Lane paint: white road marking with the paint scrubbed away in places. */
 function makeLanePaintCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -506,15 +540,38 @@ function makeSidewalkCanvas(): HTMLCanvasElement {
 
 function makeGrassCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#2d5a36';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 650; i++) {
-    const g = 75 + (i % 45);
-    ctx.fillStyle = `rgb(36, ${g}, 44)`;
-    ctx.fillRect(Math.random() * 128, Math.random() * 128, 3, 3);
+  // Base: mown turf, mid green with a slight yellow cast.
+  ctx.fillStyle = '#4a6b3a';
+  ctx.fillRect(0, 0, 256, 256);
+  // Broad tonal patches so the lawn is not one flat colour.
+  for (let i = 0; i < 90; i++) {
+    const r = 18 + Math.random() * 40;
+    const g = ctx.createRadialGradient(Math.random() * 256, Math.random() * 256, 0, 0, 0, r);
+    const tone = Math.random();
+    const col = tone > 0.55 ? '91,122,62' : tone > 0.25 ? '62,88,48' : '108,133,70';
+    g.addColorStop(0, `rgba(${col},0.35)`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  // Individual blades: short strokes, lighter and darker greens, never black.
+  for (let i = 0; i < 2600; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const len = 2 + Math.random() * 4;
+    const t = Math.random();
+    const r = Math.round(58 + t * 52);
+    const g = Math.round(88 + t * 58);
+    const b = Math.round(40 + t * 34);
+    ctx.strokeStyle = `rgba(${r},${g},${b},0.75)`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (Math.random() - 0.5) * 1.6, y - len);
+    ctx.stroke();
   }
   return c;
 }
@@ -575,6 +632,40 @@ function makeRoofTileCanvas(): HTMLCanvasElement {
     for (let x = y % 32 === 0 ? 0 : 8; x < 128; x += 16) {
       ctx.fillStyle = '#c2410c';
       ctx.fillRect(x + 2, y + 4, 12, 10);
+    }
+  }
+  return c;
+}
+
+function makeBrickCanvas(base: string, mortar: string, seed: number): HTMLCanvasElement {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const rng = makeRng(seed);
+  ctx.fillStyle = mortar;
+  ctx.fillRect(0, 0, size, size);
+  const rows = 8;
+  const bh = size / rows;
+  const bw = size / 4;
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 0 ? 0 : bw / 2;
+    for (let b = -1; b < 5; b++) {
+      const x = b * bw + offset;
+      const y = r * bh;
+      const shade = 0.85 + rng() * 0.3;
+      ctx.fillStyle = base;
+      ctx.globalAlpha = 1;
+      ctx.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+      ctx.fillStyle = `rgba(0,0,0,${0.05 + rng() * 0.18})`;
+      ctx.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+      ctx.fillStyle = `rgba(255,255,255,${0.03 + rng() * 0.06})`;
+      ctx.fillRect(x + 1.5, y + 1.5, bw - 3, 2);
+      ctx.globalAlpha = shade > 1.05 ? 0.06 : 0;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+      ctx.globalAlpha = 1;
     }
   }
   return c;
@@ -807,7 +898,8 @@ function attachFileTexture(tex: THREE.Texture, spec: FileTextureSpec) {
 }
 
 export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures {
-  const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1);
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+  const anisoHigh = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
   let disposed = false;
 
   const facadeConfigs = [
@@ -1057,7 +1149,36 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   grassTuft.anisotropy = aniso;
   grassTuft.needsUpdate = true;
   const paintDecal = finalizeTexture(makePaintDecalCanvas(), aniso, true, 1, 1);
+  // Wall material sets: real brick/stone textures when present, procedural
+  // brick as the fallback. UVs are scaled per building, so repeat stays 1.
+  const wallSpecs: Array<{ file: string; base: string; mortar: string; seed: number; tile: number }> = [
+    { file: '/tex/walls/brick-wall-red', base: '#8a3a2a', mortar: '#c9b8a4', seed: 11, tile: 1.389 },
+    { file: '/tex/walls/brick-wall-aged', base: '#6b4030', mortar: '#b9a894', seed: 23, tile: 1.389 },
+    { file: '/tex/walls/stone-floor', base: '#9a9488', mortar: '#6f6a60', seed: 37, tile: 2.0 },
+    { file: '/tex/walls/brick-pavers-grey', base: '#8c8f92', mortar: '#b6b8ba', seed: 51, tile: 1.6 },
+  ];
+  const walls = wallSpecs.map((spec) => {
+    const canvas = makeBrickCanvas(spec.base, spec.mortar, spec.seed);
+    const map = finalizeTexture(canvas, aniso, true, 1, 1);
+    const normalMap = finalizeTexture(normalMapFromCanvas(canvas, 2.4), aniso, false, 1, 1);
+    const roughnessMap = finalizeTexture(roughnessFromCanvas(canvas, 0.6, 0.95), aniso, false, 1, 1);
+    const suffix = (name: string) => `${spec.file}-${name}.jpg`;
+    attachFileTexture(map, { url: suffix('diffuse'), tileMeters: spec.tile, surface: [spec.tile, spec.tile], fallbackRepeat: [1, 1] });
+    attachFileTexture(normalMap, { url: suffix('normal'), tileMeters: spec.tile, surface: [spec.tile, spec.tile], fallbackRepeat: [1, 1] });
+    attachFileTexture(roughnessMap, { url: suffix('roughness'), tileMeters: spec.tile, surface: [spec.tile, spec.tile], fallbackRepeat: [1, 1] });
+    map.repeat.set(1, 1);
+    normalMap.repeat.set(1, 1);
+    roughnessMap.repeat.set(1, 1);
+    return { map, normalMap, roughnessMap };
+  });
+
   const lanePaint = finalizeTexture(makeLanePaintCanvas(), aniso, true, 1, 1);
+  const windowLit = finalizeTexture(makeWindowCanvas(true), aniso, true, 1, 1);
+  const windowDark = finalizeTexture(makeWindowCanvas(false), aniso, true, 1, 1);
+  windowLit.wrapS = THREE.ClampToEdgeWrapping;
+  windowLit.wrapT = THREE.ClampToEdgeWrapping;
+  windowDark.wrapS = THREE.ClampToEdgeWrapping;
+  windowDark.wrapT = THREE.ClampToEdgeWrapping;
   lanePaint.wrapS = THREE.ClampToEdgeWrapping;
   lanePaint.wrapT = THREE.ClampToEdgeWrapping;
   const makeRough = (canvas: HTMLCanvasElement) =>
@@ -1074,7 +1195,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   const roadSpec = (tex: THREE.Texture, suffix: string) =>
     attachFileTexture(tex, {
       url: `${asphalt}-${suffix}.jpg`,
-      tileMeters: 2.08,
+      tileMeters: 3.4,
       surface: [44, 12],
       fallbackRepeat: [1, 1],
     });
@@ -1084,21 +1205,24 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   roadSpec(roadV, 'diffuse');
   roadSpec(roadVNormal, 'normal');
   roadSpec(roadVRough, 'roughness');
+  [roadH, roadV, intersection, roadHNormal, roadVNormal, intersectionNormal, roadHRough, roadVRough, intersectionRough, sidewalk, sidewalkNormal].forEach(
+    (t) => (t.anisotropy = anisoHigh),
+  );
   attachFileTexture(intersection, {
     url: `${asphalt}-diffuse.jpg`,
-    tileMeters: 2.08,
+    tileMeters: 3.4,
     surface: [12, 12],
     fallbackRepeat: [1, 1],
   });
   attachFileTexture(intersectionNormal, {
     url: `${asphalt}-normal.jpg`,
-    tileMeters: 2.08,
+    tileMeters: 3.4,
     surface: [12, 12],
     fallbackRepeat: [1, 1],
   });
   attachFileTexture(intersectionRough, {
     url: `${asphalt}-roughness.jpg`,
-    tileMeters: 2.08,
+    tileMeters: 3.4,
     surface: [12, 12],
     fallbackRepeat: [1, 1],
   });
@@ -1148,6 +1272,13 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     grassTuft.dispose();
     paintDecal.dispose();
     lanePaint.dispose();
+    windowLit.dispose();
+    windowDark.dispose();
+    walls.forEach((w) => {
+      w.map.dispose();
+      w.normalMap.dispose();
+      w.roughnessMap.dispose();
+    });
     roadHRough.dispose();
     roadVRough.dispose();
     intersectionRough.dispose();
@@ -1187,6 +1318,9 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     grassTuft,
     paintDecal,
     lanePaint,
+    windowLit,
+    windowDark,
+    walls,
     roadHRough,
     roadVRough,
     intersectionRough,

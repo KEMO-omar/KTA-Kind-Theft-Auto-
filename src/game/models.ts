@@ -52,6 +52,7 @@ export class ModelAssetPool {
   public shadowMat: THREE.MeshBasicMaterial;
   public trunkMat: THREE.MeshStandardMaterial;
   public palmLeafMat: THREE.MeshStandardMaterial;
+  public palmLeafLightMat: THREE.MeshStandardMaterial;
   public canopyMat: THREE.MeshStandardMaterial;
   public redHydrantMat: THREE.MeshStandardMaterial;
   public trashMat: THREE.MeshStandardMaterial;
@@ -93,6 +94,7 @@ export class ModelAssetPool {
     this.trunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x78553a, roughness: 0.9 }));
     this.palmLeafMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x2f855a, roughness: 0.65, side: THREE.DoubleSide }));
     this.canopyMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.78 }));
+    this.palmLeafLightMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x4f9d6a, roughness: 0.6 }));
     this.redHydrantMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.4 }));
     this.trashMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65 }));
     this.coneOrangeMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 }));
@@ -301,6 +303,27 @@ export function createAspectTexturedPlane(
   return mesh;
 }
 
+/** Pull a box's top face in so a slab reads as a tapered body instead of a brick. */
+function taperBox(
+  geo: THREE.BufferGeometry,
+  opts: { topX?: number; topZ?: number; topShiftZ?: number; bottomX?: number },
+) {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const { topX = 1, topZ = 1, topShiftZ = 0, bottomX = 1 } = opts;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const t = y > 0 ? 1 : 0;
+    const sx = t ? topX : bottomX;
+    pos.setX(i, x * sx);
+    pos.setZ(i, z * (t ? topZ : 1) + (t ? topShiftZ : 0));
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createVehicleMesh(
   kind: VehicleKind,
   primaryColor: number,
@@ -311,10 +334,12 @@ export function createVehicleMesh(
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: kind === 'police' ? 0x0f172a : kind === 'taxi' ? 0xfacc15 : primaryColor,
-    roughness: 0.18,
-    metalness: 0.58,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.1,
+    roughness: 0.24,
+    metalness: 0.38,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.15,
+    reflectivity: 1.0,
   });
 
   applyEdgeWear(bodyMat as unknown as THREE.MeshStandardMaterial, 0.4);
@@ -418,13 +443,23 @@ export function createVehicleMesh(
   const chassisY = isSuv ? 0.78 : 0.56;
 
   // Main Chassis & Sculpted Hood
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyL), bodyMat);
+  const chassisGeo = taperBox(new THREE.BoxGeometry(bodyW, bodyH, bodyL), {
+    topX: 0.94,
+    topZ: 0.92,
+    bottomX: 0.86,
+  });
+  const chassis = new THREE.Mesh(chassisGeo, bodyMat);
   chassis.position.y = chassisY;
   chassis.castShadow = true;
   chassis.receiveShadow = true;
   group.add(chassis);
 
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.92, 0.1, bodyL * 0.34), bodyMat);
+  const hoodGeo = taperBox(new THREE.BoxGeometry(bodyW * 0.9, 0.1, bodyL * 0.34), {
+    topX: 0.86,
+    topZ: 0.9,
+    topShiftZ: -0.06,
+  });
+  const hood = new THREE.Mesh(hoodGeo, bodyMat);
   hood.position.set(0, chassisY + bodyH * 0.5 + 0.02, bodyL * 0.3);
   hood.rotation.x = 0.05;
   group.add(hood);
@@ -433,10 +468,12 @@ export function createVehicleMesh(
   const cabinW = bodyW * 0.85;
   const cabinL = isSuv ? 2.65 : isSports ? 1.88 : 2.18;
   const cabinH = isSuv ? 0.72 : isSports ? 0.48 : 0.56;
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(cabinW, cabinH, cabinL),
-    kind === 'police' ? secondaryMat : bodyMat,
-  );
+  const cabinGeo = taperBox(new THREE.BoxGeometry(cabinW, cabinH, cabinL), {
+    topX: 0.78,
+    topZ: 0.72,
+    topShiftZ: -0.12,
+  });
+  const cabin = new THREE.Mesh(cabinGeo, kind === 'police' ? secondaryMat : bodyMat);
   cabin.position.set(0, chassisY + bodyH * 0.5 + cabinH * 0.45, isSports ? -0.18 : -0.1);
   cabin.castShadow = true;
   group.add(cabin);
@@ -1109,15 +1146,32 @@ export function createPalmTreeLOD(scale = 1, pool?: ModelAssetPool): THREE.LOD {
     leanX += 0.11 * i;
   }
 
-  for (let i = 0; i < 6; i++) {
-    const angle = (i / 6) * Math.PI * 2;
+  const frondCount = 9;
+  for (let i = 0; i < frondCount; i++) {
+    const angle = (i / frondCount) * Math.PI * 2;
     const frondPivot = new THREE.Group();
     frondPivot.position.set(leanX, y, 0);
     frondPivot.rotation.y = angle;
-    const frond = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.7, 4), leafMat);
-    frond.rotation.x = Math.PI * 0.64;
-    frond.position.set(0, -0.15, 1.3);
-    frond.scale.set(1, 1, 0.25);
+    // Alternate fronds point up and droop, which reads as volume from any angle.
+    const droop = i % 2 === 0 ? 0.6 : 0.72;
+    const frond = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.9 - (i % 3) * 0.25, 5), leafMat);
+    frond.rotation.x = Math.PI * droop;
+    frond.position.set(0, -0.15 + (i % 2) * 0.22, 1.3);
+    frond.scale.set(1, 1, 0.22);
+    frondPivot.add(frond);
+    high.add(frondPivot);
+  }
+  // A second, lighter layer of fronds for depth.
+  const lightLeafMat = pool?.palmLeafLightMat ?? leafMat;
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2 + 0.4;
+    const frondPivot = new THREE.Group();
+    frondPivot.position.set(leanX, y + 0.18, 0);
+    frondPivot.rotation.y = angle;
+    const frond = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.3, 5), lightLeafMat);
+    frond.rotation.x = Math.PI * 0.52;
+    frond.position.set(0, 0, 1.05);
+    frond.scale.set(1, 1, 0.2);
     frondPivot.add(frond);
     high.add(frondPivot);
   }

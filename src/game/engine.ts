@@ -469,24 +469,24 @@ export class KtaGameEngine {
 
     if (mode === 'sunset') {
       palette = {
-        zenith: 0x22406f,
-        horizon: 0xd9976e,
+        zenith: 0x2b4f86,
+        horizon: 0xcf8a5f,
         ground: 0x1b2230,
         sun: 0xffe0b8,
         sunIntensity: 12,
         cloud: 0xf6d7bd,
-        cloudCoverage: 0.55,
-        haze: 0.2,
+        cloudCoverage: 0.45,
+        haze: 0.12,
         envIntensity: 1,
       };
-      fogColor = 0xb9ada2;
+      fogColor = 0xc0a893;
       fogDensity = 0.0021;
       this.sunOffset.set(130, 55, 45);
-      this.sunLight.color.setHex(0xffcda4);
-      this.sunLight.intensity = 2.25;
-      this.hemiLight.color.setHex(0xc9dcf5);
-      this.hemiLight.groundColor.setHex(0x2b2620);
-      this.hemiLight.intensity = 0.6;
+      this.sunLight.color.setHex(0xffd3ac);
+      this.sunLight.intensity = 1.95;
+      this.hemiLight.color.setHex(0xbdd2ee);
+      this.hemiLight.groundColor.setHex(0x4a4238);
+      this.hemiLight.intensity = 0.95;
       this.setGrade({
         exposure: 1.0,
         bloom: 0.34,
@@ -503,18 +503,18 @@ export class KtaGameEngine {
       });
     } else if (mode === 'day') {
       palette = {
-        zenith: 0x2b6cb8,
-        horizon: 0xb8dcf2,
+        zenith: 0x1a5aa8,
+        horizon: 0xa8cfe8,
         ground: 0x2a3340,
         sun: 0xfff7e0,
         sunIntensity: 34,
         cloud: 0xffffff,
-        cloudCoverage: 0.5,
-        haze: 0.34,
+        cloudCoverage: 0.62,
+        haze: 0.22,
         envIntensity: 1,
       };
-      fogColor = 0xbfe3f7;
-      fogDensity = 0.0027;
+      fogColor = 0xb4d2e6;
+      fogDensity = 0.0029;
       this.sunOffset.set(70, 140, 80);
       this.sunLight.color.setHex(0xfffbeb);
       this.sunLight.intensity = 2.35;
@@ -547,18 +547,18 @@ export class KtaGameEngine {
         haze: 0.28,
         envIntensity: 1,
       };
-      fogColor = 0x0c1124;
-      fogDensity = 0.0042;
+      fogColor = 0x141a30;
+      fogDensity = 0.0036;
       this.sunOffset.set(-80, 90, -60);
-      this.sunLight.color.setHex(0x8f9dff);
-      this.sunLight.intensity = 0.95;
-      this.hemiLight.color.setHex(0x312e81);
-      this.hemiLight.groundColor.setHex(0x09090b);
-      this.hemiLight.intensity = 0.72;
+      this.sunLight.color.setHex(0x9aa8ff);
+      this.sunLight.intensity = 1.25;
+      this.hemiLight.color.setHex(0x3b4a86);
+      this.hemiLight.groundColor.setHex(0x151a26);
+      this.hemiLight.intensity = 1.15;
       this.setGrade({
         exposure: 1.42,
-        bloom: 0.55,
-        bloomThreshold: 1.0,
+        bloom: 0.34,
+        bloomThreshold: 1.45,
         rays: 0.22,
         contrast: 1.1,
         saturation: 0.98,
@@ -596,8 +596,12 @@ export class KtaGameEngine {
     this.city?.buildingMats.forEach((m) => (m.emissiveIntensity = emissiveScale));
     this.city?.lampBulbMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.15 : mode === 'sunset' ? 1.6 : 2.6));
     this.city?.neonMats.forEach((m) => (m.emissiveIntensity = mode === 'day' ? 0.45 : 1.8));
+    // Interior lights: dim in daylight, warm at dusk, brightest at night.
+    if (this.city?.windowLitMat) {
+      this.city.windowLitMat.emissiveIntensity = mode === 'day' ? 0.18 : mode === 'sunset' ? 0.62 : 0.85;
+    }
     this.vehicles.forEach((v) => {
-      v.rig.headlights.emissiveIntensity = mode === 'day' ? 0.2 : 1.8;
+      v.rig.headlights.emissiveIntensity = mode === 'day' ? 0.2 : mode === 'sunset' ? 1.0 : 1.8;
       v.rig.taillights.emissiveIntensity = mode === 'day' ? 0.4 : 1.5;
     });
   }
