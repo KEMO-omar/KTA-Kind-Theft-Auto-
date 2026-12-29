@@ -201,6 +201,21 @@ export interface CharacterLook {
   /** Build scaling on the whole body, [x, y, z]. */
   build?: [number, number, number];
   glasses?: boolean;
+  /** Extra pieces parented to bones, so they move with the body. */
+  props?: CharacterProps;
+}
+
+/**
+ * Faces are stock. The likeness of these men is carried by the build, the
+ * clothes and the few pieces they are known by: a moustache, a beard, a watch,
+ * a shmagh over one shoulder, dark glasses.
+ */
+export interface CharacterProps {
+  moustache?: number;
+  beard?: number;
+  watch?: number;
+  shmagh?: number;
+  sunglasses?: number;
 }
 
 export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
@@ -219,6 +234,71 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
   },
   aseela: { modelId: 'asila', height: 1.8 },
   tarek: { modelId: 'char_bouncer', height: 1.82 },
+  // Tamer El-Gayyar: heavy, wide, bald, navy sweater, white shmagh on one
+  // shoulder, dark jeans, silver watch.
+  tamer: {
+    modelId: 'ped_casual',
+    height: 1.79,
+    build: [1.34, 0.96, 1.3],
+    tints: {
+      Red_Dark: 0x232833,
+      LightBlue: 0x2b3138,
+      White: 0xcfccc2,
+      Hair: 0xbe8757,
+      Skin: 0xbe8757,
+      Skin_Darker: 0xb37f52,
+      Eyebrows: 0x17120f,
+      LightBrown: 0x3a3f47,
+    },
+    props: { moustache: 0x16120f, beard: 0x16120f, watch: 0xc9ccd2, shmagh: 0xe8e5dc },
+  },
+  // Master Refa'i El-Desouki: older, heavy, suit and tie, big moustache.
+  refai: {
+    modelId: 'char_bouncer',
+    height: 1.76,
+    build: [1.26, 0.97, 1.22],
+    tints: {
+      Suit: 0x34373c,
+      White: 0xe4e1d8,
+      Tie: 0x4a2b2b,
+      Black: 0x141414,
+      Hair: 0x8f8d88,
+      Skin: 0xb88153,
+      Eyebrows: 0x6f6d68,
+    },
+    props: { moustache: 0x2a2522 },
+  },
+  // His Excellency the Counsellor: older, white hair, suit and glasses.
+  mostashar: {
+    modelId: 'char_bouncer',
+    height: 1.78,
+    tints: {
+      Suit: 0x2b2e34,
+      White: 0xe8e6df,
+      Tie: 0x33363c,
+      Black: 0x15171b,
+      Hair: 0xdedcd4,
+      Skin: 0xc08f66,
+      Eyebrows: 0xcfcdc6,
+    },
+    glasses: true,
+  },
+  // Selim El-Ansary (Haj Selim): forties, sharp, black suit and dark glasses.
+  selim: {
+    modelId: 'char_bouncer',
+    height: 1.82,
+    build: [1.08, 1.02, 1.06],
+    tints: {
+      Suit: 0x1d2026,
+      White: 0x202329,
+      Tie: 0x14161a,
+      Black: 0x101216,
+      Hair: 0x2b2724,
+      Skin: 0xbe8757,
+      Eyebrows: 0x241f1c,
+    },
+    props: { moustache: 0x241f1c, sunglasses: 0x0e1013 },
+  },
 };
 
 const GLASSES_RIM = 0x4a4e57;
@@ -279,4 +359,81 @@ export function applyLook(instance: CharacterInstance, look: CharacterLook) {
     });
   }
   if (look.glasses) addGlasses(instance.root, 0.036);
+  if (look.props) addProps(instance.root, look.props);
+}
+
+const HEAD_RADIUS = 0.105;
+
+function boneScaleOf(bone: THREE.Object3D): number {
+  return bone.getWorldScale(new THREE.Vector3()).x || 1;
+}
+
+/** Facial hair and worn pieces, sized in metres and divided by the bone scale. */
+function addProps(root: THREE.Object3D, props: CharacterProps) {
+  const head = root.getObjectByName('Head');
+  if (!head) return;
+  root.updateMatrixWorld(true);
+  const hs = boneScaleOf(head);
+  const r = HEAD_RADIUS / hs;
+
+  if (props.moustache !== undefined) {
+    const mat = new THREE.MeshStandardMaterial({ color: props.moustache, roughness: 0.85 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, r * 0.2, r * 0.22), mat);
+    m.position.set(0, -r * 0.24, r * 1.02);
+    m.rotation.x = 0.12;
+    head.add(m);
+  }
+  if (props.beard !== undefined) {
+    const mat = new THREE.MeshStandardMaterial({ color: props.beard, roughness: 0.9 });
+    // Jaw line, chin and the two cheek strips: three pieces read as a beard
+    // where one box reads as a mask.
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(r * 1.5, r * 0.62, r * 0.62), mat);
+    jaw.position.set(0, -r * 0.78, r * 0.62);
+    head.add(jaw);
+    [-1, 1].forEach((side) => {
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(r * 0.22, r * 0.8, r * 0.5), mat);
+      cheek.position.set(side * r * 0.66, -r * 0.34, r * 0.62);
+      head.add(cheek);
+    });
+  }
+  if (props.sunglasses !== undefined) {
+    const mat = new THREE.MeshStandardMaterial({ color: props.sunglasses, roughness: 0.18, metalness: 0.1 });
+    [-1, 1].forEach((side) => {
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(r * 0.78, r * 0.34, r * 0.06), mat);
+      lens.position.set(side * r * 0.44, r * 0.1, r * 1.0);
+      head.add(lens);
+    });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(r * 0.3, r * 0.08, r * 0.06), mat);
+    bridge.position.set(0, r * 0.16, r * 1.0);
+    head.add(bridge);
+  }
+
+  if (props.watch !== undefined) {
+    const wrist = root.getObjectByName('RightHand') ?? root.getObjectByName('RightHand_End');
+    if (wrist) {
+      const ws = boneScaleOf(wrist);
+      const mat = new THREE.MeshStandardMaterial({ color: props.watch, metalness: 0.75, roughness: 0.32 });
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.033 / ws, 0.009 / ws, 6, 14), mat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.03 / ws;
+      wrist.add(band);
+    }
+  }
+
+  if (props.shmagh !== undefined) {
+    const chest = root.getObjectByName('Chest') ?? root.getObjectByName('Spine');
+    if (chest) {
+      const cs = boneScaleOf(chest);
+      const mat = new THREE.MeshStandardMaterial({ color: props.shmagh, roughness: 0.95, side: THREE.DoubleSide });
+      // One length over the left shoulder and one hanging down the back.
+      const over = new THREE.Mesh(new THREE.BoxGeometry(0.13 / cs, 0.34 / cs, 0.03 / cs), mat);
+      over.position.set(-0.1 / cs, 0.14 / cs, 0.06 / cs);
+      over.rotation.z = 0.16;
+      chest.add(over);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.15 / cs, 0.42 / cs, 0.03 / cs), mat);
+      back.position.set(-0.12 / cs, 0.02 / cs, -0.1 / cs);
+      back.rotation.z = 0.1;
+      chest.add(back);
+    }
+  }
 }

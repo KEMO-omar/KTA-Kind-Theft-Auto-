@@ -8,7 +8,15 @@ export type WeaponId = 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'rpg';
 
 export type RadioStationId = 'off' | 'cairo' | 'synthwave' | 'funk';
 
-export type CharacterId = 'kimo' | 'aseela' | 'abqarino' | 'tarek';
+export type CharacterId =
+  | 'kimo'
+  | 'aseela'
+  | 'abqarino'
+  | 'tarek'
+  | 'tamer'
+  | 'refai'
+  | 'mostashar'
+  | 'selim';
 
 export interface CharacterProfile {
   id: CharacterId;
@@ -18,7 +26,7 @@ export interface CharacterProfile {
   title: { en: string; ar: string };
   bio: { en: string; ar: string };
   perk: { en: string; ar: string };
-  portraitUrl: string;
+  portraitUrl?: string;
   accentHex: string;
   outfitColors: {
     jacket: number;

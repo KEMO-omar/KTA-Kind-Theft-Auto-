@@ -31,7 +31,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   const slides = [
     { image: INTRO_BACKDROP_URL, caption: t.presents },
     ...SELECTABLE_CHARACTERS.map((char) => ({
-      image: char.portraitUrl,
+      image: char.portraitUrl ?? '',
       caption: `${char.name[language]} · ${char.title[language]}`,
     })),
   ];
@@ -247,7 +247,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                 }`}
               >
                 <img
-                  src={char.portraitUrl}
+                  src={char.portraitUrl ?? ''}
                   alt={char.name[language]}
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
