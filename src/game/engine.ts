@@ -39,6 +39,7 @@ import {
   VehicleRig,
 } from './models';
 import { soundEngine } from './audio';
+import { CharacterInstance, attachInstanceToRig, createCharacterInstance, loadCharacterModel } from './characters';
 import { calculateLevel } from './saveSystem';
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
@@ -225,6 +226,7 @@ export class KtaGameEngine {
   private onAutoSave?: (state: SavedGameState) => void;
 
   private playerRig!: CharacterRig;
+  private heroCharacter: CharacterInstance | null = null;
   private playerX = -28;
   private playerY = 0;
   private playerZ = -48;
@@ -779,6 +781,18 @@ export class KtaGameEngine {
     this.playerRig = createCharacterMesh({ ...this.character.outfitColors, castShadow: true });
     this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
     this.scene.add(this.playerRig.group);
+    // Real rigged body for the hero; the primitive rig stays as the fallback and
+    // keeps owning movement, collision and the weapon mount.
+    void loadCharacterModel('asila')
+      .then((model) => {
+        if (this.disposed) return;
+        const instance = createCharacterInstance(model, 1.8);
+        attachInstanceToRig(this.playerRig.group, instance);
+        this.heroCharacter = instance;
+      })
+      .catch(() => {
+        /* keep the primitive body if the model cannot load */
+      });
 
     this.muzzleFlashMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.18, 6, 6),
@@ -3994,6 +4008,7 @@ export class KtaGameEngine {
       this.playerZ = col.z;
 
       this.walkPhase += dt * Math.max(5.5, actualSpeed * 1.28);
+      this.heroCharacter?.update(dt, actualSpeed);
       const amp = THREE.MathUtils.clamp(actualSpeed / 9.5, 0.28, 0.78);
       const swing = Math.sin(this.walkPhase) * amp;
       this.playerRig.leftLeg.rotation.x = swing;
