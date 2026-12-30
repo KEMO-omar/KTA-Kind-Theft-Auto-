@@ -5251,7 +5251,7 @@ export class KtaGameEngine {
       if (ped.dead || ped.isPrisoner) continue;
       if (ped.isHostile || (ped.isPolice && this.wantedStars > 0)) {
         const d = Math.hypot(ped.x - buddy.x, ped.z - buddy.z);
-        if (d < bestD) {
+        if (d < bestD && this.hasClearShot(buddy.x, buddy.y + 1.32, buddy.z, ped.x, ped.y + 1.2, ped.z)) {
           bestD = d;
           targetEnemy = ped;
         }
@@ -5361,7 +5361,8 @@ export class KtaGameEngine {
         ((ped.isPolice && this.wantedStars > 0 && dToPlayer < 34) ||
           (ped.isHostile &&
             dToPlayer < 24 &&
-            (this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack' || this.wantedStars > 0)));
+            (this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack' || this.wantedStars > 0))) &&
+        this.hasClearShot(ped.x, ped.y + 1.32, ped.z, px, py + 1.1, pz);
 
       if (canShoot) {
         const targetYaw = Math.atan2(px - ped.x, pz - ped.z);
@@ -5466,6 +5467,30 @@ export class KtaGameEngine {
       ped.rig.group.position.set(ped.x, ped.y, ped.z);
       ped.rig.group.rotation.y = ped.yaw;
     }
+  }
+
+  /**
+   * Is there a clear line from one chest to another? Walls stop bullets, so a
+   * shooter with no line of sight must not fire: that is how a player ends up
+   * losing health to a gun they cannot see.
+   */
+  private hasClearShot(
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+  ): boolean {
+    const steps = 10;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const x = ax + (bx - ax) * t;
+      const y = ay + (by - ay) * t;
+      const z = az + (bz - az) * t;
+      if (this.resolveBuildingCollision(x, z, 0.05, y).hit) return false;
+    }
+    return true;
   }
 
   private updateProjectiles(dt: number) {
