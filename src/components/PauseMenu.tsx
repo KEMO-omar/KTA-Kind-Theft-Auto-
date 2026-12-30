@@ -87,7 +87,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
             </button>
           </div>
 
-          <MinimapCanvas hud={hud} size={140} fullMap />
+          <MinimapCanvas hud={hud} size={224} fullMap />
 
           <div className="grid w-full grid-cols-4 gap-2 text-center">
             {[
