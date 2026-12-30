@@ -25,6 +25,7 @@ import { PLAN_ISLAND, PLAN_PIER } from './planFrame';
 import type { BuildingCollider } from './city';
 import { buildPlanBuildings } from './newCity/planBuildings';
 import { buildPlanPierIsland } from './newCity/planPierIsland';
+import { buildPlanKiosks } from './newCity/planKiosks';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -636,6 +637,12 @@ export class KtaGameEngine {
         // the beach, and the island carries the dome and mission 11's wing.
         const pierIsland = buildPlanPierIsland(this.scene);
         this.city.buildings.push(...pierIsland.colliders);
+
+        // [plan] The kiosk row and the palms, section 7: kiosks every 11 m in
+        // the 116-133 band, palms every 15 m on the promenade.
+        const kiosks = buildPlanKiosks(this.scene);
+        this.city.buildings.push(...kiosks.colliders);
+        console.info('[plan] kiosks', kiosks.kiosks, 'palms', kiosks.palms);
         // The district's surfaces, in world coordinates, so the player stands on
         // the pavement instead of 18 cm inside it. Values are the heights the
         // strip was built at: pavement and promenade 0.2, carriageway 0.1.
