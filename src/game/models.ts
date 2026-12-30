@@ -3188,18 +3188,18 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
 
   // Chair someone has been sitting in, pulled up beside the bed and turned in.
   const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.48), steelMat);
-  chairSeat.position.set(-0.55, 0.46, 1.35);
-  chairSeat.rotation.y = 0.45;
+  chairSeat.position.set(-0.7, 0.46, -0.45);
+  chairSeat.rotation.y = 2.55;
   g.add(chairSeat);
   const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.55, 0.07), steelMat);
-  chairBack.position.set(-0.55, 0.74, 1.55);
-  chairBack.rotation.y = 0.45;
+  chairBack.position.set(-0.86, 0.74, -0.55);
+  chairBack.rotation.y = 2.55;
   g.add(chairBack);
   [
-    [-0.72, 1.2],
-    [-0.38, 1.2],
-    [-0.72, 1.5],
-    [-0.38, 1.5],
+    [-0.85, -0.3],
+    [-0.55, -0.3],
+    [-0.85, -0.6],
+    [-0.55, -0.6],
   ].forEach(([lx, lz]) => {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), steelMat);
     leg.position.set(lx, 0.21, lz);
@@ -3238,22 +3238,53 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
     new THREE.BoxGeometry(0.36, 0.26, 0.22),
     new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 }),
   );
-  bag.position.set(1.9, 0.25, 1.55);
+  bag.position.set(1.95, 0.25, 0.55);
   bag.rotation.y = 0.3;
   g.add(bag);
 
   // Dawn outside the window, on the south wall opposite the door.
-  // Three stacked bands that fill the whole opening, so no daylight gap shows
-  // the street through the window: sky, the dawn glow, and the city below it.
-  [
-    { h: 0.75, y: 1.95, color: 0x3b5f8a },
-    { h: 0.55, y: 1.3, color: 0xf5a35a },
-    { h: 0.3, y: 0.9, color: 0x2b3644 },
-  ].forEach((band) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, band.h), new THREE.MeshBasicMaterial({ color: band.color }));
-    m.position.set(0, band.y, -D / 2 - 0.16);
-    g.add(m);
-  });
+  // Dawn behind the window: a gradient from deep blue to a warm horizon, the sun
+  // coming up behind the skyline, and the city sitting on it. Painted into a
+  // canvas so it is one image with no hard seams.
+  const dawnCanvas = document.createElement('canvas');
+  dawnCanvas.width = 256;
+  dawnCanvas.height = 176;
+  const dctx = dawnCanvas.getContext('2d');
+  if (dctx) {
+    const sky = dctx.createLinearGradient(0, 0, 0, 176);
+    sky.addColorStop(0, '#14304c');
+    sky.addColorStop(0.38, '#3f6b96');
+    sky.addColorStop(0.62, '#8f9db0');
+    sky.addColorStop(0.76, '#e09163');
+    sky.addColorStop(0.87, '#f7c98a');
+    sky.addColorStop(1, '#fde6bd');
+    dctx.fillStyle = sky;
+    dctx.fillRect(0, 0, 256, 176);
+    const glow = dctx.createRadialGradient(168, 132, 1, 168, 132, 78);
+    glow.addColorStop(0, 'rgba(255,246,214,0.98)');
+    glow.addColorStop(0.45, 'rgba(255,214,150,0.55)');
+    glow.addColorStop(1, 'rgba(255,190,120,0)');
+    dctx.fillStyle = glow;
+    dctx.fillRect(0, 30, 256, 146);
+    // Skyline on the horizon, tallest on the far side of the sun.
+    dctx.fillStyle = '#1b2836';
+    let bx = -4;
+    let seed = 7;
+    while (bx < 256) {
+      seed = (seed * 61 + 17) % 97;
+      const bw = 8 + (seed % 16);
+      const bh = 10 + (seed % 44);
+      dctx.fillRect(bx, 176 - bh, bw, bh);
+      bx += bw + 1;
+    }
+  }
+  const dawnTex = new THREE.CanvasTexture(dawnCanvas);
+  dawnTex.colorSpace = THREE.SRGBColorSpace;
+  dawnTex.needsUpdate = true;
+  const dawn = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.36), new THREE.MeshBasicMaterial({ map: dawnTex }));
+  dawn.position.set(0, 1.61, -D / 2 - 0.16);
+  g.add(dawn);
+
   const frameMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
   [
     { w: 0.1, h: 1.4, d: 0.1, x: -0.9, y: 1.6, z: -D / 2 - 0.08 },
