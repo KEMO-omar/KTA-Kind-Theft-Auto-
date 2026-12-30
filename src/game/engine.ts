@@ -162,7 +162,7 @@ import {
   type ScriptLine,
 } from '../data/voiceLines';
 import { campaignMissionInfo, type CampaignGameplay, type CampaignMission } from '../data/campaignMission';
-import { dialogueForMission, missionIsUnlocked, resolveMissionGameplay } from '../dialogue/missions';
+import { dialogueForMission, missionIsUnlocked, resolveMissionGameplay, scriptFromLines } from '../dialogue/missions';
 import { openDialogue, type DialogueResult } from '../dialogue/bridge';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type StageMap } from '../cinema/timeline';
@@ -4307,7 +4307,7 @@ export class KtaGameEngine {
     this.activeMission = campaignMissionInfo(mission, lines);
     // [dialogue-hook] A mission with a script plays it instead of the flat
     // subtitle scene; the same lines are still in `lines` as the fallback.
-    if (this.startMissionDialogue(mission.id, mission)) return;
+    if (this.startMissionDialogue(mission.id, mission, lines)) return;
     this.startStoryScene(lines);
     this.emitHud();
   }
@@ -4398,8 +4398,15 @@ export class KtaGameEngine {
    * `finishMissionDialogue` with the flags the player's choices left behind,
    * and that is what decides which fight runs next.
    */
-  private startMissionDialogue(missionId: string, mission: CampaignMission | null): boolean {
-    const script = dialogueForMission(missionId);
+  private startMissionDialogue(
+    missionId: string,
+    mission: CampaignMission | null,
+    lines?: readonly ScriptLine[],
+  ): boolean {
+    // A hand-written scene wins. Otherwise the mission's own lines are played
+    // in the dialogue runner, so a campaign mission behaves like 9-12 instead
+    // of falling through to the flat subtitle path.
+    const script = dialogueForMission(missionId) ?? (lines ? scriptFromLines(missionId, mission, lines) : null);
     if (!script) return false;
     this.dialogueMission = mission;
     // The world holds still while the player is reading: the scene runs over a
