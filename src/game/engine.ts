@@ -450,6 +450,8 @@ export class KtaGameEngine {
   private timeOfDay: TimeOfDay = 'sunset';
 
   private vehicles: VehicleEntity[] = [];
+  /** Abqarino's car, waiting at the exit for as long as the attempt lasts. */
+  private mission09Car: VehicleEntity | null = null;
   private peds: PedEntity[] = [];
   private policeHelis: PoliceHeliEntity[] = [];
   private partnerNpc: PedEntity | null = null;
@@ -4516,7 +4518,40 @@ export class KtaGameEngine {
       this.activeMission.objective = MISSION_09.objective.escape;
       this.activeMission.timeLeft = Math.ceil(this.stealthClock);
     }
+    this.clearMission09Car();
+    this.spawnMission09Car();
     this.emitHud();
+  }
+
+  /**
+   * The way out has wheels. Two minutes on the clock with nothing at the corner
+   * read as an unfinished street, so the car is put there when the way out
+   * starts and taken away with the mission.
+   */
+  private spawnMission09Car() {
+    this.mission09Car = this.createVehicle(
+      'mission09-exit-car',
+      'muscle',
+      0x0f766e,
+      MISSION_09.exit.x,
+      MISSION_09.exit.z + 5.0,
+      -Math.PI / 2,
+      false,
+    );
+  }
+
+  /** The car leaves with the mission, unless the player already drove off in it. */
+  private clearMission09Car() {
+    const car = this.mission09Car;
+    if (!car) return;
+    if (this.drivenVehicle === car) {
+      this.mission09Car = null;
+      return;
+    }
+    this.mission09Car = null;
+    const idx = this.vehicles.indexOf(car);
+    if (idx !== -1) this.vehicles.splice(idx, 1);
+    this.scene.remove(car.rig.group);
   }
 
   /** Spotted or out of time: back to the last checkpoint, scene never replayed. */
@@ -4555,6 +4590,7 @@ export class KtaGameEngine {
   private finishMission09() {
     const run = this.stealth;
     if (run) run.guards.forEach((g) => this.scene.remove(g.cone));
+    this.clearMission09Car();
     this.stealth = null;
     this.stealthGuards = [];
     this.setCameraProfile(null);
@@ -5009,6 +5045,7 @@ export class KtaGameEngine {
    * where they fell.
    */
   private clearMissionState() {
+    this.clearMission09Car();
     this.activeMission = null;
     this.activeCampaign = null;
     this.campaignFightActive = false;
