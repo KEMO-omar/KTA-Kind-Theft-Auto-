@@ -782,6 +782,9 @@ export class KtaGameEngine {
         console.error('[build] deferred world build failed', err);
       }
     }
+    // The deferred interiors and the print works added colliders after the
+    // first grid was built.
+    this.rebuildBuildingGrid();
     const models = this.pendingNpcModels;
     this.pendingNpcModels = [];
     for (const queued of models) {
@@ -848,6 +851,7 @@ export class KtaGameEngine {
     await maybeYield();
     if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
+    this.rebuildBuildingGrid();
     this.beginBuildPhase('pools');
     await this.initObjectPools();
     await maybeYield();
@@ -970,6 +974,9 @@ export class KtaGameEngine {
         registerSurfaceRect({ minX: -260, maxX: -174, minZ: -7, maxZ: 7, y: 0.1 });
         registerSurfaceRect({ minX: -260, maxX: -174, minZ: -10.4, maxZ: -7, y: 0.2 });
         registerSurfaceRect({ minX: -260, maxX: -174, minZ: 7, maxZ: 10.4, y: 0.2 });
+        // The plan just added colliders to the city: the collision grid has to
+        // be rebuilt before anything queries it again.
+        this.buildingGrid = null;
         console.info('[new-city] built', result.buildings, 'buildings', result.counts);
         // [new-city] The story starts where the player starts. Additive: the old
         // story marker in the old town stays exactly where it is and still
@@ -1055,10 +1062,20 @@ export class KtaGameEngine {
       const compilable = this.renderer as THREE.WebGLRenderer & {
         compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<unknown>;
       };
+      // compile(scene) walks every material in the city in one task. That task
+      // was the longest single block in the build - seconds with no yield in it,
+      // which is exactly what a phone shows as a frozen screen. Compile a few
+      // scene children at a time and hand the thread back between batches.
+      // compileAsync after that only waits: every program it would build has
+      // already been built here.
+      const roots = [...this.scene.children];
+      for (let i = 0; i < roots.length; i += 4) {
+        for (const root of roots.slice(i, i + 4)) this.renderer.compile(root, this.camera);
+        await maybeYield();
+        if (this.disposed) return;
+      }
       if (typeof compilable.compileAsync === 'function') {
         await compilable.compileAsync(this.scene, this.camera);
-      } else {
-        this.renderer.compile(this.scene, this.camera);
       }
     }
 
@@ -5580,11 +5597,73 @@ export class KtaGameEngine {
     return this.drivenVehicle ? this.drivenVehicle.z : this.playerZ;
   }
 
+  /**
+   * Every building, bucketed by the 24 m squares it covers.
+   *
+   * The old resolve walked all 682 colliders on every call, and it is called
+   * for the player, the traffic and every bullet, every frame. A point query
+   * now touches the handful of buckets its own square has.
+   */
+  private buildingGrid: Map<string, BuildingCollider[]> | null = null;
+  private static readonly GRID_CELL = 24;
+
+  private rebuildBuildingGrid() {
+    if (!this.city) {
+      this.buildingGrid = null;
+      return;
+    }
+    const cell = KtaGameEngine.GRID_CELL;
+    const grid = new Map<string, BuildingCollider[]>();
+    for (const b of this.city.buildings) {
+      const x0 = Math.floor((b.x - b.w / 2) / cell);
+      const x1 = Math.floor((b.x + b.w / 2) / cell);
+      const z0 = Math.floor((b.z - b.d / 2) / cell);
+      const z1 = Math.floor((b.z + b.d / 2) / cell);
+      for (let cx = x0; cx <= x1; cx++) {
+        for (let cz = z0; cz <= z1; cz++) {
+          const key = `${cx},${cz}`;
+          const bucket = grid.get(key);
+          if (bucket) bucket.push(b);
+          else grid.set(key, [b]);
+        }
+      }
+    }
+    this.buildingGrid = grid;
+  }
+
+  /** The buildings a circle of this radius can touch. Linear scan if unbuilt. */
+  private buildingsNear(x: number, z: number, radius: number): BuildingCollider[] {
+    if (!this.buildingGrid) this.rebuildBuildingGrid();
+    const grid = this.buildingGrid;
+    if (!grid) return this.city.buildings;
+    const cell = KtaGameEngine.GRID_CELL;
+    const x0 = Math.floor((x - radius) / cell);
+    const x1 = Math.floor((x + radius) / cell);
+    const z0 = Math.floor((z - radius) / cell);
+    const z1 = Math.floor((z + radius) / cell);
+    const out: BuildingCollider[] = [];
+    const seen = new Set<BuildingCollider>();
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const bucket = grid.get(`${cx},${cz}`);
+        if (!bucket) continue;
+        for (const b of bucket) {
+          if (seen.has(b)) continue;
+          seen.add(b);
+          out.push(b);
+        }
+      }
+    }
+    return out;
+  }
+
   private resolveBuildingCollision(x: number, z: number, radius: number, y = 0): { x: number; z: number; hit: boolean } {
     let rx = x;
     let rz = z;
     let hit = false;
-    for (const b of this.city.buildings) {
+    // The widest collider is under 60 m, so a 3x3 query window around the point
+    // covers everything that can reach it.
+    for (const b of this.buildingsNear(rx, rz, radius + 30)) {
       const roofTop = b.roofY ?? b.h + 0.6;
       // Allow walking/driving cleanly on top of any building roof without side collision push
       if (y >= roofTop - 0.55) continue;
