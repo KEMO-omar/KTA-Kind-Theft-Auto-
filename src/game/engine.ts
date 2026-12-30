@@ -377,6 +377,8 @@ export class KtaGameEngine {
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
   private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity }[] = [];
+  /** The rigged model behind each ped, so the ped's state can pick its pose. */
+  private pedInstances = new Map<PedEntity, CharacterInstance>();
   private npcModelCursor = 0;
   private static readonly NPC_MODEL_IDS: CharacterModelId[] = [
     'ped_casual',
@@ -1251,6 +1253,7 @@ export class KtaGameEngine {
         attachInstanceToRig(rig.group, instance, rig.weaponMount);
         if (look) applyLook(instance, look);
         this.npcModels.push({ instance, rig, ped });
+        if (ped) this.pedInstances.set(ped, instance);
       })
       .catch(() => {
         /* primitive body stays */
@@ -3570,6 +3573,9 @@ export class KtaGameEngine {
       ped.dead = true;
       ped.fallProgress = 0;
       ped.deadTimer = 9.0;
+      // The model dies where it falls; the primitive fall-over below is only for
+      // bodies whose model is not on screen.
+      this.pedInstances.get(ped)?.setPose('death');
       this.stats.takedowns += 1;
       this.addRespect(ped.isHostile || ped.isPolice ? 55 : 15);
       if (ped.isPolice) {
@@ -6695,9 +6701,14 @@ export class KtaGameEngine {
       if (ped.dead) {
         if (ped.fallProgress < 1) {
           ped.fallProgress = Math.min(1, ped.fallProgress + dt * 2.8);
-          ped.rig.group.rotation.x = (Math.PI / 2) * ped.fallProgress;
           ped.rig.group.position.y = ped.y + 0.22 * ped.fallProgress;
         }
+        // One body, one fall: while the rigged model is on screen its death clip
+        // drives the corpse, and tipping the whole rig over on top of that read as
+        // dying twice. The old tip-over stays for the far LOD, where the primitive
+        // body is what is actually drawn.
+        const modelDriving = this.pedInstances.get(ped)?.root.visible ?? false;
+        ped.rig.group.rotation.x = modelDriving ? 0 : (Math.PI / 2) * ped.fallProgress;
         ped.deadTimer -= dt;
         if (ped.deadTimer <= 0) {
           this.scene.remove(ped.rig.group);
@@ -6719,15 +6730,22 @@ export class KtaGameEngine {
             (this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack' || this.wantedStars > 0))) &&
         this.hasClearShot(ped.x, ped.y + 1.32, ped.z, px, py + 1.1, pz);
 
+      // Stand down out of the gun pose once the ped stops shooting.
+      if (!canShoot) this.pedInstances.get(ped)?.clearPose('aim');
+
       if (canShoot) {
         const targetYaw = Math.atan2(px - ped.x, pz - ped.z);
         ped.yaw = targetYaw;
         ped.rig.group.rotation.y = ped.yaw;
         ped.rig.rightArm.rotation.x = -1.45;
+        // The model behind the ped holds the gun pose too; without this the visible
+        // body kept its idle clip while the hidden primitive arm aimed.
+        this.pedInstances.get(ped)?.setPose('aim');
         ped.shootCooldown -= dt;
         if (ped.shootCooldown <= 0 && !this.isWasted) {
           ped.shootCooldown = ped.isPolice ? 1.25 : 1.65;
           playWeaponFire(ped.rig.weaponMeshes.pistol);
+          this.pedInstances.get(ped)?.setPose('shoot');
           const horiz = Math.max(1, dToPlayer);
           const spd = 34;
           const vy = ((py + 1.1 - (ped.y + 1.32)) / horiz) * spd;

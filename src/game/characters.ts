@@ -165,6 +165,8 @@ export interface CharacterInstance {
   setSeated: (seated: boolean) => boolean;
   /** Show or hide the primitive body this model replaced (far LOD / fallback). */
   setPrimitiveVisible: (visible: boolean) => void;
+  /** The pose the model is playing right now, for state checks and debug. */
+  getPose: () => CharacterPose;
   dispose: () => void;
 }
 
@@ -204,7 +206,12 @@ export function createCharacterInstance(
   const seatedClip = clipFor(model.clips, 'drive_seated');
   // Poses the rigs ship but the engine never bound. A model without one simply has
   // no action for that state and keeps whatever pose it already had.
-  const aimClip = clipFor(model.clips, 'aim');
+  // The cast rigs ship a clip called aim; the pedestrian rigs have no such clip
+  // but do ship a gun-holding idle, which is what an armed ped should stand in.
+  const aimClip =
+    clipFor(model.clips, 'aim') ??
+    clipFor(model.clips, 'Idle_Gun_Pointing') ??
+    clipFor(model.clips, 'Idle_Gun');
   const fallClip = clipFor(model.clips, 'fall');
   const deathClip = clipFor(model.clips, 'death');
   const hitClip = clipFor(model.clips, 'hit');
@@ -353,7 +360,16 @@ export function createCharacterInstance(
     return Boolean(actions.seated);
   };
 
-  return { root, update, setPose, clearPose, setSeated, setPrimitiveVisible, dispose };
+  return {
+    root,
+    update,
+    setPose,
+    clearPose,
+    setSeated,
+    setPrimitiveVisible,
+    getPose: () => current,
+    dispose,
+  };
 }
 
 /**
@@ -391,7 +407,29 @@ export function attachInstanceToRig(
       hidden.push(mesh);
     }
   });
-  instance.setPrimitiveVisible = (visible: boolean) => hidden.forEach((m) => (m.visible = visible));
+  const armParent = weaponMount?.parent ?? null;
+  const armTransform = weaponMount
+    ? {
+        position: weaponMount.position.clone(),
+        rotation: weaponMount.rotation.clone(),
+        scale: weaponMount.scale.clone(),
+      }
+    : null;
+  instance.setPrimitiveVisible = (visible: boolean) => {
+    hidden.forEach((m) => (m.visible = visible));
+    // The weapon rides the visible hand, so at far LOD, where the primitive body
+    // is the thing on screen, it has to go back to the primitive arm or the ped
+    // walks around apparently unarmed.
+    if (!weaponMount || !armParent || !armTransform) return;
+    if (visible) {
+      armParent.add(weaponMount);
+      weaponMount.position.copy(armTransform.position);
+      weaponMount.rotation.copy(armTransform.rotation);
+      weaponMount.scale.copy(armTransform.scale);
+    } else {
+      attachWeaponMountToHand(weaponMount, instance.root);
+    }
+  };
   rigGroup.add(instance.root);
   if (weaponMount) attachWeaponMountToHand(weaponMount, instance.root);
 }
