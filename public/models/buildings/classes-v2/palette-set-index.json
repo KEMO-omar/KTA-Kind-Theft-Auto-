@@ -1,0 +1,583 @@
+{
+  "set": "corniche-v2",
+  "style": "kta-corniche-lowpoly",
+  "version": "1.1.0",
+  "count": 16,
+  "units": "metres",
+  "scale": 1.0,
+  "up": "+Y",
+  "front": "+Z",
+  "colour": "vertex colours only (COLOR_0); every material is flat white, no textures. The weathering is baked into the same vertex colours.",
+  "classBandRule": {
+    "poor": [
+      "rose",
+      "ochre",
+      "sand",
+      "greyblue"
+    ],
+    "middle": [
+      "sand",
+      "cream",
+      "greyblue",
+      "sage"
+    ],
+    "rich": [
+      "cream",
+      "sand"
+    ],
+    "rule": "A palette may only be used on a building of a class whose band lists it. Poor may take colours a rich building never would; the rich end stays in a narrow band of one or two colours. Enforced at build time by an assertion that fails the build."
+  },
+  "weathering": {
+    "what": "dirt climbing the bottom of the wall, grime under every floor band and sill line, and an overall saturation cut, baked into vertex colours",
+    "texture": false,
+    "byClass": {
+      "poor": {
+        "saturationCut": 0.14,
+        "baseDirt": 0.26,
+        "dirtHeight": 3.0,
+        "ledgeGrime": 0.16
+      },
+      "middle": {
+        "saturationCut": 0.09,
+        "baseDirt": 0.15,
+        "dirtHeight": 2.4,
+        "ledgeGrime": 0.1
+      },
+      "rich": {
+        "saturationCut": 0.05,
+        "baseDirt": 0.07,
+        "dirtHeight": 1.8,
+        "ledgeGrime": 0.05
+      }
+    }
+  },
+  "buildings": [
+    {
+      "file": "corniche-v2-narrow-house-greyblue.glb",
+      "name": "corniche-v2-narrow-house-greyblue",
+      "variantOf": "corniche-v2-narrow-house",
+      "class": "poor",
+      "palette": "greyblue",
+      "version": "1.1.0",
+      "floors": 3,
+      "width": 8.6,
+      "depth": 10.628,
+      "height": 12.9,
+      "wallHeight": 10.65,
+      "paletteHex": {
+        "shutter": "#5f6a6e",
+        "door": "#3d4145",
+        "metal": "#464e52",
+        "wall": "#8f9aa0",
+        "wall_dark": "#737d84",
+        "trim": "#b0b9be",
+        "trim_dark": "#5f686e",
+        "plinth": "#5c6469"
+      },
+      "triangles": {
+        "lod0Mass": 2648,
+        "lod0Total": 2690,
+        "lod1": 858,
+        "lod2": 12,
+        "fileTotal": 3560
+      },
+      "roof": "flat stair head, small tank on legs, one short laundry line",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-narrow-house-ochre.glb",
+      "name": "corniche-v2-narrow-house-ochre",
+      "variantOf": "corniche-v2-narrow-house",
+      "class": "poor",
+      "palette": "ochre",
+      "version": "1.1.0",
+      "floors": 3,
+      "width": 8.6,
+      "depth": 10.628,
+      "height": 12.9,
+      "wallHeight": 10.65,
+      "paletteHex": {
+        "shutter": "#7a6a4e",
+        "door": "#4a3f30",
+        "metal": "#55524a",
+        "wall": "#c9a35e",
+        "wall_dark": "#a88449",
+        "trim": "#e0c48a",
+        "trim_dark": "#8d6f3c",
+        "plinth": "#7a6242"
+      },
+      "triangles": {
+        "lod0Mass": 2648,
+        "lod0Total": 2690,
+        "lod1": 858,
+        "lod2": 12,
+        "fileTotal": 3560
+      },
+      "roof": "flat stair head, small tank on legs, one short laundry line",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-narrow-house-rose.glb",
+      "name": "corniche-v2-narrow-house-rose",
+      "variantOf": "corniche-v2-narrow-house",
+      "class": "poor",
+      "palette": "rose",
+      "version": "1.1.0",
+      "floors": 3,
+      "width": 8.6,
+      "depth": 10.628,
+      "height": 12.9,
+      "wallHeight": 10.65,
+      "paletteHex": {
+        "shutter": "#6a5a4e",
+        "door": "#3f3a34",
+        "metal": "#4e4f4c",
+        "wall": "#b07a5c",
+        "wall_dark": "#8e5f47",
+        "trim": "#c99a7e",
+        "trim_dark": "#7d5641",
+        "plinth": "#6f5545"
+      },
+      "triangles": {
+        "lod0Mass": 2648,
+        "lod0Total": 2690,
+        "lod1": 858,
+        "lod2": 12,
+        "fileTotal": 3560
+      },
+      "roof": "flat stair head, small tank on legs, one short laundry line",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-shop-house-ochre.glb",
+      "name": "corniche-v2-shop-house-ochre",
+      "variantOf": "corniche-v2-shop-house",
+      "class": "poor",
+      "palette": "ochre",
+      "version": "1.1.0",
+      "floors": 3,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 13.52,
+      "wallHeight": 10.65,
+      "paletteHex": {
+        "shutter": "#7a6a4e",
+        "door": "#4a3f30",
+        "metal": "#55524a",
+        "wall": "#c9a35e",
+        "wall_dark": "#a88449",
+        "trim": "#e0c48a",
+        "trim_dark": "#8d6f3c",
+        "plinth": "#7a6242"
+      },
+      "triangles": {
+        "lod0Mass": 3438,
+        "lod0Total": 3498,
+        "lod1": 1116,
+        "lod2": 12,
+        "fileTotal": 4626
+      },
+      "roof": "pitched stair head, masonry tank, one dish, raised screen over the shop end",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-shop-house-rose.glb",
+      "name": "corniche-v2-shop-house-rose",
+      "variantOf": "corniche-v2-shop-house",
+      "class": "poor",
+      "palette": "rose",
+      "version": "1.1.0",
+      "floors": 3,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 13.52,
+      "wallHeight": 10.65,
+      "paletteHex": {
+        "shutter": "#6a5a4e",
+        "door": "#3f3a34",
+        "metal": "#4e4f4c",
+        "wall": "#b07a5c",
+        "wall_dark": "#8e5f47",
+        "trim": "#c99a7e",
+        "trim_dark": "#7d5641",
+        "plinth": "#6f5545"
+      },
+      "triangles": {
+        "lod0Mass": 3438,
+        "lod0Total": 3498,
+        "lod1": 1116,
+        "lod2": 12,
+        "fileTotal": 4626
+      },
+      "roof": "pitched stair head, masonry tank, one dish, raised screen over the shop end",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-block-balcony-cream.glb",
+      "name": "corniche-v2-block-balcony-cream",
+      "variantOf": "corniche-v2-block-balcony",
+      "class": "middle",
+      "palette": "cream",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 16.57,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#7d7a6a",
+        "door": "#55483c",
+        "metal": "#565a5c",
+        "wall": "#ded3c0",
+        "wall_dark": "#b9ae9a",
+        "trim": "#efe7d6",
+        "trim_dark": "#a89d8a",
+        "plinth": "#8d8577"
+      },
+      "triangles": {
+        "lod0Mass": 4584,
+        "lod0Total": 4660,
+        "lod1": 1488,
+        "lod2": 12,
+        "fileTotal": 6160
+      },
+      "roof": "pitched stair head at the rear left, tank on legs, laundry across the front",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-block-balcony-sage.glb",
+      "name": "corniche-v2-block-balcony-sage",
+      "variantOf": "corniche-v2-block-balcony",
+      "class": "middle",
+      "palette": "sage",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 16.57,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#5b6354",
+        "door": "#454035",
+        "metal": "#4a504c",
+        "wall": "#7d8878",
+        "wall_dark": "#656e61",
+        "trim": "#9aa394",
+        "trim_dark": "#56604f",
+        "plinth": "#4f5749"
+      },
+      "triangles": {
+        "lod0Mass": 4584,
+        "lod0Total": 4660,
+        "lod1": 1488,
+        "lod2": 12,
+        "fileTotal": 6160
+      },
+      "roof": "pitched stair head at the rear left, tank on legs, laundry across the front",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-block-balcony-sand.glb",
+      "name": "corniche-v2-block-balcony-sand",
+      "variantOf": "corniche-v2-block-balcony",
+      "class": "middle",
+      "palette": "sand",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 16.57,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#6b6f5f",
+        "door": "#4a3f34",
+        "metal": "#4a4e50",
+        "wall": "#a9a08a",
+        "wall_dark": "#8d8676",
+        "trim": "#c9bda6",
+        "trim_dark": "#8a7f6a",
+        "plinth": "#6e6659"
+      },
+      "triangles": {
+        "lod0Mass": 4584,
+        "lod0Total": 4660,
+        "lod1": 1488,
+        "lod2": 12,
+        "fileTotal": 6160
+      },
+      "roof": "pitched stair head at the rear left, tank on legs, laundry across the front",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-residential-block-cream.glb",
+      "name": "corniche-v2-residential-block-cream",
+      "variantOf": "corniche-v2-residential-block",
+      "class": "middle",
+      "palette": "cream",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 15.77,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#7d7a6a",
+        "door": "#55483c",
+        "metal": "#565a5c",
+        "wall": "#ded3c0",
+        "wall_dark": "#b9ae9a",
+        "trim": "#efe7d6",
+        "trim_dark": "#a89d8a",
+        "plinth": "#8d8577"
+      },
+      "triangles": {
+        "lod0Mass": 4328,
+        "lod0Total": 4400,
+        "lod1": 1400,
+        "lod2": 12,
+        "fileTotal": 5812
+      },
+      "roof": "roof room with a window and a door, masonry tank, two dishes, an AC",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-residential-block-greyblue.glb",
+      "name": "corniche-v2-residential-block-greyblue",
+      "variantOf": "corniche-v2-residential-block",
+      "class": "middle",
+      "palette": "greyblue",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 15.77,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#5f6a6e",
+        "door": "#3d4145",
+        "metal": "#464e52",
+        "wall": "#8f9aa0",
+        "wall_dark": "#737d84",
+        "trim": "#b0b9be",
+        "trim_dark": "#5f686e",
+        "plinth": "#5c6469"
+      },
+      "triangles": {
+        "lod0Mass": 4328,
+        "lod0Total": 4400,
+        "lod1": 1400,
+        "lod2": 12,
+        "fileTotal": 5812
+      },
+      "roof": "roof room with a window and a door, masonry tank, two dishes, an AC",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-residential-block-sand.glb",
+      "name": "corniche-v2-residential-block-sand",
+      "variantOf": "corniche-v2-residential-block",
+      "class": "middle",
+      "palette": "sand",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 15.77,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#6b6f5f",
+        "door": "#4a3f34",
+        "metal": "#4a4e50",
+        "wall": "#a9a08a",
+        "wall_dark": "#8d8676",
+        "trim": "#c9bda6",
+        "trim_dark": "#8a7f6a",
+        "plinth": "#6e6659"
+      },
+      "triangles": {
+        "lod0Mass": 4328,
+        "lod0Total": 4400,
+        "lod1": 1400,
+        "lod2": 12,
+        "fileTotal": 5812
+      },
+      "roof": "roof room with a window and a door, masonry tank, two dishes, an AC",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-wide-block-cream.glb",
+      "name": "corniche-v2-wide-block-cream",
+      "variantOf": "corniche-v2-wide-block",
+      "class": "middle",
+      "palette": "cream",
+      "version": "1.1.0",
+      "floors": 5,
+      "width": 16.6,
+      "depth": 13.628,
+      "height": 19.4,
+      "wallHeight": 16.75,
+      "paletteHex": {
+        "shutter": "#7d7a6a",
+        "door": "#55483c",
+        "metal": "#565a5c",
+        "wall": "#ded3c0",
+        "wall_dark": "#b9ae9a",
+        "trim": "#efe7d6",
+        "trim_dark": "#a89d8a",
+        "plinth": "#8d8577"
+      },
+      "triangles": {
+        "lod0Mass": 5920,
+        "lod0Total": 6032,
+        "lod1": 1924,
+        "lod2": 12,
+        "fileTotal": 7968
+      },
+      "roof": "flat stair head, roof room at the other end, two tanks, two dishes, laundry",
+      "budget": {
+        "lod0Budget": 6000,
+        "lod0Mass": 5920,
+        "lod0Total": 6032,
+        "exception": "LOD0 total 6032 against the 6,000 set budget: this building carries the busiest roof in the set and the props are what make it. Named exception, approved by the build lead on 30 Dec 2026."
+      }
+    },
+    {
+      "file": "corniche-v2-wide-block-greyblue.glb",
+      "name": "corniche-v2-wide-block-greyblue",
+      "variantOf": "corniche-v2-wide-block",
+      "class": "middle",
+      "palette": "greyblue",
+      "version": "1.1.0",
+      "floors": 5,
+      "width": 16.6,
+      "depth": 13.628,
+      "height": 19.4,
+      "wallHeight": 16.75,
+      "paletteHex": {
+        "shutter": "#5f6a6e",
+        "door": "#3d4145",
+        "metal": "#464e52",
+        "wall": "#8f9aa0",
+        "wall_dark": "#737d84",
+        "trim": "#b0b9be",
+        "trim_dark": "#5f686e",
+        "plinth": "#5c6469"
+      },
+      "triangles": {
+        "lod0Mass": 5920,
+        "lod0Total": 6032,
+        "lod1": 1924,
+        "lod2": 12,
+        "fileTotal": 7968
+      },
+      "roof": "flat stair head, roof room at the other end, two tanks, two dishes, laundry",
+      "budget": {
+        "lod0Budget": 6000,
+        "lod0Mass": 5920,
+        "lod0Total": 6032,
+        "exception": "LOD0 total 6032 against the 6,000 set budget: this building carries the busiest roof in the set and the props are what make it. Named exception, approved by the build lead on 30 Dec 2026."
+      }
+    },
+    {
+      "file": "corniche-v2-wide-block-sand.glb",
+      "name": "corniche-v2-wide-block-sand",
+      "variantOf": "corniche-v2-wide-block",
+      "class": "middle",
+      "palette": "sand",
+      "version": "1.1.0",
+      "floors": 5,
+      "width": 16.6,
+      "depth": 13.628,
+      "height": 19.4,
+      "wallHeight": 16.75,
+      "paletteHex": {
+        "shutter": "#6b6f5f",
+        "door": "#4a3f34",
+        "metal": "#4a4e50",
+        "wall": "#a9a08a",
+        "wall_dark": "#8d8676",
+        "trim": "#c9bda6",
+        "trim_dark": "#8a7f6a",
+        "plinth": "#6e6659"
+      },
+      "triangles": {
+        "lod0Mass": 5920,
+        "lod0Total": 6032,
+        "lod1": 1924,
+        "lod2": 12,
+        "fileTotal": 7968
+      },
+      "roof": "flat stair head, roof room at the other end, two tanks, two dishes, laundry",
+      "budget": {
+        "lod0Budget": 6000,
+        "lod0Mass": 5920,
+        "lod0Total": 6032,
+        "exception": "LOD0 total 6032 against the 6,000 set budget: this building carries the busiest roof in the set and the props are what make it. Named exception, approved by the build lead on 30 Dec 2026."
+      }
+    },
+    {
+      "file": "corniche-v2-corner-block-cream.glb",
+      "name": "corniche-v2-corner-block-cream",
+      "variantOf": "corniche-v2-corner-block",
+      "class": "rich",
+      "palette": "cream",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 13.6,
+      "depth": 13.628,
+      "height": 15.97,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#7d7a6a",
+        "door": "#55483c",
+        "metal": "#565a5c",
+        "wall": "#ded3c0",
+        "wall_dark": "#b9ae9a",
+        "trim": "#efe7d6",
+        "trim_dark": "#a89d8a",
+        "plinth": "#8d8577"
+      },
+      "triangles": {
+        "lod0Mass": 5178,
+        "lod0Total": 5272,
+        "lod1": 1690,
+        "lod2": 24,
+        "fileTotal": 6986
+      },
+      "roof": "pitched stair head, two tanks, two dishes, raised screen along the street parapet",
+      "budget": null
+    },
+    {
+      "file": "corniche-v2-corner-block-sand.glb",
+      "name": "corniche-v2-corner-block-sand",
+      "variantOf": "corniche-v2-corner-block",
+      "class": "rich",
+      "palette": "sand",
+      "version": "1.1.0",
+      "floors": 4,
+      "width": 13.6,
+      "depth": 13.628,
+      "height": 15.97,
+      "wallHeight": 13.7,
+      "paletteHex": {
+        "shutter": "#6b6f5f",
+        "door": "#4a3f34",
+        "metal": "#4a4e50",
+        "wall": "#a9a08a",
+        "wall_dark": "#8d8676",
+        "trim": "#c9bda6",
+        "trim_dark": "#8a7f6a",
+        "plinth": "#6e6659"
+      },
+      "triangles": {
+        "lod0Mass": 5178,
+        "lod0Total": 5272,
+        "lod1": 1690,
+        "lod2": 24,
+        "fileTotal": 6986
+      },
+      "roof": "pitched stair head, two tanks, two dishes, raised screen along the street parapet",
+      "budget": null
+    }
+  ]
+}

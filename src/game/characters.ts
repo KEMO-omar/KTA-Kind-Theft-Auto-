@@ -378,6 +378,28 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
   },
 };
 
+/**
+ * Find a bone by any of several names.
+ *
+ * Two rigs are in play: ours (Quaternius, "Head", "WristR", "Chest") and the
+ * character rigs arriving from the other side ("head", "hand_r", "spine_03").
+ * getObjectByName is case sensitive and there is no shared naming convention,
+ * so every lookup tries a list. Nothing about a rig's bone count is enforced
+ * anywhere - only these names matter, and a missing one is skipped, not fatal.
+ */
+function findBone(root: THREE.Object3D, ...names: string[]): THREE.Object3D | null {
+  for (const n of names) {
+    const hit = root.getObjectByName(n);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const HEAD_BONES = ['Head', 'head', 'Head_end', 'head_end'] as const;
+const HEAD_END_BONES = ['Head_end', 'head_end', 'head'] as const;
+const WRIST_R_BONES = ['WristR', 'RightHand', 'RightHand_End', 'hand_r', 'wrist_r'] as const;
+const CHEST_BONES = ['Chest', 'Spine', 'spine_03', 'spine_02', 'chest'] as const;
+
 const GLASSES_RIM = 0x4a4e57;
 
 /**

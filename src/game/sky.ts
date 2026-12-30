@@ -14,6 +14,12 @@ export interface SkyPalette {
   haze: number;
   /** Exposure used when baking the environment map (keeps reflections readable). */
   envIntensity: number;
+  /**
+   * How quickly the zenith colour arrives above the horizon. At night the
+   * visible sky is only about 20 degrees tall, so a slow ramp leaves the whole
+   * frame on the horizon colour and the dome reads flat.
+   */
+  zenithPower?: number;
 }
 
 const DOME_RADIUS = 300;
@@ -40,6 +46,7 @@ uniform float uSunSize;
 uniform float uCloudCoverage;
 uniform float uHaze;
 uniform vec3 uFogColor;
+uniform float uZenithPower;
 uniform float uTime;
 uniform vec3 uSunDir;
 uniform sampler2D uCloudTex;
@@ -56,7 +63,7 @@ void main() {
   // A slower ramp than 1.35: at eye level the whole upper frame sat within a few
   // degrees of the horizon, so almost all of it took the horizon colour and the
   // sky read as one flat band. 0.8 brings the zenith in sooner without a seam.
-  vec3 sky = mix(uHorizon, uZenith, pow(up, 0.8));
+  vec3 sky = mix(uHorizon, uZenith, pow(up, uZenithPower));
   sky = mix(sky, uGround, smoothstep(0.0, -0.25, h));
 
   // Sun disk + halo.
@@ -162,6 +169,7 @@ export class SkySystem {
         uCloudCoverage: { value: 0.5 },
         uHaze: { value: 0.35 },
         uFogColor: { value: new THREE.Color(0xb2c3d2) },
+        uZenithPower: { value: 0.8 },
         uTime: { value: 0 },
         uSunDir: { value: new THREE.Vector3(0.7, 0.3, 0.4) },
         uCloudTex: { value: this.cloudTex },
@@ -187,6 +195,7 @@ export class SkySystem {
     u.uCloudCoverage.value = palette.cloudCoverage;
     u.uHaze.value = palette.haze;
     if (fogColor !== undefined) (u.uFogColor.value as THREE.Color).setHex(fogColor);
+    u.uZenithPower.value = palette.zenithPower ?? 0.8;
     (u.uSunDir.value as THREE.Vector3).copy(sunDir).normalize();
 
     const key = [

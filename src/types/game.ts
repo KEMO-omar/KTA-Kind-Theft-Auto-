@@ -2,7 +2,19 @@ export type Language = 'ar' | 'en';
 
 export type TimeOfDay = 'sunset' | 'day' | 'night';
 
-export type VehicleKind = 'sports' | 'muscle' | 'police' | 'taxi' | 'suv' | 'bike' | 'tank' | 'heli';
+export type VehicleKind =
+  | 'sports'
+  | 'muscle'
+  | 'police'
+  | 'taxi'
+  | 'suv'
+  | 'bike'
+  | 'tank'
+  | 'heli'
+  | 'hatch'
+  | 'pickup'
+  | 'minibus'
+  | 'tuktuk';
 
 export type WeaponId = 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'rpg';
 
