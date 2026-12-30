@@ -1,0 +1,445 @@
+{
+  "set": "corniche-class-set",
+  "style": "kta-corniche-lowpoly",
+  "version": "1.0.0",
+  "count": 8,
+  "units": "metres",
+  "scale": 1.0,
+  "up": "+Y",
+  "front": "+Z",
+  "colour": "vertex colours only (COLOR_0); every material is flat white, no textures",
+  "note": "Three facade classes at two heights. rich-bay is the variant that ships; rich plain is kept as the fallback. LODs are named nodes inside each GLB.",
+  "classes": {
+    "poor": "incremental build: floors added over time, patchy render with brick showing through, bare unrendered top floor, rebar on the slab edge, laundry, dishes, small openings",
+    "middle": "two wall colours with one clean line where they meet, standard openings, iron balconies",
+    "rich": "one wall colour with a moulding line, largest openings, projecting front bay with recessed reveals, green gate, glass balcony, pergola and planters"
+  },
+  "buildings": [
+    {
+      "name": "class-study-poor-3f",
+      "file": "class-study-poor-3f.glb",
+      "sidecar": "class-study-poor-3f.json",
+      "class": "poor",
+      "variant": "plain",
+      "floors": 3,
+      "ships": true,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 13.3,
+      "wallHeight": 10.65,
+      "roofLevel": 10.1,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 3358,
+      "lod1": 678,
+      "lod2": 12,
+      "lod0Budget": 6000,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 10.65,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "name": "class-study-poor-5f",
+      "file": "class-study-poor-5f.glb",
+      "sidecar": "class-study-poor-5f.json",
+      "class": "poor",
+      "variant": "plain",
+      "floors": 5,
+      "ships": true,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 19.4,
+      "wallHeight": 16.75,
+      "roofLevel": 16.2,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 5538,
+      "lod1": 946,
+      "lod2": 12,
+      "lod0Budget": 6000,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 16.75,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "name": "class-study-middle-3f",
+      "file": "class-study-middle-3f.glb",
+      "sidecar": "class-study-middle-3f.json",
+      "class": "middle",
+      "variant": "plain",
+      "floors": 3,
+      "ships": true,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 13.3,
+      "wallHeight": 10.65,
+      "roofLevel": 10.1,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 3136,
+      "lod1": 678,
+      "lod2": 12,
+      "lod0Budget": 6000,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 10.65,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "name": "class-study-middle-5f",
+      "file": "class-study-middle-5f.glb",
+      "sidecar": "class-study-middle-5f.json",
+      "class": "middle",
+      "variant": "plain",
+      "floors": 5,
+      "ships": true,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 19.4,
+      "wallHeight": 16.75,
+      "roofLevel": 16.2,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 5292,
+      "lod1": 946,
+      "lod2": 12,
+      "lod0Budget": 6000,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 16.75,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "name": "class-study-rich-3f",
+      "file": "class-study-rich-3f.glb",
+      "sidecar": "class-study-rich-3f.json",
+      "class": "rich",
+      "variant": "plain",
+      "floors": 3,
+      "ships": false,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 13.41,
+      "wallHeight": 10.65,
+      "roofLevel": 10.1,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 3404,
+      "lod1": 678,
+      "lod2": 12,
+      "lod0Budget": 6000,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 10.65,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "name": "class-study-rich-5f",
+      "file": "class-study-rich-5f.glb",
+      "sidecar": "class-study-rich-5f.json",
+      "class": "rich",
+      "variant": "plain",
+      "floors": 5,
+      "ships": false,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 19.51,
+      "wallHeight": 16.75,
+      "roofLevel": 16.2,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 5574,
+      "lod1": 946,
+      "lod2": 12,
+      "lod0Budget": 6000,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 16.75,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "name": "class-study-rich-bay-3f",
+      "file": "class-study-rich-bay-3f.glb",
+      "sidecar": "class-study-rich-bay-3f.json",
+      "class": "rich",
+      "variant": "bay",
+      "floors": 3,
+      "ships": true,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 13.41,
+      "wallHeight": 10.65,
+      "roofLevel": 10.1,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 3214,
+      "lod1": 542,
+      "lod2": 12,
+      "lod0Budget": 6500,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 10.65,
+          "y": 0.0
+        },
+        {
+          "id": "bay",
+          "x": 0.0,
+          "z": 4.85,
+          "w": 3.2,
+          "d": 0.7,
+          "h": 10.65,
+          "y": 0.0
+        }
+      ]
+    },
+    {
+      "name": "class-study-rich-bay-5f",
+      "file": "class-study-rich-bay-5f.glb",
+      "sidecar": "class-study-rich-bay-5f.json",
+      "class": "rich",
+      "variant": "bay",
+      "floors": 5,
+      "ships": true,
+      "version": "1.0.0",
+      "width": 12.6,
+      "depth": 10.628,
+      "height": 19.51,
+      "wallHeight": 16.75,
+      "roofLevel": 16.2,
+      "projections": {
+        "front": 1.327,
+        "rear": 0.3,
+        "left": 0.3,
+        "right": 0.3,
+        "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+      },
+      "lod0": 5246,
+      "lod1": 742,
+      "lod2": 12,
+      "lod0Budget": 6500,
+      "lodDistances": {
+        "full": [
+          0,
+          45
+        ],
+        "medium": [
+          45,
+          150
+        ],
+        "box": [
+          150,
+          null
+        ]
+      },
+      "colliders": [
+        {
+          "id": "mass",
+          "x": 0.0,
+          "z": 0.0,
+          "w": 12.0,
+          "d": 9.0,
+          "h": 16.75,
+          "y": 0.0
+        },
+        {
+          "id": "bay",
+          "x": 0.0,
+          "z": 4.85,
+          "w": 3.2,
+          "d": 0.7,
+          "h": 16.75,
+          "y": 0.0
+        }
+      ]
+    }
+  ]
+}
