@@ -179,5 +179,7 @@ export interface SavedGameState {
   stats: HudSnapshot['stats'];
   /** Cheat toggles that were on when the game was saved, restored on load. */
   activeCheats?: string[];
+  /** The mission that was running at save time, so a reload does not lose it. */
+  activeMissionId?: string | null;
   savedAt: number;
 }

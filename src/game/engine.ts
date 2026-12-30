@@ -1531,6 +1531,7 @@ export class KtaGameEngine {
       playerZ: Math.round(this.getPlayerPosZ() * 10) / 10,
       stats: { ...this.stats },
       activeCheats: Array.from(this.activeCheats),
+      activeMissionId: this.activeMission?.id ?? null,
       savedAt: Date.now(),
     };
   }
@@ -1572,6 +1573,20 @@ export class KtaGameEngine {
       soundEngine.setRadioStation(this.radioStation);
       this.emitHud();
     }
+
+    // A mission that was running at save time is picked up again rather than
+    // lost: the same mission restarts from its marker, so a reload can neither
+    // drop it nor leave it half-started.
+    this.resumeSavedMission(save.activeMissionId ?? null);
+  }
+
+  private resumeSavedMission(missionId: string | null) {
+    if (!missionId) return;
+    if (this.activeMission) return;
+    if (this.completedMissionIds.includes(missionId)) return;
+    const spot = this.city?.missionSpots?.find((m) => m.id === missionId);
+    if (!spot) return;
+    this.startMission(missionId);
   }
 
   private triggerAutoSave() {

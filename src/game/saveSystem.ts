@@ -48,6 +48,7 @@ export function loadGameSave(): SavedGameState | null {
       completedMissionIds: Array.isArray(parsed.completedMissionIds) ? parsed.completedMissionIds : [],
       playerX: typeof parsed.playerX === 'number' ? parsed.playerX : -28,
       playerZ: typeof parsed.playerZ === 'number' ? parsed.playerZ : -48,
+      activeMissionId: typeof parsed.activeMissionId === 'string' ? parsed.activeMissionId : null,
       stats: {
         missionsDone: parsed.stats?.missionsDone ?? 0,
         carsDriven: parsed.stats?.carsDriven ?? 0,
