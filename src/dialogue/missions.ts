@@ -33,6 +33,22 @@ export const MISSION_SCRIPT: Record<string, string> = {
   'second-pulse': MISSION_12_DIALOGUE.id,
 };
 
+/**
+ * The story order. A mission is only offered once the one before it is done, so
+ * a new player cannot walk onto the tower spot and play the end of the campaign
+ * first. Missions not named here are open from the start.
+ */
+export const MISSION_PREREQUISITE: Record<string, string> = {
+  'tower-keeper': 'name-in-file',
+  'haj-selim': 'tower-keeper',
+  'second-pulse': 'haj-selim',
+};
+
+export function missionIsUnlocked(missionId: string, completed: readonly string[]): boolean {
+  const needed = MISSION_PREREQUISITE[missionId];
+  return !needed || completed.includes(needed);
+}
+
 export function scriptById(scriptId: string): DialogueScript | null {
   return DIALOGUE_SCRIPTS[scriptId] ?? null;
 }
