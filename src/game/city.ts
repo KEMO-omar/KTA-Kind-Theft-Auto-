@@ -2699,8 +2699,11 @@ export function buildCityWorld(
     { id: 'p-want-1', kind: 'wanted', x: -56, z: 56 },
     { id: 'p-hp-2', kind: 'health', x: 56, z: -56, y: 7.35 },
     { id: 'p-arm-2', kind: 'armor', x: 28, z: 68 },
-    { id: 'p-cash-island', kind: 'cash', x: 264, z: 0 },
-    { id: 'p-arm-island', kind: 'armor', x: 264, z: 64 },
+    // Off the carriageway, on the verge. Both sat in the middle of the island
+    // road at head height, and an emissive pickup in the road is the brightest
+    // thing in a normal player frame.
+    { id: 'p-cash-island', kind: 'cash', x: 277, z: 8 },
+    { id: 'p-arm-island', kind: 'armor', x: 277, z: 64 },
     { id: 'p-hp-west', kind: 'health', x: -140, z: -28 },
     { id: 'p-cash-bridge', kind: 'cash', x: 216, z: -56, y: 4.5 },
   ];
