@@ -72,6 +72,10 @@ const views: Record<string, { pos: [number, number, number]; look: [number, numb
   office2: { pos: [2.6, 1.65, -8.2], look: [6.0, 1.1, -6.4] },
   corr: { pos: [-1.4, 1.8, 1.9], look: [-1.4, 1.2, -10.6] },
   left2: { pos: [0.6, 1.8, 9.6], look: [-5.4, 1.1, 6.6] },
+  cells3: { pos: [-6.6, 1.8, -1.45], look: [-3.5, 1.9, -1.85] },
+  armory3: { pos: [3.2, 1.8, -2.0], look: [0.8, 1.9, -2.35] },
+  office3: { pos: [4.5, 1.7, -7.1], look: [3.4, 2.3, -8.7] },
+  left3: { pos: [-3.9, 1.7, 5.4], look: [-5.6, 1.2, 2.4] },
   plan: { pos: [0.01, 20.5, 0.01], look: [0, 0, 0] },
 };
 const v = views[view] ?? views.door;

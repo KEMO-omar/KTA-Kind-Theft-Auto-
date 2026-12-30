@@ -600,6 +600,13 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   }
   ctx.collider(lx + 0.28, 4.6, 0.55, 1.2, 1.5);
 
+  // Queue ticket machine on the left wall, before the cabinets.
+  b.box(whiteMat, 0.34, 1.3, 0.42, lx + 0.24, 0.65, 2.6);
+  b.box(darkSteel, 0.02, 0.34, 0.28, lx + 0.42, 1.05, 2.6);
+  b.box(steelMat, 0.02, 0.04, 0.14, lx + 0.42, 0.78, 2.6);
+  b.box(brassMat, 0.26, 0.05, 0.34, lx + 0.24, 1.32, 2.6);
+  ctx.collider(lx + 0.24, 2.6, 0.4, 0.46, 1.35);
+
   // Water cooler.
   b.box(whiteMat, 0.42, 1.0, 0.4, lx + 0.26, 0.5, 5.7);
   b.cyl(glassMat, 0.17, 0.17, 0.44, 14, lx + 0.26, 1.22, 5.7);
@@ -921,6 +928,24 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   armSign.position.set(4.2, 2.6, -1.5);
   ctx.group.add(armSign);
 
+  // Duty board in the cells room, on the corridor-side wall.
+  const duty = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), new THREE.MeshBasicMaterial({ map: makeNoticeBoardTexture() }));
+  duty.position.set(cx1 - 0.035, 2.05, -1.7);
+  duty.rotation.y = -Math.PI / 2;
+  ctx.group.add(duty);
+  b.box(woodMat, 0.03, 0.98, 1.48, cx1 - 0.015, 2.05, -1.7);
+
+  // Weapon issue board in the armory, with its key row.
+  const issue = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.8), new THREE.MeshBasicMaterial({ map: makeNoticeBoardTexture() }));
+  issue.position.set(ax0 + 0.035, 1.95, -2.3);
+  issue.rotation.y = Math.PI / 2;
+  ctx.group.add(issue);
+  b.box(woodMat, 0.03, 0.88, 1.18, ax0 + 0.015, 1.95, -2.3);
+  for (let k = 0; k < 5; k += 1) {
+    b.box(steelMat, 0.02, 0.16, 0.02, ax0 + 0.06, 1.36, -2.74 + k * 0.22);
+    b.box(brassMat, 0.03, 0.06, 0.04, ax0 + 0.06, 1.24, -2.74 + k * 0.22);
+  }
+
   // --- Interrogation room, far left ---------------------------------------
   shell(cx0, cx1, -8.8, -5.2, -1);
   b.box(stoneMat, 1.8, 0.06, 0.9, -6.6, 0.76, -7.0);
@@ -944,6 +969,10 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   // One-way mirror on the far wall.
   b.box(new THREE.MeshPhysicalMaterial({ color: 0x1b2733, roughness: 0.05, metalness: 0.9 }), 0.06, 1.1, 2.4, cx0 + 0.2, 1.9, -7.0);
   b.box(steelMat, 0.06, 1.22, 2.52, cx0 + 0.16, 1.9, -7.0);
+
+  // Corner camera, watching the table.
+  b.box(darkSteel, 0.16, 0.16, 0.16, cx1 - 0.2, H - 0.22, -5.45);
+  b.cyl(darkSteel, 0.07, 0.07, 0.12, 12, cx1 - 0.2, H - 0.24, -5.45, { x: Math.PI / 2 });
 
   // --- Room 1: the captain's office, far right ----------------------------
   shell(ax0, ax1, -8.8, -5.2, 1);
@@ -988,6 +1017,10 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   rug.position.set(4.2, 0.14, -6.6);
   ctx.group.add(rug);
   for (let bl = 0; bl < 8; bl += 1) b.box(new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.8 }), 0.02, 0.07, 1.8, 0.8, 2.2 + bl * 0.09, -7.0);
+  for (let fr = 0; fr < 2; fr += 1) {
+    b.box(woodMat, 0.5, 0.62, 0.04, 3.2 + fr * 0.66, 2.35, -8.68);
+    b.box(new THREE.MeshStandardMaterial({ color: 0xcbb98f, roughness: 0.95 }), 0.38, 0.5, 0.02, 3.2 + fr * 0.66, 2.35, -8.65);
+  }
   const offSign = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.3), new THREE.MeshBasicMaterial({ map: makePlateTexture('مكتب المأمور') }));
   offSign.position.set(4.2, 2.75, -5.35);
   ctx.group.add(offSign);
