@@ -227,23 +227,35 @@ export function buildPlanBuildings(
           else geo.translate(fx - out, y, fz - along);
         };
 
-        // Ground floor: one glazed band, with a door in the middle of the front.
+        // Ground floor: shopfront bays with piers between them, not one
+        // continuous band. The bay count and the pier width both vary with the
+        // block, so no two neighbouring buildings read the same, and the bay in
+        // the middle of the street face is a door.
         const bandH = Math.min(2.6, floorH * 0.72);
-        const bandW = faceW - 2.4;
-        if (bandW > 2) {
-          const band = new THREE.PlaneGeometry(bandW, bandH);
-          place(band, 0, bandH / 2 + 0.06, 0.05);
-          glassGeos.push(band);
-        }
-        if (fi === 0) {
-          const doorW = 1.6;
-          const doorH = Math.min(2.4, floorH * 0.7);
-          const frame = new THREE.PlaneGeometry(doorW + 0.5, doorH + 0.4);
-          place(frame, 0, doorH / 2 + 0.04, 0.07);
-          frameGeos.push(frame);
-          const door = new THREE.PlaneGeometry(doorW, doorH);
-          place(door, 0, doorH / 2 + 0.02, 0.09);
-          doorGeos.push(door);
+        const usable = faceW - 2.4;
+        if (usable > 2) {
+          const bays = Math.max(2, Math.min(5, Math.round(usable / 4.2)));
+          const pier = 0.6 + ((index * 3) % 3) * 0.25;
+          const bayW = (usable - pier * (bays - 1)) / bays;
+          if (bayW > 1.2) {
+            for (let b = 0; b < bays; b += 1) {
+              const along = -usable / 2 + bayW / 2 + b * (bayW + pier);
+              const isDoor = fi === 0 && b === Math.floor(bays / 2);
+              const h = isDoor ? Math.min(2.4, floorH * 0.7) : bandH;
+              if (isDoor) {
+                const frame = new THREE.PlaneGeometry(bayW + 0.4, h + 0.3);
+                place(frame, along, h / 2 + 0.04, 0.05);
+                frameGeos.push(frame);
+                const door = new THREE.PlaneGeometry(bayW, h);
+                place(door, along, h / 2 + 0.02, 0.07);
+                doorGeos.push(door);
+              } else {
+                const pane = new THREE.PlaneGeometry(bayW, h);
+                place(pane, along, h / 2 + 0.06, 0.05);
+                glassGeos.push(pane);
+              }
+            }
+          }
         }
 
         // Upper floors: framed windows, laid out to the face's width.
