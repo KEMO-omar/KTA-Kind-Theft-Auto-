@@ -428,6 +428,8 @@ export class KtaGameEngine {
   private stealth: StealthRun | null = null;
   private stealthStage: 'in' | 'scene' | 'out' = 'in';
   private stealthClock = 0;
+  /** True once the spotted warning has fired for the sighting in progress. */
+  private spottedWarned = false;
   private stealthGuards: Array<{ guard: StealthGuard; ped: PedEntity }> = [];
   private walkPhase = 0;
   private health = 100;
@@ -4436,6 +4438,7 @@ export class KtaGameEngine {
   private beginMission09() {
     this.stealthStage = 'in';
     this.stealthClock = 0;
+    this.spottedWarned = false;
     this.setCameraProfile(MISSION_09.camera);
     this.activeMission = {
       id: 'name-in-file',
@@ -4574,6 +4577,22 @@ export class KtaGameEngine {
       g.ped.yaw = guard.yaw;
       g.ped.rig.group.position.set(guard.x, 0.02, guard.z);
       g.ped.rig.group.rotation.y = guard.yaw;
+    }
+    // A guard who is half sure has not caught him yet. Say so before the alarm
+    // rings, or the first the player hears of being seen is the failure banner
+    // and he never learns which cone he walked into.
+    // An edge, not a timer: warn once as the meter crosses 0.45 on the way up,
+    // and re-arm only when it has fallen back below it. A cooldown longer than
+    // the whole catch cycle (fill, grace, ring) would swallow the second
+    // sighting, which is the one a player is most likely to walk into.
+    if (frame.level > 0.45) {
+      if (!this.spottedWarned && this.stealthStage !== 'scene' && frame.alarmState !== 'ringing') {
+        this.spottedWarned = true;
+        const spotted = MISSION_09.banners.spotted;
+        this.showBanner(this.language === 'ar' ? spotted.ar : spotted.en, 'alert', 2.2);
+      }
+    } else {
+      this.spottedWarned = false;
     }
     if (frame.alarmState === 'ringing') {
       this.failMission09(MISSION_09.banners.alarm);
