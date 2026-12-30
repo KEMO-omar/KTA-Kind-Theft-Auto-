@@ -3177,12 +3177,12 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   g.add(ivHook);
   const ivBag = new THREE.Mesh(
     new THREE.BoxGeometry(0.16, 0.24, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 0.5, transparent: true, opacity: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: 0xc9bda0, roughness: 0.6, transparent: true, opacity: 0.72 }),
   );
   ivBag.position.set(-W / 2 + 0.62, 1.42, -0.1);
   const ivShade = new THREE.Mesh(
     new THREE.CylinderGeometry(0.13, 0.08, 0.1, 10),
-    new THREE.MeshStandardMaterial({ color: 0xf3e6c8, roughness: 0.75 }),
+    new THREE.MeshStandardMaterial({ color: 0xd6c9a6, roughness: 0.85 }),
   );
   ivShade.position.set(-W / 2 + 0.62, 1.58, -0.1);
   g.add(ivBag);
@@ -3271,17 +3271,38 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
     glow.addColorStop(1, 'rgba(255,190,120,0)');
     dctx.fillStyle = glow;
     dctx.fillRect(0, 30, 256, 146);
-    // Skyline on the horizon, tallest on the far side of the sun.
-    dctx.fillStyle = '#1b2836';
-    let bx = -4;
-    let seed = 7;
+    // Skyline on the horizon: uneven widths and heights, some blocks touching
+    // and overlapping so it reads as a city and not as a bar chart, with a
+    // scatter of lit windows in the taller ones.
+    let bx = -6;
+    let seed = 13;
+    const towers: Array<{ x: number; w: number; h: number }> = [];
     while (bx < 256) {
-      seed = (seed * 61 + 17) % 97;
-      const bw = 8 + (seed % 16);
-      const bh = 10 + (seed % 44);
-      dctx.fillRect(bx, 176 - bh, bw, bh);
-      bx += bw + 1;
+      seed = (seed * 73 + 29) % 101;
+      const bw = 4 + (seed % 23);
+      seed = (seed * 41 + 11) % 89;
+      const bh = 8 + (seed % 52);
+      towers.push({ x: bx, w: bw, h: bh });
+      bx += bw - 1 + (seed % 4);
     }
+    // Back row first, slightly lighter, so the front row has depth behind it.
+    dctx.fillStyle = '#26313f';
+    towers.forEach((t) => dctx.fillRect(t.x + 2, 176 - t.h - 4, t.w, t.h + 4));
+    dctx.fillStyle = '#141d28';
+    towers.forEach((t) => dctx.fillRect(t.x, 176 - t.h, t.w, t.h));
+    // Lit windows in the taller blocks.
+    dctx.fillStyle = 'rgba(255,214,150,0.85)';
+    towers.forEach((t, i) => {
+      if (t.h < 22) return;
+      const cols = Math.max(1, Math.floor(t.w / 5));
+      const rows = Math.max(1, Math.floor(t.h / 7));
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          if (((i * 7 + c * 3 + r * 5) % 5) !== 0) continue;
+          dctx.fillRect(t.x + 2 + c * 5, 176 - t.h + 3 + r * 7, 2, 3);
+        }
+      }
+    });
   }
   const dawnTex = new THREE.CanvasTexture(dawnCanvas);
   dawnTex.colorSpace = THREE.SRGBColorSpace;
