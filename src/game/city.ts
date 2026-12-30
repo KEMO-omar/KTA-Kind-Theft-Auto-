@@ -438,7 +438,7 @@ export function buildCityWorld(
   // Palm Island ("جزيرة النخيل") across the sea channel at x = 244..308
   const islandSand = new THREE.Mesh(
     pool.trackGeo(new THREE.BoxGeometry(66, 0.4, 268)),
-    pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.sand, roughness: 0.9 })),
+    pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.sand, 10, 40), roughness: 0.9 })),
   );
   islandSand.position.set(276, -0.1, 0);
   islandSand.receiveShadow = true;
@@ -446,7 +446,9 @@ export function buildCityWorld(
 
   const islandLawn = new THREE.Mesh(
     pool.trackGeo(new THREE.BoxGeometry(56, 0.2, 246)),
-    pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.88 })),
+    // Repeated, not one bitmap stretched over 56 by 246 metres: at eye height
+    // that read as a flat brown sheet and it was the largest surface on screen.
+    pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.grass, 9, 38), roughness: 0.88 })),
   );
   islandLawn.position.set(276, 0.06, 0);
   islandLawn.receiveShadow = true;
