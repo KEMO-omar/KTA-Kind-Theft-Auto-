@@ -86,12 +86,20 @@ export function mergeStaticGeometry(scene: THREE.Scene): StaticMergeResult {
     if (material.transparent || material.depthWrite === false) return;
     if (!mesh.geometry || !mesh.geometry.getAttribute('position')) return;
     if (underNamedRoot(mesh)) return;
-    // Global by material look, measured against a celled version and kept
-    // because it wins on draw calls at both fixed cameras. Celling at 32 m
-    // gives smaller merged meshes and 120k to 160k fewer submitted triangles,
-    // but it fragments the buckets: 1,339 merged draws instead of 265, and the
-    // plate camera goes 1,024 calls to 2,066, the street camera 887 to 1,022.
-    // Draw calls are what the phone pays for here, so the merge stays global.
+    // Global by material look. Measured against two celled versions at the two
+    // fixed cameras, calls and triangles, and global won where it matters:
+    //
+    //   cell     plate calls / tris    street calls / tris    merged draws
+    //   global       1,024 / 569,314       887 / 571,420             265
+    //   64 m         1,674 / 427,612       998 / 291,292           1,110
+    //   32 m         2,066 / 424,404     1,022 / 286,532           1,339
+    //
+    // Celling buys triangles and pays in draw calls, because 265 material looks
+    // across small cells leaves most buckets with a single mesh, so nothing
+    // merges. Calls are the CPU cost that sets frame time on a phone, and the
+    // plate camera is M07's fighting view, not just a screenshot, so the merge
+    // stays global. Do not re-litigate this from memory: the rows above are the
+    // measurement.
     const key = `${lookKey(material)}#${attrKey(mesh.geometry)}`;
     const bucket = buckets.get(key) ?? { material, meshes: [] };
     bucket.meshes.push(mesh);
