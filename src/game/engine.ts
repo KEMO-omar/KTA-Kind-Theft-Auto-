@@ -201,7 +201,7 @@ import { playWeaponFire, playWeaponReload, updateWeaponAnimations } from './weap
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
 import { PlanarReflection } from './reflection';
-import { AdaptiveQuality, createQualityProfile, QualityProfile } from './quality';
+import { AdaptiveQuality, createQualityProfile, isHandheldDevice, QualityProfile } from './quality';
 import { CHEAT_CODES, CheatId, findCheatByInput } from '../data/cheats';
 
 interface VehicleEntity {
@@ -376,6 +376,8 @@ export class KtaGameEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private isSoftwareGl: boolean;
+  /** Phone or tablet: the profile that keeps the frame rate above the picture. */
+  public readonly isHandheld: boolean;
   private clock = new THREE.Clock();
   private frameId = 0;
   private disposed = false;
@@ -674,7 +676,17 @@ export class KtaGameEngine {
     this.maxHealth = options.character.stats.maxHealth;
     this.health = this.maxHealth;
 
-    this.isSoftwareGl = (() => {
+    this.isHandheld = isHandheldDevice();
+    // ?gl=hardware exercises the desktop/handheld rendering path on a software
+    // renderer, so the measurement harness can see what a phone would get.
+    const forceHardware = (() => {
+      try {
+        return new URLSearchParams(window.location.search).get('gl') === 'hardware';
+      } catch {
+        return false;
+      }
+    })();
+    this.isSoftwareGl = forceHardware ? false : (() => {
       try {
         const probe = document.createElement('canvas').getContext('webgl2');
         if (!probe) return true;
@@ -688,7 +700,7 @@ export class KtaGameEngine {
       }
     })();
 
-    this.quality = createQualityProfile(this.isSoftwareGl);
+    this.quality = createQualityProfile(this.isSoftwareGl, this.isHandheld);
     this.renderScale = this.quality.renderScale;
     setModelDetail(this.quality.modelDetail);
 
@@ -699,19 +711,24 @@ export class KtaGameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    // Cap pixel ratio at 1.5 for locked 60+ FPS on mobile & high-DPI screens
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+    // A phone at devicePixelRatio 3 draws nine times the pixels of one at 1 for
+    // the same picture, and on a handheld that is the whole budget. Handhelds
+    // render at 1; desktops keep the cap they had.
+    this.renderer.setPixelRatio(this.isSoftwareGl || this.isHandheld ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
+    // A handheld draws half the distance: everything past it is hidden by the
+    // fog anyway, and the far plane is what decides how much of the city the
+    // renderer has to consider at all.
     this.camera = new THREE.PerspectiveCamera(
       62,
       (this.container.clientWidth || window.innerWidth) / (this.container.clientHeight || window.innerHeight),
       0.2,
-      480,
+      this.isHandheld ? 260 : 480,
     );
 
     this.sky = new SkySystem(this.renderer);
@@ -1327,7 +1344,9 @@ export class KtaGameEngine {
     }
 
     this.sunLight.position.copy(this.sunOffset);
-    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+    // The handheld's shorter far plane has to be hidden by haze, or the city
+    // visibly ends at a hard line.
+    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity * (this.isHandheld ? 1.8 : 1));
     this.scene.background = new THREE.Color(fogColor);
 
     this.sky.apply(palette, this.sunDir.set(this.sunOffset.x, this.sunOffset.y, this.sunOffset.z).normalize(), fogColor);

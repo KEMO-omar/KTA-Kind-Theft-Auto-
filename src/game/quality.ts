@@ -148,7 +148,25 @@ export function detectTier(isSoftwareGl: boolean): QualityTier {
   return cores >= 8 && memory >= 8 ? 'high' : 'medium';
 }
 
-export function createQualityProfile(isSoftwareGl: boolean): QualityProfile {
+/**
+ * True on a phone or a tablet.
+ *
+ * Read from what the device can do, not from its name: a coarse pointer, a
+ * real touch screen, and a screen whose short side is a hand's width. A
+ * desktop with a touch screen and a large display stays desktop.
+ */
+export function isHandheldDevice(): boolean {
+  try {
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
+    const touch = (navigator.maxTouchPoints || 0) > 0;
+    const shortSide = Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0);
+    return coarse && touch && shortSide > 0 && shortSide <= 900;
+  } catch {
+    return false;
+  }
+}
+
+export function createQualityProfile(isSoftwareGl: boolean, handheld = false): QualityProfile {
   const profile = baseProfile(detectTier(isSoftwareGl));
   const forced = requestedTier() !== 'auto';
   // ?shadows=1 keeps shadow maps on even when the GPU looks like software
@@ -160,6 +178,14 @@ export function createQualityProfile(isSoftwareGl: boolean): QualityProfile {
     /* no window */
   }
   if (forceShadows) profile.shadows = true;
+  // A phone's GPU spends more on one shadow map than on the whole street: the
+  // sun's shadow pass re-draws every caster into a 1024 map every frame, and on
+  // a handheld that is the first thing to go. ?shadows=1 still forces them on
+  // for a visual check.
+  if (handheld && !forceShadows) {
+    profile.shadows = false;
+    profile.shadowMapSize = 512;
+  }
   if (isSoftwareGl && !forced) {
     profile.postFx = false;
     profile.planarReflection = false;
