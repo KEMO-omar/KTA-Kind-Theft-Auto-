@@ -100,7 +100,7 @@ export const MISSION_10: CampaignMission = {
   title: { en: 'The Tower Keeper', ar: 'اللي بيحمي البرج' },
   objective: {
     en: 'Stand and listen: the bridge, then the gate, then the courtyard.',
-    ar: 'اقف واسمع: الكوبري، وبعده البوابة، وبعده الحوش.',
+    ar: 'اقف اتفرج: الكوبري، وبعدها البوابة، وبعدها الحوش.',
   },
   rewardCash: 2600,
   timeLeft: 0,
@@ -109,7 +109,7 @@ export const MISSION_10: CampaignMission = {
     title: { en: 'The Tower Keeper', ar: 'اللي بيحمي البرج' },
     description: {
       en: 'Take the island bridge to the Palm Tower gate on Palm Island.',
-      ar: 'خد كوبري الجزيرة لبوابة برج النخيل على جزيرة النخيل.',
+      ar: 'خد كوبري الجزيرة لحد بوابة برج النخيل.',
     },
     // On the island link road at the north bridge, facing the tower gate.
     x: 270,

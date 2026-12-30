@@ -186,7 +186,7 @@ export const MISSION_12: CampaignMission = {
   title: { en: 'The Second Pulse', ar: 'النبضة التانية' },
   objective: {
     en: 'Stand and listen: the reception, then the room, then the way out.',
-    ar: 'اقف واسمع: الرسبشن، وبعده الأوضة، وبعده الخروج.',
+    ar: 'اقف اتفرج: الاستقبال، وبعدها الأوضة، وبعدها الخروج.',
   },
   rewardCash: 0,
   // The design doc's "back before dawn": a clock, and time is the only way to

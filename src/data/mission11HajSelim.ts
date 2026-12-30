@@ -100,7 +100,7 @@ export const MISSION_11: CampaignMission = {
   title: { en: 'Haj Selim', ar: 'الحاج سليم' },
   objective: {
     en: 'Stand and listen: the entrance, the service lift, then the top floor.',
-    ar: 'اقف واسمع: المدخل، وبعده المصعد، وبعده آخر دور.',
+    ar: 'اقف اتفرج: المدخل، وبعده المصعد، وبعده آخر دور.',
   },
   rewardCash: 3500,
   timeLeft: 0,
@@ -109,7 +109,7 @@ export const MISSION_11: CampaignMission = {
     title: { en: 'Haj Selim', ar: 'الحاج سليم' },
     description: {
       en: 'Get up to the Palm Tower entrance before dawn.',
-      ar: 'اطلع على مدخل برج النخيل قبل الفجر.',
+      ar: 'روح لمدخل برج النخيل قبل الفجر.',
     },
     // At the foot of the resort tower the top-floor scene happens in.
     x: 276,
@@ -132,7 +132,7 @@ export const MISSION_11: CampaignMission = {
   gameplay: {
     objective: {
       en: 'Reach the tower helipad before the helicopter lifts off',
-      ar: 'اطلع على هليكوبتر البرج قبل ما تقلع',
+      ar: 'اوصل لهليكوبتر البرج قبل ما تقلع',
     },
     reach: { x: 290, z: -86, y: 32.8, radius: 6 },
     timeLimit: 300,

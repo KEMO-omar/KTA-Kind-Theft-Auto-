@@ -3533,7 +3533,7 @@ export class KtaGameEngine {
         title: { en: 'A Name in a File', ar: 'اسم في ملف' },
         objective: {
           en: 'Stand and listen: the officer, then Refa\'i and Bilal.',
-          ar: 'اقف واسمع: المأمور، وبعده رفاعي وبلال.',
+          ar: 'اقف اتفرج: المأمور، وبعده رفاعي وبلال.',
         },
         progress: 0,
         total: MISSION_9_OFFICE.length + MISSION_9_BACKROOM.length,
@@ -3600,7 +3600,7 @@ export class KtaGameEngine {
       this.activeMission = {
         id,
         title: { en: 'Express Delivery Run', ar: 'توصيلة إكسبريس في الزحمة' },
-        objective: { en: 'Reach all 3 golden checkpoints', ar: 'عدي على الـ 3 نقاط الدهبية قبل الوقت ما يخلص' },
+        objective: { en: 'Reach all 3 golden checkpoints', ar: 'عدي على الـ 3 نقاط الذهبية قبل الوقت ما يخلص' },
         progress: 0,
         total: 3,
         timeLeft: 80,
