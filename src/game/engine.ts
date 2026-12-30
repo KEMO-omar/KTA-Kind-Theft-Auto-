@@ -29,6 +29,8 @@ import { buildNewCity } from './newCity/build';
  * town. Colliders go through the same transform, so the street is solid where
  * it is drawn.
  */
+/** Seconds of mission time between the periodic mid-mission saves. */
+const MISSION_AUTOSAVE_SECONDS = 10;
 const NEW_CITY_ORIGIN = { x: -260, z: 0 };
 const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
 
@@ -432,6 +434,10 @@ export class KtaGameEngine {
 
   private storyChapter = 1;
   private completedMissionIds: string[] = [];
+  /** The mission id the last autosave was written for, so a start saves once. */
+  private lastAutoSavedMissionId: string | null = null;
+  /** Seconds since the last periodic save while a mission runs. */
+  private missionAutoSaveClock = 0;
   private activeMission: MissionInfo | null = null;
   private missionTargets: Array<{ x: number; z: number; marker: THREE.Mesh }> = [];
   private missionCheckpointsTotal = 0;
@@ -1769,6 +1775,9 @@ export class KtaGameEngine {
       stats: { ...this.stats },
       activeCheats: Array.from(this.activeCheats),
       activeMissionId: this.activeMission?.id ?? null,
+      activeMissionProgress: this.activeMission?.progress ?? 0,
+      activeMissionTimeLeft: this.activeMission?.timeLeft ?? 0,
+      activeMissionCheckpointsDone: this.missionCheckpointsDone,
       savedAt: Date.now(),
     };
   }
@@ -1814,7 +1823,7 @@ export class KtaGameEngine {
     // A mission that was running at save time is picked up again rather than
     // lost: the same mission restarts from its marker, so a reload can neither
     // drop it nor leave it half-started.
-    this.resumeSavedMission(save.activeMissionId ?? null);
+    this.resumeSavedMission(save.activeMissionId ?? null, save);
   }
 
   /**
@@ -1967,13 +1976,57 @@ export class KtaGameEngine {
     console.info('[new-city] café built at', CX, CZ, 'arrival', CORNICHE_CAFE.arrival);
   }
 
-  private resumeSavedMission(missionId: string | null) {
+  /**
+   * Which marker starts a mission, given the id the mission runs under.
+   *
+   * The two are not the same thing: a story chapter runs as 'story-1', 'sweep'
+   * or 'story-3', and every one of them is started from the story marker. This
+   * used to be assumed identical, which is why a reload silently dropped the
+   * mission: the lookup found no marker with the mission's id and gave up.
+   */
+  private missionStartSpotId(missionId: string): string | null {
+    // A story chapter is started by the story id itself, not by whichever ring
+    // happens to be nearest: the rings carry their own unlock rules, and one of
+    // them (the old town's return marker) is locked until chapter 1 is done.
+    // Resuming through it would refuse the mission the player was already in.
+    if (missionId === 'story-1' || missionId === 'story-3' || missionId === 'sweep') return 'story';
+    const spots = this.city?.missionSpots ?? [];
+    return spots.some((m) => m.id === missionId) ? missionId : null;
+  }
+
+  private resumeSavedMission(missionId: string | null, saved?: SavedGameState) {
     if (!missionId) return;
     if (this.activeMission) return;
     if (this.completedMissionIds.includes(missionId)) return;
-    const spot = this.city?.missionSpots?.find((m) => m.id === missionId);
-    if (!spot) return;
-    this.startMission(missionId);
+    const spotId = this.missionStartSpotId(missionId);
+    if (!spotId) return;
+    this.startMission(spotId);
+    // The mission is back; put its clock and its checkpoints where the save left
+    // them, so a reload costs the walk back, not the progress.
+    const mission = this.activeMission as MissionInfo | null;
+    if (!mission) return;
+    const done = Math.max(0, Math.min(saved?.activeMissionCheckpointsDone ?? 0, this.missionTargets.length));
+    this.missionCheckpointsDone = done;
+    mission.progress = Math.min(mission.total, Math.max(mission.progress, done));
+    if (typeof saved?.activeMissionTimeLeft === 'number' && saved.activeMissionTimeLeft > 0) {
+      mission.timeLeft = saved.activeMissionTimeLeft;
+    }
+    this.missionTargets.forEach((t, i) => { t.marker.visible = i === done; });
+    this.lastAutoSavedMissionId = mission.id;
+  }
+
+  /**
+   * A mission that starts is a mission worth saving.
+   *
+   * Nothing used to be written while a mission ran, so a reload had no save to
+   * resume from and the mission was simply gone. Watching the id here catches
+   * every start path in the engine instead of one call per branch.
+   */
+  private autoSaveOnMissionChange() {
+    const id = this.activeMission?.id ?? null;
+    if (id === this.lastAutoSavedMissionId) return;
+    this.lastAutoSavedMissionId = id;
+    this.triggerAutoSave();
   }
 
   private triggerAutoSave() {
@@ -4127,11 +4180,15 @@ export class KtaGameEngine {
           4.5,
         );
       } else if (this.storyChapter === 2) {
+        // The ambush is at the Corniche café now, because that is where the
+        // chapter's text and chapter 1 both leave the player. They stand in the
+        // street and on the apron in front of it, never inside its walls: the
+        // café front is at z -15.6, so the band runs from -11 to 1.
         for (let i = 0; i < 5; i++) {
           this.spawnSingleNpc(200 + i, {
             isHostile: true,
-            nearX: 76 + (Math.random() - 0.5) * 28,
-            nearZ: -26 + (Math.random() - 0.5) * 28,
+            nearX: CORNICHE_CAFE.x + (Math.random() - 0.5) * 20,
+            nearZ: -5 + (Math.random() - 0.5) * 12,
           });
         }
         this.activeMission = {
@@ -4843,6 +4900,18 @@ export class KtaGameEngine {
 
   private update(dt: number) {
     this.updateMission09(dt);
+    this.autoSaveOnMissionChange();
+    // A mission that runs also writes as it goes, so a reload costs the last
+    // few seconds of the walk rather than the whole walk back to the start.
+    if (this.activeMission) {
+      this.missionAutoSaveClock += dt;
+      if (this.missionAutoSaveClock >= MISSION_AUTOSAVE_SECONDS) {
+        this.missionAutoSaveClock = 0;
+        this.triggerAutoSave();
+      }
+    } else {
+      this.missionAutoSaveClock = 0;
+    }
     if (this.actionCooldown > 0) this.actionCooldown -= dt;
     if (this.interactHoldTimer > 0) this.interactHoldTimer = Math.max(0, this.interactHoldTimer - dt);
     if (this.buddyCalloutCooldown > 0) this.buddyCalloutCooldown -= dt;
@@ -6465,6 +6534,9 @@ export class KtaGameEngine {
             current.marker.visible = false;
             this.missionCheckpointsDone += 1;
             this.activeMission.progress = this.missionCheckpointsDone;
+            // Progress is worth keeping: this is the moment a reload would
+            // otherwise send the player back to the start of the mission.
+            this.triggerAutoSave();
             soundEngine.playAction('pickup');
             if (this.missionCheckpointsDone >= this.missionCheckpointsTotal) {
               this.completeMission();

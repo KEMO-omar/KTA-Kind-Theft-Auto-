@@ -211,5 +211,11 @@ export interface SavedGameState {
   activeCheats?: string[];
   /** The mission that was running at save time, so a reload does not lose it. */
   activeMissionId?: string | null;
+  /** How far through that mission the player was, so a reload does not reset it. */
+  activeMissionProgress?: number;
+  /** Seconds left on the mission clock at save time. */
+  activeMissionTimeLeft?: number;
+  /** Checkpoints already reached, which is what the progress counts. */
+  activeMissionCheckpointsDone?: number;
   savedAt: number;
 }
