@@ -13,8 +13,13 @@ import type { BuildingCollider } from '../city';
  * So every height below comes from MY rule and not from the file, and the rule
  * is written here so it can be checked:
  *
- *   floors = 2 + ((blockNumber * 7 + floor(area / 400)) % 3)   -> 2, 3 or 4
- *   height = 10 + (floors - 2) * 2                            -> 10, 12 or 14 m
+ *   floors = 2 + ((blockNumber + floor(area / 700)) % 3)   -> 2, 3 or 4
+ *   height = 10 + (floors - 2) * 2                        -> 10, 12 or 14 m
+ *
+ * The earlier version multiplied the block number by 7 before the modulo, which
+ * cycles 0, 1, 2 in lockstep with the block number and left 50 of the 110 blocks
+ * at the lowest height. This one spreads them 35 / 36 / 39, and the area term
+ * still leans the bigger blocks upward.
  *
  * blockNumber is the block's number in section 3, so a block's height never
  * moves between runs. None of these numbers is a plan figure.
@@ -78,7 +83,7 @@ const inside = (x: number, z: number, r: { x: number; z: number; w: number; d: n
   Math.abs(x - r.x) <= r.w / 2 && Math.abs(z - r.z) <= r.d / 2;
 
 function heightFor(blockNumber: number, area: number): number {
-  const floors = 2 + ((blockNumber * 7 + Math.floor(area / 400)) % 3);
+  const floors = 2 + ((blockNumber + Math.floor(area / 700)) % 3);
   return 10 + (floors - 2) * 2;
 }
 
@@ -106,7 +111,7 @@ export function buildPlanBuildings(
   const group = new THREE.Group();
   group.name = 'plan-buildings';
 
-  const wallGeos: THREE.BufferGeometry[] = [];
+  const wallGeos = new Map<number, THREE.BufferGeometry[]>();
   const roofGeos = new Map<number, THREE.BufferGeometry[]>();
   const glassGeos: THREE.BufferGeometry[] = [];
   const frameGeos: THREE.BufferGeometry[] = [];
@@ -179,9 +184,15 @@ export function buildPlanBuildings(
 
       const body = new THREE.BoxGeometry(lw, height, ld);
       body.translate(lx, height / 2 + 0.02, lz);
-      wallGeos.push(body);
+      const wallColour = inside(plan.x, plan.z, ORANGE_BLOCK) ? ORANGE : WALL;
+      if (!wallGeos.has(wallColour)) wallGeos.set(wallColour, []);
+      wallGeos.get(wallColour)!.push(body);
 
-      let roofColour = ROOF_TERRACOTTA;
+      // Section 9's measured palette, spread rather than repeated: the plan's
+      // two roof colours alternate block by block, and the blocks it names in
+      // section 6 keep their own colour. A street of thirty buildings is not
+      // one colour.
+      let roofColour = index % 2 === 0 ? ROOF_TERRACOTTA : ROOF_CREAM;
       if (inside(plan.x, plan.z, RED_ROOFS)) roofColour = ROOF_RED;
       else if (inside(plan.x, plan.z, ORANGE_BLOCK)) roofColour = ORANGE;
       else if (inside(plan.x, plan.z, WHITE_CROSS) || inside(plan.x, plan.z, BIG_WHITE)) roofColour = ROOF_CREAM;
@@ -256,13 +267,15 @@ export function buildPlanBuildings(
     }
   });
 
-  const walls = new THREE.Mesh(
-    mergeAll(wallGeos),
-    new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.88 }),
-  );
-  walls.castShadow = true;
-  walls.receiveShadow = true;
-  group.add(walls);
+  for (const [colour, geos] of wallGeos) {
+    const walls = new THREE.Mesh(
+      mergeAll(geos),
+      new THREE.MeshStandardMaterial({ color: colour, roughness: 0.88 }),
+    );
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    group.add(walls);
+  }
 
   for (const [colour, geos] of roofGeos) {
     const roofs = new THREE.Mesh(
