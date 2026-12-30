@@ -30,6 +30,9 @@ export const STRINGS: Record<Language, {
   saveNow: string;
   loadSave: string;
   clearSave: string;
+  clearSaveConfirm: string;
+  confirmDelete: string;
+  confirmCancel: string;
   savedToast: string;
   loadedToast: string;
   clearedToast: string;
@@ -107,6 +110,9 @@ export const STRINGS: Record<Language, {
     saveNow: 'احفظ تقدمك يدوي',
     loadSave: 'رجع آخر حفظ',
     clearSave: 'امسح الحفظ',
+    clearSaveConfirm: 'ده هيمسح تقدمك وفلوسك خالص. متأكد؟',
+    confirmDelete: 'امسح خلاص',
+    confirmCancel: 'لأ، سيبه',
     savedToast: 'تسلم يا نجم! تم حفظ تقدمك وفلوسك.',
     loadedToast: 'أهلاً بيك تاني! تم تحميل آخر حفظ.',
     clearedToast: 'تم مسح ملف الحفظ القديم.',
@@ -222,6 +228,9 @@ export const STRINGS: Record<Language, {
     saveNow: 'Save Progress',
     loadSave: 'Load Last Save',
     clearSave: 'Delete Save',
+    clearSaveConfirm: 'This wipes your saved progress and cash for good. Sure?',
+    confirmDelete: 'Yes, delete it',
+    confirmCancel: 'No, keep it',
     savedToast: 'Progress saved to browser storage!',
     loadedToast: 'Saved progress loaded!',
     clearedToast: 'Saved data cleared.',

@@ -48,7 +48,16 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
     if (ok) setSaveNotice(t.loadedToast);
   };
 
+  const [confirmClear, setConfirmClear] = useState(false);
+
   const handleClear = () => {
+    // Deleting the save cannot be undone, so it takes a second, deliberate tap.
+    if (!confirmClear) {
+      setConfirmClear(true);
+      setSaveNotice('');
+      return;
+    }
+    setConfirmClear(false);
     onClearSave();
     setSaveNotice(t.clearedToast);
   };
@@ -135,12 +144,37 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
                   type="button"
                   onClick={handleClear}
                   disabled={!hasSave}
-                  className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-rose-600/15 hover:bg-rose-600/30 disabled:opacity-40 disabled:cursor-not-allowed border border-rose-400/35 text-rose-300 text-xs font-semibold cursor-pointer"
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    confirmClear
+                      ? 'bg-rose-600 text-white border-rose-400'
+                      : 'bg-rose-600/15 hover:bg-rose-600/30 border-rose-400/35 text-rose-300'
+                  }`}
                 >
                   <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{t.clearSave}</span>
+                  <span className="truncate">{confirmClear ? t.confirmDelete : t.clearSave}</span>
                 </button>
               </div>
+              {confirmClear && (
+                <div className="mt-2 rounded-lg border border-rose-400/40 bg-rose-950/40 px-3 py-2">
+                  <div className="text-xs text-rose-200 font-semibold mb-2">{t.clearSaveConfirm}</div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleClear}
+                      className="flex-1 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {t.confirmDelete}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(false)}
+                      className="flex-1 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-neutral-200 text-xs font-bold cursor-pointer"
+                    >
+                      {t.confirmCancel}
+                    </button>
+                  </div>
+                </div>
+              )}
               {saveNotice && (
                 <div className="mt-2 text-xs text-emerald-400 font-medium text-center">{saveNotice}</div>
               )}
