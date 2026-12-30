@@ -152,11 +152,14 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
     let timer = 0;
     const speaker = speakerStyle(frame.who);
     const start = async () => {
-      let hold = readingTime(frame.text);
+      // A script that sets `hold` on the line owns the timing; otherwise the
+      // line is held long enough to read, or as long as its take runs.
+      const hasHold = frame.hold !== undefined && frame.hold > 0;
+      let hold = hasHold ? (frame.hold as number) : readingTime(frame.text);
       if (frame.voice !== undefined && speaker.voice) {
         const seconds = await player.play(speaker.voice, frame.voice, 0.9);
         if (cancelled) return;
-        if (seconds > 0.2) hold = Math.max(hold, seconds + 0.6);
+        if (!hasHold && seconds > 0.2) hold = Math.max(hold, seconds + 0.6);
       }
       if (cancelled || !autoRef.current || frame.choices.length > 0 || !frame.canAdvance) return;
       timer = window.setTimeout(() => {
