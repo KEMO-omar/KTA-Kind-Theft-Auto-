@@ -39,6 +39,11 @@ export const MISSION_SCRIPT: Record<string, string> = {
  * first. Missions not named here are open from the start.
  */
 export const MISSION_PREREQUISITE: Record<string, string> = {
+  // [new-city] The old town's story ring is the return marker: it appears once
+  // chapter 1 has been played and stays unlocked for good. Keyed on the
+  // completed chapter, so a reload keeps it unlocked (completed missions are
+  // saved) and nothing ever locks again.
+  'story-oldtown': 'story-1',
   'tower-keeper': 'name-in-file',
   'haj-selim': 'tower-keeper',
   'second-pulse': 'haj-selim',
