@@ -2146,7 +2146,14 @@ export function createEnterableInteriorBuilding(cfg: {
     const counterZ = -1.7;
     const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW, 1.08, counterD), innerWallMat);
     counter.position.set(0, 0.66, counterZ);
-    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(counterW + 0.14, 0.1, counterD + 0.14), accentMat);
+    // The counter is the last red thing a ward corridor sees through its far
+    // doorway; it takes the trim colour with the rest of the fit-out.
+    const counterTop = new THREE.Mesh(
+      new THREE.BoxGeometry(counterW + 0.14, 0.1, counterD + 0.14),
+      cfg.trimColor !== undefined
+        ? new THREE.MeshStandardMaterial({ color: cfg.trimColor, roughness: 0.55 })
+        : accentMat,
+    );
     counterTop.position.set(0, 1.24, counterZ);
     g.add(counter, counterTop);
     pushLocalCollider(0, counterZ, counterW, counterD, 1.3);

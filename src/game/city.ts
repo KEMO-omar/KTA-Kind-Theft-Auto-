@@ -842,6 +842,99 @@ export function buildCityWorld(
   exitGlow.position.set(-82.4, 2.4, 23.65);
   scene.add(exitGlow);
 
+  // Corridor furniture: the four things that make a hospital floor read as one
+  // rather than a corridor of blank walls. All of it sits on the west side so
+  // the run to the exit stays clear.
+  const corrSteelMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb6bec6, roughness: 0.42, metalness: 0.55 }));
+  const corrDarkMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2f3a44, roughness: 0.7 }));
+  const corrPlateMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xeef2f5, roughness: 0.8 }));
+
+  const labelTexture = (text: string, fg: string, bg: string) => {
+    const cv = document.createElement('canvas');
+    cv.width = 512;
+    cv.height = 128;
+    const ctx = cv.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 76px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.direction = 'rtl';
+      ctx.fillText(text, cv.width / 2, cv.height / 2 + 4);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  // 1. Handrail down the west wall, at hip height, on two brackets.
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 5.4, 8), corrSteelMat);
+  rail.rotation.x = Math.PI / 2;
+  rail.position.set(-85.68, 0.95, 22.4);
+  rail.castShadow = true;
+  scene.add(rail);
+  [20.6, 22.4, 24.2].forEach((rz) => {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), corrSteelMat);
+    bracket.position.set(-85.76, 0.95, rz);
+    scene.add(bracket);
+  });
+
+  // 2. A numbered door: plate on the jamb, number on a small panel.
+  const numberPlate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.34, 0.24),
+    new THREE.MeshBasicMaterial({ map: labelTexture('٤', '#0f172a', '#f8fafc') }),
+  );
+  numberPlate.position.set(-85.62, 2.02, 21.55);
+  numberPlate.rotation.y = Math.PI / 2;
+  scene.add(numberPlate);
+  const plateBacking = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.4), corrPlateMat);
+  plateBacking.position.set(-85.66, 2.02, 21.55);
+  scene.add(plateBacking);
+
+  // 3. A trolley against the east wall, with a folded blanket on its lower shelf.
+  const trolley = new THREE.Group();
+  const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 1.1), corrSteelMat);
+  tTop.position.y = 0.86;
+  trolley.add(tTop);
+  const tShelf = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 1.05), corrSteelMat);
+  tShelf.position.y = 0.34;
+  trolley.add(tShelf);
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.62), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xd8dee2, roughness: 0.95 })));
+  blanket.position.set(0, 0.42, 0.1);
+  trolley.add(blanket);
+  [[-0.27, -0.5], [0.27, -0.5], [-0.27, 0.5], [0.27, 0.5]].forEach(([wx, wz]) => {
+    // Legs first, or the shelves read as plates floating in the air.
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.8, 6), corrSteelMat);
+    leg.position.set(wx, 0.46, wz);
+    trolley.add(leg);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 10), corrDarkMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.06, wz);
+    trolley.add(wheel);
+  });
+  const tHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 6), corrSteelMat);
+  tHandle.rotation.z = Math.PI / 2;
+  tHandle.position.set(0, 1.02, -0.52);
+  trolley.add(tHandle);
+  trolley.position.set(-82.55, 0, 24.9);
+  trolley.traverse((o) => { o.castShadow = true; });
+  scene.add(trolley);
+
+  // 4. A wall sign with an arrow, on the west wall facing the corridor.
+  const arrowSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.2, 0.3),
+    new THREE.MeshBasicMaterial({ map: labelTexture('الأشعة ←', '#f8fafc', '#0e7490') }),
+  );
+  // Fitted to the wall panel between the two doorways, so no jamb cuts it off.
+  arrowSign.position.set(-85.74, 2.35, 20.0);
+  arrowSign.rotation.y = Math.PI / 2;
+  scene.add(arrowSign);
+  const arrowBack = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 1.26), corrDarkMat);
+  arrowBack.position.set(-85.78, 2.35, 20.0);
+  scene.add(arrowBack);
+
   // The hospital itself. The ward and the corridor were surfaces with nothing
   // around them, so from the street there was no building and from the ward
   // there was no inside. This is the shell: a south facade on the street with
