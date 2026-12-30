@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { maybeYield, resetSlice } from './cooperative';
+import { maybeYield, resetSlice, workStepCount } from './cooperative';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -358,6 +358,18 @@ const _cullSphere = new THREE.Sphere(new THREE.Vector3(), 5.5);
 const _projScreenMatrix = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 
+/** Which part of the world build is running, for the loading screen. */
+export type BuildPhase = 'textures' | 'city' | 'pools' | 'player' | 'shaders' | 'ready' | 'failed';
+
+/** How far the build has got, as the engine actually measures it. */
+export interface BuildProgress {
+  phase: BuildPhase;
+  /** 0-1 through the current phase. */
+  fraction: number;
+  /** 0-1 through the whole build. */
+  overall: number;
+}
+
 export class KtaGameEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -367,6 +379,34 @@ export class KtaGameEngine {
   private clock = new THREE.Clock();
   private frameId = 0;
   private disposed = false;
+  /**
+   * The build, as work done rather than time passed.
+   *
+   * The texture and city passes call cooperative.maybeYield() once per step, so
+   * counting those calls counts finished steps. The two totals are read off the
+   * files (65 yields in textures.ts, 350 in city.ts): if either gains or loses
+   * yields the bar finishes early or late, never backwards, and the phase change
+   * still carries it on to the next phase.
+   */
+  private static readonly BUILD_PHASES: Array<{ phase: BuildPhase; weight: number; steps: number }> = [
+    { phase: 'textures', weight: 0.2, steps: 65 },
+    { phase: 'city', weight: 0.6, steps: 350 },
+    { phase: 'pools', weight: 0.04, steps: 0 },
+    { phase: 'player', weight: 0.08, steps: 0 },
+    { phase: 'shaders', weight: 0.08, steps: 0 },
+  ];
+  private buildPhase: BuildPhase = 'textures';
+  private buildPhaseStart = 0;
+  /** True once the loop is running: work held back for the first frame may start. */
+  private worldReady = false;
+  private pendingNpcModels: Array<{
+    rig: CharacterRig;
+    modelId: CharacterModelId;
+    height: number;
+    ped?: PedEntity;
+    look?: CharacterLook;
+  }> = [];
+  private deferredBuilds: Array<() => void> = [];
   /** The build-failure notice, when the world failed to build. */
   private buildErrorEl: HTMLElement | null = null;
 
@@ -684,6 +724,55 @@ export class KtaGameEngine {
   }
 
   /**
+   * How far the world build has got.
+   *
+   * Read by the loading screen; it reflects finished work, so a slow phone
+   * shows a slow bar rather than a bar on a timer.
+   */
+  public buildProgress(): BuildProgress {
+    if (this.buildPhase === 'ready') return { phase: 'ready', fraction: 1, overall: 1 };
+    const plan = KtaGameEngine.BUILD_PHASES;
+    const idx = plan.findIndex((entry) => entry.phase === this.buildPhase);
+    const entry = plan[idx < 0 ? 0 : idx];
+    const done = workStepCount() - this.buildPhaseStart;
+    const fraction = entry.steps > 0 ? Math.min(0.99, Math.max(0, done / entry.steps)) : 0;
+    let overall = 0;
+    for (const phase of plan) {
+      if (phase.phase === entry.phase) break;
+      overall += phase.weight;
+    }
+    return { phase: this.buildPhase, fraction, overall: Math.min(1, overall + entry.weight * fraction) };
+  }
+
+  private beginBuildPhase(phase: BuildPhase) {
+    this.buildPhase = phase;
+    this.buildPhaseStart = workStepCount();
+  }
+
+  /**
+   * Everything that was kept off the critical path, run once the player can see
+   * the world: the interiors nobody is standing in, and the character models for
+   * the street. Nothing here blocks the first frame.
+   */
+  private flushDeferredWork() {
+    if (this.disposed) return;
+    const builds = this.deferredBuilds;
+    this.deferredBuilds = [];
+    for (const run of builds) {
+      try {
+        run();
+      } catch (err) {
+        console.error('[build] deferred world build failed', err);
+      }
+    }
+    const models = this.pendingNpcModels;
+    this.pendingNpcModels = [];
+    for (const queued of models) {
+      this.loadNpcModel(queued.rig, queued.modelId, queued.height, queued.ped, queued.look);
+    }
+  }
+
+  /**
    * The build threw. Say so on screen instead of leaving a black canvas.
    *
    * Kept out of the React tree on purpose: the engine owns its container, and a
@@ -726,9 +815,11 @@ export class KtaGameEngine {
     onAutoSave?: (state: SavedGameState) => void;
   }): Promise<void> {
     resetSlice();
+    this.beginBuildPhase('textures');
     this.textures = await createCityTextures(this.renderer);
     await maybeYield();
     if (this.disposed) return;
+    this.beginBuildPhase('city');
     this.city = await buildCityWorld(this.scene, this.textures, {
       normalMaps: this.quality.normalMaps,
       decals: this.quality.decals,
@@ -740,6 +831,7 @@ export class KtaGameEngine {
     await maybeYield();
     if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
+    this.beginBuildPhase('pools');
     await this.initObjectPools();
     await maybeYield();
 
@@ -830,21 +922,27 @@ export class KtaGameEngine {
         // [plan] The three interiors section 10 specifies: the island wing's
         // shaft and landing, block 87's lobby and corridor, block 95's room.
         // Geometry only; no mission logic moves with them.
-        await maybeYield();
-        const interiors = buildPlanMissionInteriors(this.scene);
-        this.city.buildings.push(...interiors.colliders);
-        this.city.rooftops.push(...interiors.rooftops);
-        this.planMissionSpots = interiors.spots;
-        console.info('[plan] mission interiors', interiors.colliders.length, 'walls');
-
+        //
         // [campaign] The print works on block 72: missions 2, 6 and 7 all stand
         // in this building, so its main door, back door, mezzanine and roof are
         // built here and registered as the same walkable world as the plan's.
-        const printWorks = buildPrintWorks(this.scene);
-        this.city.buildings.push(...printWorks.colliders);
-        this.city.rooftops.push(...printWorks.rooftops);
-        this.printWorksSpots = printWorks.spots;
-        console.info('[campaign] print works', printWorks.colliders.length, 'walls', printWorks.rooftops.length, 'surfaces');
+        //
+        // Neither is needed to reach the first playable frame: nothing reads the
+        // spots, and colliders can join the world later without moving anything
+        // that already exists. Both wait for flushDeferredWork().
+        this.deferredBuilds.push(() => {
+          const interiors = buildPlanMissionInteriors(this.scene);
+          this.city.buildings.push(...interiors.colliders);
+          this.city.rooftops.push(...interiors.rooftops);
+          this.planMissionSpots = interiors.spots;
+          console.info('[plan] mission interiors', interiors.colliders.length, 'walls');
+
+          const printWorks = buildPrintWorks(this.scene);
+          this.city.buildings.push(...printWorks.colliders);
+          this.city.rooftops.push(...printWorks.rooftops);
+          this.printWorksSpots = printWorks.spots;
+          console.info('[campaign] print works', printWorks.colliders.length, 'walls', printWorks.rooftops.length, 'surfaces');
+        });
         // The district's surfaces, in world coordinates, so the player stands on
         // the pavement instead of 18 cm inside it. Values are the heights the
         // strip was built at: pavement and promenade 0.2, carriageway 0.1.
@@ -920,16 +1018,19 @@ export class KtaGameEngine {
       this.applyTimeOfDay(this.timeOfDay);
     }
 
+    this.beginBuildPhase('player');
     this.spawnPlayer();
     this.spawnPartnerCharacter();
     this.spawnBuddyCharacter();
     this.spawnInitialVehicles();
     this.spawnPedestrians();
-    this.spawnAseelaInWard();
+    // Aseela in the hospital bed is mission 9's, not the street's: she is
+    // spawned when that mission starts instead of on the way to the first frame.
     await maybeYield();
     this.bindEvents();
     await maybeYield();
 
+    this.beginBuildPhase('shaders');
     if (!this.isSoftwareGl) {
       // Every program compiled up front: on a phone this is the last long block
       // before play. The parallel-compile path builds them while the thread stays
@@ -956,6 +1057,11 @@ export class KtaGameEngine {
     );
     this.emitHud();
     this.startLoop();
+    // Playable. What was held back starts now, after one painted frame, so the
+    // player is looking at the city while the rest of it arrives.
+    this.worldReady = true;
+    this.buildPhase = 'ready';
+    requestAnimationFrame(() => window.setTimeout(() => this.flushDeferredWork(), 0));
   }
 
   private async initObjectPools() {
@@ -1368,6 +1474,23 @@ export class KtaGameEngine {
    * hidden underneath as the far LOD and as the fallback if a model cannot load.
    */
   private attachNpcModel(
+    rig: CharacterRig,
+    modelId: CharacterModelId,
+    height = 1.78,
+    ped?: PedEntity,
+    look?: CharacterLook,
+  ) {
+    // Nothing on the street needs a rigged body to reach the first frame, and
+    // the street asks for six models at once. They load behind the player
+    // instead of in front of him; the primitive body is what shows until then.
+    if (!this.worldReady) {
+      this.pendingNpcModels.push({ rig, modelId, height, ped, look });
+      return;
+    }
+    this.loadNpcModel(rig, modelId, height, ped, look);
+  }
+
+  private loadNpcModel(
     rig: CharacterRig,
     modelId: CharacterModelId,
     height = 1.78,
@@ -4652,6 +4775,8 @@ export class KtaGameEngine {
    * which is where the writing puts it.
    */
   private beginMission09() {
+    // The patient in the ward is this mission's, so she arrives with it.
+    this.spawnAseelaInWard();
     this.stealthStage = 'in';
     this.stealthClock = 0;
     this.spottedWarned = false;
