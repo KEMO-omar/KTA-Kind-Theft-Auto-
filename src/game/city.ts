@@ -44,6 +44,7 @@ import {
   ModelAssetPool,
 } from './models';
 import { applyGlbBuildings } from './glbBuildingTable';
+import { POLICE_COUNTER } from './interiors/police';
 
 /**
  * Mission 11's climb: the service lift door on the Palm Tower's west face, the
@@ -2411,9 +2412,15 @@ export function buildCityWorld(
           createEnterableInteriorBuilding({
             id: 'police-station',
             kind: 'police',
-            // The lobby is boxed in by the two partitions, so the counter is
-            // sized from the clear floor between them, not from the 26 m shell.
+            // The lobby is boxed in by its own walls, so the counter is sized
+            // from the clear floor between them, not from the 26 m shell. Its
+            // position and width come from the concept plan.
             lobbyClearWidth: POLICE_LOBBY_CLEAR_W,
+            counterZ: POLICE_COUNTER.z,
+            counterWidth: POLICE_COUNTER.w,
+            counterX: POLICE_COUNTER.x,
+            // The concept stands the duty officer left of the emblem, not under it.
+            vendorOffsetX: -1.9,
             cx: bx,
             cz: bz + 6,
             facing: 'north',

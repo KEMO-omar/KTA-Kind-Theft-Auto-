@@ -1,0 +1,103 @@
+// Local render harness for the enterable interiors. Not part of the app build:
+// it exists so a room can be looked at without driving the whole game.
+import * as THREE from 'three';
+import { createEnterableInteriorBuilding, POLICE_LOBBY_CLEAR_W } from '../src/game/models';
+import { POLICE_COUNTER } from '../src/game/interiors/police';
+
+const params = new URLSearchParams(location.search);
+const view = params.get('view') ?? 'door';
+const showStats = params.get('stats') !== '0';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+
+// Same key lights the engine runs indoors: hemisphere fill + the sun.
+scene.add(new THREE.HemisphereLight(0xfde68a, 0x1e293b, 0.78));
+const sun = new THREE.DirectionalLight(0xffd7a3, 1.85);
+sun.position.set(40, 70, 30);
+scene.add(sun);
+
+const interior = createEnterableInteriorBuilding({
+  id: 'police-station',
+  kind: 'police',
+  lobbyClearWidth: POLICE_LOBBY_CLEAR_W,
+  counterZ: POLICE_COUNTER.z,
+  counterWidth: POLICE_COUNTER.w,
+  counterX: POLICE_COUNTER.x,
+  vendorOffsetX: -1.9,
+  cx: 0,
+  cz: 0,
+  facing: 'south',
+  name: { en: 'Metro Police Headquarters', ar: 'مقر قيادة شرطة المدينة المركزي' },
+  roleTitle: { en: '5-Room HQ', ar: 'مقر ضخم' },
+  signTitleAr: 'مقر قيادة شرطة المدينة المركزي',
+  signSubAr: 'استقبال · زنازين · غرفة تحقيق · تسليح · كفالة',
+  accentColor: 0x3b82f6,
+  accentHex: '#60a5fa',
+  bgHex: '#0f172a',
+  wallColor: 0x475569,
+  floorColor: 0x1e293b,
+  options: [],
+});
+scene.add(interior.group);
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 200);
+const views: Record<string, { pos: [number, number, number]; look: [number, number, number]; fov?: number }> = {
+  door: { pos: [0, 1.95, 10.5], look: [0, 1.5, 1.0] },
+  wide: { pos: [-4.6, 3.2, 10.2], look: [1.4, 1.1, 2.0] },
+  wide2: { pos: [4.6, 3.2, 10.2], look: [-1.4, 1.1, 2.0] },
+  mat: { pos: [0, 2.4, 11.4], look: [0, 0.2, 8.6] },
+  counter: { pos: [0, 1.8, 2.8], look: [0, 1.45, -2.4] },
+  left: { pos: [2.4, 2.1, 8.6], look: [-4.8, 1.1, 6.2] },
+  cell: { pos: [1.4, 1.8, 8.4], look: [5.2, 1.4, 4.2] },
+  cells: { pos: [6.2, 1.95, 1.4], look: [10.4, 1.1, 8.8] },
+  cell1: { pos: [6.9, 1.85, 3.9], look: [6.9, 1.05, 10.5] },
+  backoffice: { pos: [-4.2, 1.9, -1.2], look: [-4.2, 1.2, -9.5] },
+  concept: { pos: [0.45, 1.55, 12.15], look: [0.45, 1.42, 2.6], fov: 44 },
+  office: { pos: [-5.9, 1.85, 1.2], look: [-10.2, 1.1, 6.2] },
+  armory: { pos: [-2.6, 2.0, 1.0], look: [-9.2, 1.1, -8.6] },
+  interrogation: { pos: [2.6, 2.0, 1.0], look: [9.2, 1.1, -7.2] },
+  signage: { pos: [0.2, 2.45, 6.6], look: [0.2, 2.35, 1.5], fov: 34 },
+  cells2: { pos: [-1.9, 1.7, -3.0], look: [-8.0, 1.2, -3.0] },
+  armory2: { pos: [1.6, 1.7, -2.2], look: [6.4, 1.3, -3.6] },
+  interro2: { pos: [-4.4, 1.7, -5.6], look: [-9.6, 1.3, -7.6] },
+  office2: { pos: [2.6, 1.65, -8.2], look: [6.0, 1.1, -6.4] },
+  corr: { pos: [-1.4, 1.8, 1.9], look: [-1.4, 1.2, -10.6] },
+  left2: { pos: [0.6, 1.8, 9.6], look: [-5.4, 1.1, 6.6] },
+  plan: { pos: [0.01, 20.5, 0.01], look: [0, 0, 0] },
+};
+const v = views[view] ?? views.door;
+camera.fov = v.fov ?? 58;
+camera.updateProjectionMatrix();
+camera.position.set(...v.pos);
+camera.lookAt(new THREE.Vector3(...v.look));
+
+// ---- stats: triangles and draw calls for the interior group alone
+let tris = 0;
+let meshes = 0;
+interior.group.traverse((o) => {
+  const m = o as THREE.Mesh;
+  if (!m.isMesh || !m.geometry) return;
+  meshes += 1;
+  const geo = m.geometry as THREE.BufferGeometry;
+  const count = geo.index ? geo.index.count : geo.attributes.position.count;
+  tris += count / 3;
+});
+const statsEl = document.getElementById('stats')!;
+statsEl.textContent = showStats
+  ? `view=${view}  meshes=${meshes}  tris=${Math.round(tris)}`
+  : '';
+
+function loop() {
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+loop();

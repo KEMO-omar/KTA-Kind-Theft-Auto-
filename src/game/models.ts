@@ -3,6 +3,7 @@ import { FOLIAGE } from './palette';
 import { ShopOption, VehicleKind, WeaponId } from '../types/game';
 import { BrandAssetSlot, makeShopSignTexture } from './textures';
 import { applyEdgeWear } from './materials';
+import { buildPolicePlan, buildPoliceRooms, fitOutPoliceLobby } from './interiors/police';
 
 /** Geometry detail multiplier: 1 on phones, 2 on strong devices ("high poly"). */
 let MODEL_DETAIL = 1;
@@ -2305,6 +2306,17 @@ export function createEnterableInteriorBuilding(cfg: {
    * to it (minus a walkway at each end) so it can never run through a partition.
    */
   lobbyClearWidth?: number;
+  /**
+   * Where the counter stands, in interior-local z, and how wide it is. The
+   * police lobby is planned to a concept and sets both; every other interior
+   * leaves them out and keeps the default counter.
+   */
+  counterZ?: number;
+  counterWidth?: number;
+  /** Sideways offset of the counter's vendor rig, in metres. */
+  vendorOffsetX?: number;
+  /** Where the counter stands across the room, in interior-local x. */
+  counterX?: number;
   logoSlot?: BrandAssetSlot;
   interiorPosterSlot?: BrandAssetSlot;
   pool?: ModelAssetPool;
@@ -2465,13 +2477,15 @@ export function createEnterableInteriorBuilding(cfg: {
   }
 
   // Interior Ring Trigger near Counter/Bed
-  const interactLocalZ = cfg.kind === 'house' ? -1.1 : -0.7;
+  const interactLocalZ = cfg.counterZ !== undefined
+    ? cfg.counterZ + 1.2
+    : cfg.kind === 'house' ? -1.1 : -0.7;
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.95, 1.28, 20),
     new THREE.MeshBasicMaterial({ color: cfg.accentColor, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.14, interactLocalZ + 1.1);
+  ring.position.set(cfg.counterX ?? 0, 0.14, interactLocalZ + 1.1);
   g.add(ring);
 
   // Door Entrance Mat outside
@@ -2554,13 +2568,16 @@ export function createEnterableInteriorBuilding(cfg: {
     // Size the desk from the floor it actually stands on: 0.58 of the room for a
     // one-room shop, capped to the clear lobby width with a walkway at each end
     // where partitions narrow it, so it never runs through a wall.
-    const counterW = cfg.lobbyClearWidth === undefined
+    const counterW = cfg.counterWidth ?? (cfg.lobbyClearWidth === undefined
       ? w * 0.58
-      : Math.min(w * 0.58, cfg.lobbyClearWidth - COUNTER_END_GAP * 2);
+      : Math.min(w * 0.58, cfg.lobbyClearWidth - COUNTER_END_GAP * 2));
     const counterD = 1.15;
-    const counterZ = -1.7;
+    const counterX = cfg.counterX ?? 0;
+    // The police counter stands 1.4 m off the lobby's back wall, at the concept's
+    // depth; every other interior keeps the default it has always had.
+    const counterZ = cfg.counterZ ?? -1.7;
     const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW, 1.08, counterD), innerWallMat);
-    counter.position.set(0, 0.66, counterZ);
+    counter.position.set(counterX, 0.66, counterZ);
     // The counter is the last red thing a ward corridor sees through its far
     // doorway; it takes the trim colour with the rest of the fit-out.
     const counterTop = new THREE.Mesh(
@@ -2569,9 +2586,9 @@ export function createEnterableInteriorBuilding(cfg: {
         ? new THREE.MeshStandardMaterial({ color: cfg.trimColor, roughness: 0.55 })
         : accentMat,
     );
-    counterTop.position.set(0, 1.24, counterZ);
+    counterTop.position.set(counterX, 1.24, counterZ);
     g.add(counter, counterTop);
-    pushLocalCollider(0, counterZ, counterW, counterD, 1.3);
+    pushLocalCollider(counterX, counterZ, counterW, counterD, 1.3);
 
     const vendorJacket =
       cfg.kind === 'armory'
@@ -2595,7 +2612,7 @@ export function createEnterableInteriorBuilding(cfg: {
       isPolice: cfg.kind === 'police',
       beard: cfg.kind === 'police' || cfg.kind === 'koshary',
     });
-    vendorRig.group.position.set(0, 0.12, counterZ - 1.15);
+    vendorRig.group.position.set(cfg.vendorOffsetX ?? 0, 0.12, counterZ - 1.15);
     g.add(vendorRig.group);
     vendorBaseYaw = cfg.facing === 'south' ? 0 : Math.PI;
 
@@ -2622,80 +2639,30 @@ export function createEnterableInteriorBuilding(cfg: {
       displayStandR.position.x = w / 2 - 1.5;
       g.add(screenWall, displayStandL, displayStandR);
     } else if (cfg.kind === 'police') {
-      // Massive 5-Room Police HQ: Main Lobby, Holding Cells Wing, Interrogation Room, Armory Vault & Captain's Briefing Room
-      const addRoomDivider = (lx: number, lz: number, rw: number, rd: number, mat = innerWallMat) => {
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(rw, h, rd), mat);
-        wall.position.set(lx, h / 2, lz);
-        g.add(wall);
-        pushLocalCollider(lx, lz, rw, rd, h);
-      };
-
-      // Left Partition Wall (splits Captain's Office & Armory from Central Hall, leaving 2 wide doorways!)
-      addRoomDivider(-POLICE_PARTITION_X, 6.2, POLICE_PARTITION_THICK, 8.8);
-      addRoomDivider(-POLICE_PARTITION_X, -5.8, POLICE_PARTITION_THICK, 8.8);
-      // Cross Wall between Captain's Office (front-left) & Armory Vault (back-left)
-      addRoomDivider(-9.2, 0.2, 7.6, 0.35);
-
-      // Right Partition Wall (splits Holding Cells & Interrogation Room from Central Hall, leaving 2 doorways!)
-      addRoomDivider(POLICE_PARTITION_X, 6.2, POLICE_PARTITION_THICK, 8.8);
-      addRoomDivider(POLICE_PARTITION_X, -5.8, POLICE_PARTITION_THICK, 8.8);
-      // Cross Wall between Holding Cells (front-right) & Interrogation Room (back-right)
-      addRoomDivider(9.2, 0.2, 7.6, 0.35);
-
-      // Security Monitors & Dispatch Wall in Main Lobby
-      const monitorWall = new THREE.Mesh(
-        new THREE.BoxGeometry(5.8, 2.0, 0.16),
-        new THREE.MeshBasicMaterial({ color: 0x1d4ed8 }),
-      );
-      monitorWall.position.set(0, 2.7, -d / 2 + wallThick + 0.16);
-      g.add(monitorWall);
-
-      // Room 1 (Front-Left): Captain's Office & Tactical Briefing Desk
-      const captDesk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.85, 1.4), woodMat);
-      captDesk.position.set(-9.2, 0.55, 5.2);
-      const briefScreen = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 1.8, 3.6),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
-      );
-      briefScreen.position.set(-12.5, 2.5, 5.2);
-      g.add(captDesk, briefScreen);
-      pushLocalCollider(-9.2, 5.2, 3.2, 1.4, 1.0);
-
-      // Room 2 (Back-Left): Police Armory & Weapon Racks
-      const armoryRack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 0.22), darkMat);
-      armoryRack.position.set(-9.2, 1.6, -9.8);
-      g.add(armoryRack);
-      (['pistol', 'smg', 'shotgun', 'rifle', 'rpg'] as WeaponId[]).forEach((wid, wi) => {
-        const wm = createWeaponMesh(wid);
-        wm.position.set(-11.0 + wi * 0.9, 1.8, -9.6);
-        wm.rotation.y = Math.PI / 2;
-        wm.scale.setScalar(1.3);
-        g.add(wm);
+      // Police HQ, built to the concept: the lobby at concept scale, then a lit
+      // back-of-house corridor with the cells, armory, interrogation room and the
+      // captain's office opening off it.
+      buildPolicePlan({
+        group: g,
+        collider: pushLocalCollider,
+        dims: { w, d, h, wallThick, partitionX: POLICE_PARTITION_X },
+        counter: { w: counterW, z: counterZ, d: counterD, x: counterX },
+        mats: { innerWall: innerWallMat, glass: glassMat, wood: woodMat, dark: darkMat, accent: accentMat },
       });
-
-      // Room 3 (Front-Right): 3 Holding Jail Cells with Steel Bars & Benches
-      const barMat = cfg.pool?.chromeMat ?? darkMat;
-      [2.8, 5.8, 8.8].forEach((cellZ) => {
-        for (let bx = 6.2; bx <= 12.2; bx += 0.52) {
-          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.8, 6), barMat);
-          bar.position.set(bx, 2.0, cellZ - 1.3);
-          g.add(bar);
-        }
-        const jailBench = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.75), woodMat);
-        jailBench.position.set(10.8, 0.35, cellZ);
-        g.add(jailBench);
+      buildPoliceRooms({
+        group: g,
+        collider: pushLocalCollider,
+        dims: { w, d, h, wallThick, partitionX: POLICE_PARTITION_X },
+        counter: { w: counterW, z: counterZ, d: counterD, x: counterX },
+        mats: { innerWall: innerWallMat, glass: glassMat, wood: woodMat, dark: darkMat, accent: accentMat },
       });
-
-      // Room 4 (Back-Right): Interrogation Room with Steel Table & Mirror
-      const intTable = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 1.4), darkMat);
-      intTable.position.set(9.2, 0.55, -5.8);
-      const mirrorGlass = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 1.8, 0.12),
-        new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.08, metalness: 0.9 }),
-      );
-      mirrorGlass.position.set(9.2, 2.3, -10.3);
-      g.add(intTable, mirrorGlass);
-      pushLocalCollider(9.2, -5.8, 2.2, 1.4, 1.0);
+      fitOutPoliceLobby({
+        group: g,
+        collider: pushLocalCollider,
+        dims: { w, d, h, wallThick, partitionX: POLICE_PARTITION_X },
+        counter: { w: counterW, z: counterZ, d: counterD, x: counterX },
+        mats: { innerWall: innerWallMat, glass: glassMat, wood: woodMat, dark: darkMat, accent: accentMat },
+      });
     } else if (cfg.kind === 'hospital') {
       // Recovery Beds + Heart Monitor Screens inside City Hospital
       const bedMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
