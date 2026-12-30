@@ -2254,6 +2254,101 @@ export function createBreakableProp(kind: 'hydrant' | 'trash' | 'cone' | 'bench'
   g.add(createContactShadow(kind === 'bench' ? 1.1 : 0.62, kind === 'bench' ? 0.5 : 0.62, pool));
 }
 
+/**
+ * The Counsellor's disc. Missions 10 and 11 both turn on a CD changing hands,
+ * and there was nothing in the world to hand over: this is that object, at the
+ * size a jewel case really is (142 mm square, 10 mm thick), so it sits in a
+ * hand and on a desk without being scaled by the scene that uses it.
+ *
+ * It reads as a disc rather than a grey square because the tray is dark, the
+ * disc is bright metal, and the lid over both is clear enough to see through.
+ */
+export function createCdCase(): THREE.Group {
+  const g = new THREE.Group();
+  const W = 0.142;
+  const D = 0.125;
+  const clear = new THREE.MeshPhysicalMaterial({
+    color: 0xdbeafe,
+    roughness: 0.06,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.22,
+  });
+  const tray = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.55, metalness: 0.1 });
+  const disc = new THREE.MeshStandardMaterial({ color: 0xcfd8e3, roughness: 0.12, metalness: 1 });
+  const label = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+
+  // Bottom to top: the tray, the printed insert that shows behind the disc, the
+  // disc, the hub it clips onto, and the clear lid over all of it. The insert
+  // stays under the disc: a card over the top hides the one thing that makes a
+  // CD a CD.
+  const backPlate = new THREE.Mesh(new THREE.BoxGeometry(W, 0.003, D), tray);
+  backPlate.position.y = 0.0015;
+  const card = new THREE.Mesh(new THREE.BoxGeometry(W - 0.010, 0.0012, D - 0.012), label);
+  card.position.y = 0.0036;
+  const band = new THREE.Mesh(new THREE.BoxGeometry(W - 0.010, 0.0016, 0.02), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 }));
+  band.position.set(0, 0.0038, -0.026);
+  const discMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.0012, 28), disc);
+  discMesh.position.y = 0.0048;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0018, 12), tray);
+  hub.position.y = 0.0052;
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(W, 0.004, D), clear);
+  lid.position.y = 0.0105;
+  // The spine: the one opaque edge, so the case has a top and a bottom.
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.012, D), tray);
+  spine.position.set(-W / 2 + 0.003, 0.006, 0);
+  g.add(backPlate, discMesh, hub, card, band, lid, spine);
+  return g;
+}
+
+/**
+ * The bag. Mission 8 is built around it - it stands on the pavement beside the
+ * armoured van and ends the scene in Kimo's hand - and mission 12's briefcase
+ * uses the same holdall. 62 x 32 x 30 cm, the size a cash holdall really is,
+ * with the handles, the webbing and the lock that say it is worth carrying.
+ */
+export function createHeistBag(): THREE.Group {
+  const g = new THREE.Group();
+  const W = 0.62;
+  const H = 0.30;
+  const D = 0.32;
+  const canvas = new THREE.MeshStandardMaterial({ color: 0x3f3a33, roughness: 0.88, metalness: 0.04 });
+  const webbing = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8, metalness: 0.05 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.85 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xb08d3c, roughness: 0.34, metalness: 0.7 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), canvas);
+  body.position.y = H / 2;
+  // The lid: a slightly wider slab, so the bag has a seam instead of one box.
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(W + 0.02, 0.05, D + 0.02), canvas);
+  lid.position.y = H + 0.015;
+  // The zip along the lid, and the pull that hangs off it.
+  const zip = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 0.008, 0.014), steel);
+  zip.position.set(0, H + 0.038, D / 2 - 0.045);
+  const pull = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.003, 0.03), steel);
+  pull.position.set(0.11, H + 0.036, D / 2 - 0.032);
+  g.add(body, lid, zip, pull);
+
+  // Two webbing bands down the body, the handles they carry, and the lock
+  // between them.
+  [-0.17, 0.17].forEach((x) => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.05, H, D + 0.008), webbing);
+    band.position.set(x, H / 2, 0);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.011, 6, 14, Math.PI), webbing);
+    handle.position.set(x, H + 0.05, 0);
+    g.add(band, handle);
+  });
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.016), brass);
+  lock.position.set(0, H, D / 2 + 0.012);
+  const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 10, Math.PI), steel);
+  shackle.position.set(0, H + 0.022, D / 2 + 0.012);
+  // A stencilled panel on the front: the one bright thing on a dark bag.
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.004), new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.75 }));
+  panel.position.set(-0.03, H / 2 + 0.03, D / 2 + 0.003);
+  g.add(lock, shackle, panel);
+  return g;
+}
+
 export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital';
 
 // The police lobby is the one enterable interior whose walkable floor is not the
