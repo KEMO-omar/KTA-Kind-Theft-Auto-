@@ -22,6 +22,7 @@ import {
   ISLAND_BOUNDS,
   MAINLAND_SHORE_X,
   ROAD_CENTERS,
+  TOWER_LIFT,
   WORLD_LIMIT,
   WORLD_LIMIT_Z,
   WORLD_MAX_X,
@@ -271,6 +272,9 @@ export class KtaGameEngine {
   private playerZ = -48;
   private playerVx = 0;
   private playerVy = 0;
+  private liftPromptKey = 0;
+  private hospitalPatient: THREE.Group | null = null;
+  private liftCooldown = 0;
   private playerVz = 0;
   private playerYaw = 0;
   private walkPhase = 0;
@@ -487,6 +491,7 @@ export class KtaGameEngine {
     this.spawnBuddyCharacter();
     this.spawnInitialVehicles();
     this.spawnPedestrians();
+    this.spawnAseelaInWard();
     this.bindEvents();
 
     if (!this.isSoftwareGl) {
@@ -2188,6 +2193,7 @@ export class KtaGameEngine {
   }
 
   public handleInteractKey() {
+    if (this.tryUseTowerLift()) return;
     const prompt = this.getActiveInteriorPrompt();
     if (prompt && prompt.options.length > 0) {
       this.executeShopOption(prompt.shopId, prompt.options[0].id);
@@ -2211,6 +2217,61 @@ export class KtaGameEngine {
       'info',
       1.8,
     );
+  }
+
+  /** The lift that makes the tower's climb a climb: ground door <-> 16th floor. */
+  private updateTowerLift(dt: number) {
+    this.liftCooldown = Math.max(0, this.liftCooldown - dt);
+    if (this.liftCooldown > 0) return;
+    const key = this.liftZone();
+    if (key !== this.liftPromptKey && key !== 0) {
+      this.showBanner(
+        this.language === 'ar' ? 'اضغط E للمصعد' : 'Press E for the service lift',
+        'info',
+        2.0,
+      );
+    }
+    this.liftPromptKey = key;
+  }
+
+  private liftZone(): number {
+    const atGround =
+      this.playerY < 3 &&
+      Math.hypot(this.playerX - TOWER_LIFT.doorX, this.playerZ - TOWER_LIFT.doorZ) < 2.8;
+    if (atGround) return 1;
+    const atTop =
+      this.playerY > 27 &&
+      Math.hypot(this.playerX - TOWER_LIFT.topX, this.playerZ - TOWER_LIFT.topZ) < 3.4;
+    return atTop ? 2 : 0;
+  }
+
+  public tryUseTowerLift(): boolean {
+    if (this.drivenVehicle || this.liftCooldown > 0) return false;
+    const zone = this.liftZone();
+    if (zone === 0) return false;
+    const up = zone === 1;
+    this.playerX = up ? TOWER_LIFT.landingX : TOWER_LIFT.groundX;
+    this.playerY = up ? TOWER_LIFT.landingY : TOWER_LIFT.groundY;
+    this.playerZ = up ? TOWER_LIFT.landingZ : TOWER_LIFT.groundZ;
+    this.playerVy = 0;
+    this.playerYaw = up ? Math.PI : -Math.PI / 2;
+    this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
+    this.playerRig.group.rotation.set(0, this.playerYaw, 0);
+    this.liftCooldown = 2.2;
+    this.liftPromptKey = 0;
+    soundEngine.playAction('repair');
+    this.showBanner(
+      up
+        ? this.language === 'ar'
+          ? 'الدور الستاشر. السلم قدامك، وفوقه دور واحد.'
+          : 'Floor 16. The stairs are ahead, the top floor is one above.'
+        : this.language === 'ar'
+          ? 'أرضي.'
+          : 'Ground floor.',
+      'info',
+      3.0,
+    );
+    return true;
   }
 
   public tryBuyFood(): boolean {
@@ -3254,6 +3315,24 @@ export class KtaGameEngine {
     }
   }
 
+  /** Aseela in the hospital bed for mission 12: lying on her back, head west. */
+  private spawnAseelaInWard() {
+    if (this.campaignCastSpawned.has('aseela@bed')) return;
+    this.campaignCastSpawned.add('aseela@bed');
+    this.spawnStoryActor('aseela', -86.2, 11.6, 0);
+    const rig = this.storyActors[this.storyActors.length - 1];
+    if (!rig) return;
+    const wrapper = new THREE.Group();
+    wrapper.position.set(-86.2, 1.02, 11.6);
+    wrapper.rotation.y = -Math.PI / 2;
+    this.scene.remove(rig);
+    rig.rotation.set(-Math.PI / 2, 0, 0);
+    rig.position.set(0, 0, 0);
+    wrapper.add(rig);
+    this.scene.add(wrapper);
+    this.hospitalPatient = wrapper;
+  }
+
   /** Play a campaign mission as a recorded scene, the way mission 9 plays. */
   private startCampaignMission(mission: CampaignMission) {
     mission.cast.forEach((actor) => {
@@ -4111,6 +4190,7 @@ export class KtaGameEngine {
     }
 
     this.updateInteriorState(dt);
+    this.updateTowerLift(dt);
     this.updateTrafficAndPolice(dt);
     this.updatePoliceHelicopters(dt);
     this.resolveVehicleToVehicleCollisions();

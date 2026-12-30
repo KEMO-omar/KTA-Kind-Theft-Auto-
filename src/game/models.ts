@@ -2778,3 +2778,251 @@ export function createCityOverpass(
 
 
 
+/** The tower gate: two pillars, a crossbar and a lifted barrier arm. */
+export function createTowerGate(pool?: ModelAssetPool): THREE.Group {
+  const g = new THREE.Group();
+  const postMat =
+    pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55, metalness: 0.35 });
+
+  [-3.4, 3.4].forEach((x) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.8, 0.8), postMat);
+    post.position.set(x, 1.9, 0);
+    post.castShadow = true;
+    g.add(post);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.18, 1.0), barMat);
+    cap.position.set(x, 3.86, 0);
+    g.add(cap);
+  });
+
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.42, 0.5), barMat);
+  beam.position.set(0, 3.55, 0);
+  beam.castShadow = true;
+  g.add(beam);
+
+  // The arm is up, so the gate reads as open until the guards close it.
+  const armPivot = new THREE.Group();
+  armPivot.position.set(-3.4, 1.15, 0.62);
+  const arm = new THREE.Mesh(
+    new THREE.BoxGeometry(6.6, 0.16, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6 }),
+  );
+  arm.position.x = 3.3;
+  arm.castShadow = true;
+  armPivot.add(arm);
+  armPivot.rotation.z = 0.78;
+  g.add(armPivot);
+
+  return g;
+}
+
+/** The guard booth (الكشك) the scene's tea-drinking guard sits in. */
+export function createGuardBooth(pool?: ModelAssetPool): THREE.Group {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
+  const trimMat =
+    pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.5,
+    roughness: 0.3,
+  });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 2.2), trimMat);
+  base.position.y = 0.08;
+  g.add(base);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.3, 2.0), wallMat);
+  body.position.y = 1.31;
+  body.castShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.18, 2.5), trimMat);
+  roof.position.y = 2.55;
+  roof.castShadow = true;
+  g.add(roof);
+
+  // Lit windows on the two faces a player walks past.
+  const winA = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.95), glassMat);
+  winA.position.set(0, 1.65, 1.005);
+  g.add(winA);
+  const winB = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.95), glassMat);
+  winB.position.set(-1.205, 1.65, 0);
+  winB.rotation.y = -Math.PI / 2;
+  g.add(winB);
+
+  return g;
+}
+
+/** One of the four drones that watch the gate. */
+export function createWatchDrone(pool?: ModelAssetPool): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat =
+    pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.45, metalness: 0.6 });
+  const rotorMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1220,
+    roughness: 0.7,
+    transparent: true,
+    opacity: 0.5,
+  });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.18, 0.66), bodyMat);
+  body.castShadow = true;
+  g.add(body);
+
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), bodyMat);
+  dome.position.y = 0.12;
+  g.add(dome);
+
+  const armGeo = new THREE.BoxGeometry(0.78, 0.05, 0.05);
+  const rotorGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.02, 12);
+  for (let i = 0; i < 4; i++) {
+    const a = (Math.PI / 2) * i;
+    const arm = new THREE.Mesh(armGeo, bodyMat);
+    arm.rotation.y = a;
+    arm.position.y = 0.02;
+    g.add(arm);
+    const rotor = new THREE.Mesh(rotorGeo, rotorMat);
+    rotor.position.set(Math.cos(a) * 0.38, 0.09, Math.sin(a) * 0.38);
+    g.add(rotor);
+  }
+
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+  led.position.set(0, -0.08, 0.32);
+  g.add(led);
+
+  return g;
+}
+
+/** The Palm Tower service lift: a shaft on the west face with steel doors. */
+export function createServiceLift(height = 32): THREE.Group {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.85, metalness: 0.12 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0xb8c0c8, roughness: 0.32, metalness: 0.8 });
+
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(2.6, height, 3.2), wallMat);
+  shaft.position.y = height / 2;
+  shaft.castShadow = true;
+  shaft.receiveShadow = true;
+  g.add(shaft);
+
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.7, 2.3), trimMat);
+  frame.position.set(-1.36, 1.35, 0);
+  g.add(frame);
+
+  [-0.53, 0.53].forEach((off) => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.32, 0.98), doorMat);
+    leaf.position.set(-1.44, 1.2, off);
+    g.add(leaf);
+  });
+
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.3), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+  sign.position.set(-1.49, 2.92, 0);
+  sign.rotation.y = -Math.PI / 2;
+  g.add(sign);
+
+  return g;
+}
+
+/** Mission 12's hospital ward: one bed, a monitor and the chair beside it. */
+export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8eef5, roughness: 0.92 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.75 });
+  const steelMat =
+    pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.7 });
+  const linenMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.95 });
+  const sheetMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.9 });
+
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 8), floorMat);
+  floor.position.y = 0.06;
+  floor.receiveShadow = true;
+  g.add(floor);
+
+  const wall = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  // North wall with a doorway the player walks through.
+  wall(3.8, 3, 0.2, -3.1, 1.5, 4);
+  wall(3.8, 3, 0.2, 3.1, 1.5, 4);
+  wall(2.4, 0.7, 0.2, 0, 2.65, 4);
+  wall(10, 3, 0.2, 0, 1.5, -4);
+  wall(0.2, 3, 8, -5, 1.5, 0);
+  wall(0.2, 3, 8, 5, 1.5, 0);
+
+  // Fluorescent tube on the ceiling.
+  const tube = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 0.1, 0.34),
+    new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }),
+  );
+  tube.position.set(0, 2.9, -0.4);
+  g.add(tube);
+
+  // The bed: head against the west wall, mattress top at 0.62.
+  const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 1.05), steelMat);
+  bedFrame.position.set(-3.3, 0.42, -0.4);
+  bedFrame.castShadow = true;
+  g.add(bedFrame);
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.2, 0.98), linenMat);
+  mattress.position.set(-3.3, 0.62, -0.4);
+  g.add(mattress);
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 1.02), sheetMat);
+  sheet.position.set(-2.95, 0.72, -0.4);
+  g.add(sheet);
+  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.7), linenMat);
+  pillow.position.set(-4.0, 0.74, -0.4);
+  g.add(pillow);
+  const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 1.05), steelMat);
+  headboard.position.set(-4.4, 0.85, -0.4);
+  g.add(headboard);
+  [
+    [-4.2, -0.9],
+    [-4.2, 0.1],
+    [-2.4, -0.9],
+    [-2.4, 0.1],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), steelMat);
+    leg.position.set(lx, 0.21, lz);
+    g.add(leg);
+  });
+
+  // Heart monitor on its stand, screen facing the bed.
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 8), steelMat);
+  pole.position.set(-3.9, 0.65, -1.7);
+  g.add(pole);
+  const monitorBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.16), steelMat);
+  monitorBody.position.set(-3.9, 1.42, -1.7);
+  g.add(monitorBody);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.34, 0.26),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+  );
+  screen.position.set(-3.9, 1.42, -1.61);
+  g.add(screen);
+
+  // IV drip and the visitor's chair.
+  const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.75, 8), steelMat);
+  ivPole.position.set(-4.2, 0.88, 0.45);
+  g.add(ivPole);
+  const ivBag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.34, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.3, transparent: true, opacity: 0.85 }),
+  );
+  ivBag.position.set(-4.2, 1.6, 0.45);
+  g.add(ivBag);
+
+  const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.5), steelMat);
+  chairSeat.position.set(-2.1, 0.46, 0.7);
+  g.add(chairSeat);
+  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.07), steelMat);
+  chairBack.position.set(-2.1, 0.74, 0.95);
+  g.add(chairBack);
+
+  return g;
+}

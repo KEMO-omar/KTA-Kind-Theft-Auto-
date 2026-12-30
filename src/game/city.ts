@@ -26,6 +26,11 @@ import {
   createRestaurantMesh,
   createRooftopDetails,
   createRooftopHelipad,
+  createHospitalWard,
+  createServiceLift,
+  createTowerGate,
+  createGuardBooth,
+  createWatchDrone,
   createSpeedBump,
   createStreetFestiveBanner,
   createStreetLampLOD,
@@ -36,6 +41,23 @@ import {
   EnterableInteriorResult,
   ModelAssetPool,
 } from './models';
+
+/**
+ * Mission 11's climb: the service lift door on the Palm Tower's west face, the
+ * landing it opens onto at the 16th floor, and where the stairs deliver you.
+ */
+export const TOWER_LIFT = {
+  doorX: 277.6,
+  doorZ: -89.0,
+  groundX: 276.2,
+  groundY: 0.28,
+  groundZ: -89.0,
+  topX: 278.9,
+  topZ: -87.4,
+  landingX: 278.9,
+  landingY: 30.02,
+  landingZ: -84.6,
+};
 
 export const ROAD_CENTERS = [-168, -112, -56, 0, 56, 112, 168];
 export const BLOCK_CENTERS = [-140, -84, -28, 28, 84, 140];
@@ -514,6 +536,117 @@ export function buildCityWorld(
     scene.add(adFace);
     addBuilding({ x: rb.x, z: rb.z, w: rb.w, d: rb.d, h: rb.h, roofY });
   });
+
+  // Mission 10: the gate the guards close behind you, its booth, and the four
+  // drones that watch the approach.
+  const towerGate = createTowerGate(pool);
+  towerGate.position.set(277.2, 0.2, -86);
+  towerGate.rotation.y = Math.PI / 2;
+  scene.add(towerGate);
+
+  const guardBooth = createGuardBooth(pool);
+  guardBooth.position.set(276.5, 0.2, -79.4);
+  guardBooth.rotation.y = Math.PI;
+  scene.add(guardBooth);
+
+  [
+    { x: 273.4, y: 7.6, z: -92.2 },
+    { x: 275.8, y: 9.4, z: -84.6 },
+    { x: 272.0, y: 8.2, z: -80.4 },
+    { x: 274.6, y: 10.6, z: -88.8 },
+  ].forEach((d, di) => {
+    const drone = createWatchDrone(pool);
+    drone.position.set(d.x, d.y, d.z);
+    drone.rotation.y = di * 0.7;
+    drone.scale.setScalar(1.7);
+    scene.add(drone);
+  });
+
+  // Mission 11: the service lift, the landing it opens onto, the stair up to
+  // the top floor. Without these the only way to the roof is flying.
+  const serviceLift = createServiceLift(32);
+  serviceLift.position.set(278.9, 0.2, -89.0);
+  scene.add(serviceLift);
+
+  const landing = new THREE.Mesh(
+    new THREE.BoxGeometry(6.2, 0.4, 6.4),
+    pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x5b6672, roughness: 0.92 })),
+  );
+  landing.position.set(277.3, 29.8, -84.2);
+  landing.castShadow = true;
+  landing.receiveShadow = true;
+  scene.add(landing);
+  rooftops.push({ x: 277.3, z: -84.2, w: 6.2, d: 6.4, y: 30.0 });
+
+  // Landing rail so the drop reads as a drop.
+  const railMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.6 }));
+  [
+    { x: 277.3, z: -81.05, w: 6.2, d: 0.12 },
+    { x: 274.25, z: -84.2, w: 0.12, d: 6.4 },
+  ].forEach((r) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(r.w, 1.05, r.d), railMat);
+    rail.position.set(r.x, 30.55, r.z);
+    scene.add(rail);
+  });
+
+  // Eight steps from the landing to the roof cap (32.6), each one a surface the
+  // player can actually stand on.
+  const stepMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 }));
+  for (let i = 0; i < 8; i++) {
+    const stepY = 30.325 + i * 0.325;
+    const stepZ = -81.0 + i * 0.5;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.34, 0.5), stepMat);
+    step.position.set(279.7, stepY - 0.17, stepZ + 0.25);
+    step.castShadow = true;
+    step.receiveShadow = true;
+    scene.add(step);
+    rooftops.push({ x: 279.7, z: stepZ + 0.25, w: 1.6, d: 0.5, y: stepY });
+  }
+  // Two columns so the landing reads as built, not floating.
+  [
+    { x: 274.6, z: -81.4 },
+    { x: 274.6, z: -87.0 },
+  ].forEach((colPos) => {
+    const col = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 29.8, 0.55),
+      pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.9 })),
+    );
+    col.position.set(colPos.x, 14.9, colPos.z);
+    col.castShadow = true;
+    scene.add(col);
+  });
+
+  const stairRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 4.4), railMat);
+  stairRail.position.set(278.9, 31.9, -79.0);
+  stairRail.rotation.x = -0.58;
+  scene.add(stairRail);
+
+  // The top floor itself: a lit penthouse box on the roof, clear of the pad.
+  const penthouse = new THREE.Mesh(
+    new THREE.BoxGeometry(12, 3.4, 4),
+    pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.75 })),
+  );
+  penthouse.position.set(292, 34.3, -94);
+  penthouse.castShadow = true;
+  scene.add(penthouse);
+  const penthouseGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.2, 1.5),
+    pool.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfde68a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+      }),
+    ),
+  );
+  penthouseGlass.position.set(292, 34.7, -91.98);
+  scene.add(penthouseGlass);
+
+  // Mission 12: the ward beside the hospital door, where Aseela is in the bed.
+  const hospitalWard = createHospitalWard(pool);
+  hospitalWard.position.set(-84, 0.2, 12);
+  scene.add(hospitalWard);
 
   // Palm Island Houses + Egyptian Flag + Stunt Ramps
   [-28, 28].forEach((vz, vIdx) => {
