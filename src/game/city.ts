@@ -992,8 +992,10 @@ export function buildCityWorld(
   shellWall(16.6, 0.5, 0.3, -84, hospH + 0.55, 12.1, hospTrimMat);
   shellWall(16.6, 0.5, 0.3, -84, hospH + 0.55, 35.9, hospTrimMat);
   // Window bands on the street facade, clear of the ward's own window.
+  // Two rows of windows, not three: the top of the facade is the sign zone, and
+  // a third row ran a band and its sill straight through the crescent panel.
   [-89.3, -78.7].forEach((wx) => {
-    [2.2, 4.4, 6.6].forEach((wy) => {
+    [2.2, 4.4].forEach((wy) => {
       const frame = new THREE.Mesh(new THREE.BoxGeometry(3.86, 1.34, 0.14), hospFrameMat);
       frame.position.set(wx, wy, 11.86);
       scene.add(frame);

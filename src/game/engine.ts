@@ -5869,7 +5869,20 @@ export class KtaGameEngine {
 
         const hoodDist = v.kind === 'bike' ? 0.25 : 0.65;
         const hoodY = py + (v.kind === 'bike' ? 1.55 : 1.48);
-        _vec3A.set(px + Math.sin(v.yaw) * hoodDist, hoodY, pz + Math.cos(v.yaw) * hoodDist);
+        // The hood camera sits ahead of the car, so nose-to-wall it used to end up
+        // inside the wall and see through it. Step back along the car's axis until
+        // the point is clear, and if the whole nose is buried, sit over the roof.
+        let camOff = hoodDist;
+        for (let t = 1; t >= 0; t -= 0.2) {
+          const tx = px + Math.sin(v.yaw) * hoodDist * t;
+          const tz = pz + Math.cos(v.yaw) * hoodDist * t;
+          if (!this.pointInsideBuilding(tx, hoodY, tz)) {
+            camOff = hoodDist * t;
+            break;
+          }
+          camOff = 0;
+        }
+        _vec3A.set(px + Math.sin(v.yaw) * camOff, hoodY, pz + Math.cos(v.yaw) * camOff);
         this.camera.position.lerp(_vec3A, 1 - Math.exp(-22 * dt));
 
         const lookYaw = v.yaw - this.driveCamRelYaw * 0.45;
