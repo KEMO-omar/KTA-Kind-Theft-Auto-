@@ -90,5 +90,11 @@ export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[
 export const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
 export const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
 export const mostashar = (text: string): ScriptLine => ({ speaker: 'mostashar', text });
-export const aseela = (text: string): ScriptLine => ({ speaker: 'aseela', text });
+// Asila's mission-12 takes arrived as aseela_001 to aseela_012, in script order,
+// so the helper numbers them as the scene is written rather than at each call.
+let aseelaLine = 0;
+export const aseela = (text: string, line?: number): ScriptLine => {
+  aseelaLine = line ?? aseelaLine + 1;
+  return { speaker: 'aseela', text, voice: { character: 'aseela', line: aseelaLine } };
+};
 export const selim = (text: string): ScriptLine => ({ speaker: 'selim', text });

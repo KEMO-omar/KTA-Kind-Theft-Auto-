@@ -12,7 +12,7 @@
 // GitHub Pages serves the app from /<repo>/, so the clip path carries the build base.
 const BASE = import.meta.env.BASE_URL || '/';
 
-export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal';
+export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal' | 'aseela';
 
 /** How many recorded lines each character has. */
 export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
@@ -21,6 +21,7 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
   mostashar: 19,
   selim: 7,
   bilal: 7,
+  aseela: 12,
 };
 
 export function voiceClipUrl(character: VoiceCharacterId, line: number): string {
