@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAN_BLOCKS, planToWorld, worldToPlan } from '../planFrame';
+import { PLAN_ARTERIAL, PLAN_BLOCKS, planToWorld, worldToPlan } from '../planFrame';
 import type { BuildingCollider } from '../city';
 
 /**
@@ -171,6 +171,25 @@ export function buildPlanBuildings(
       const inCourt = COURTYARDS.some(([cx, cz, cw, cd]) =>
         Math.abs(cx - plan.x) < (cw + ld) / 2 && Math.abs(cz - plan.z) < (cd + lw) / 2);
       if (inCourt) { skipped += 1; continue; }
+
+      // The arterial is the plan's own diagonal road (section 2, 12 m wide) and
+      // it crosses blocks: a building on its line stops the traffic dead, which
+      // is how this was found. Anything within the carriageway plus a metre of
+      // the centre line is left open.
+      const planForRoad = worldToPlan(lx, lz);
+      let roadClear = false;
+      for (let s = 0; s < PLAN_ARTERIAL.length - 1; s += 1) {
+        const [ax, az] = PLAN_ARTERIAL[s];
+        const [bx, bz] = PLAN_ARTERIAL[s + 1];
+        const vx = bx - ax;
+        const vz = bz - az;
+        const len2 = vx * vx + vz * vz || 1;
+        const tt = Math.max(0, Math.min(1, ((planForRoad.x - ax) * vx + (planForRoad.z - az) * vz) / len2));
+        const dx = planForRoad.x - (ax + vx * tt);
+        const dz = planForRoad.z - (az + vz * tt);
+        if (Math.hypot(dx, dz) < 6 + 1 + Math.max(lw, ld) / 2) { roadClear = true; break; }
+      }
+      if (roadClear) { skipped += 1; continue; }
 
       // Nothing is built through a building that is already standing.
       const clashes = existing.some((b) =>
