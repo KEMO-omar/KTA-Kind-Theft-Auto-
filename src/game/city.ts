@@ -480,7 +480,11 @@ export function buildCityWorld(
 
   // Repeated along the strip: one map stretched over 234 m streaked the surface
   // into long diagonal bands at eye height.
-  const islandAsphaltMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.roadV, 2, 26), roughness: 0.85 }));
+  // One metre-per-repeat in both axes: 6 m. The main road was 6 m across and
+  // 9 m along, and the link roads reused the same material on a 46 by 12 plate,
+  // so their grain ran at 23 m by 0.5 m. Where the two plates met the asphalt
+  // changed scale and direction across the join and the seam read as a step.
+  const islandAsphaltMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.roadV, 2, 39), roughness: 0.85 }));
   const islandRoadNS = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(12, 0.14, 234)), islandAsphaltMat);
   islandRoadNS.position.set(264, 0.12, 0);
   islandRoadNS.receiveShadow = true;
@@ -506,9 +510,14 @@ export function buildCityWorld(
     scene.add(dash);
   }
 
+  const islandLinkMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({ map: withRepeat(textures.roadV, 8, 2), roughness: 0.85 }),
+  );
   [-56, 56].forEach((bz) => {
-    const link = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(46, 0.14, 12)), islandAsphaltMat);
-    link.position.set(269, 0.12, bz);
+    const link = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(46, 0.14, 12)), islandLinkMat);
+    // 6 mm proud of the main strip: the two plates used to share the exact same
+    // top plane where they cross, which is a depth-fight waiting to shimmer.
+    link.position.set(269, 0.126, bz);
     link.receiveShadow = true;
     scene.add(link);
     for (let lx = 248; lx <= 290; lx += 9) {
