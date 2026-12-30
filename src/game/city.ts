@@ -3612,8 +3612,8 @@ export async function buildCityWorld(
     MISSION_01.spot,
     MISSION_02.spot,
     MISSION_03.spot,
-    // 05 and 06 are deliberately not gated: 01-04 are not written, and a
-    // prerequisite on a mission that cannot be played makes them unreachable.
+    // 05 and 06 close the chain behind 04 now that 01-04 all exist; the
+    // prerequisite is in MISSION_PREREQUISITE, not here.
     MISSION_05.spot,
     MISSION_06.spot,
     MISSION_10.spot,

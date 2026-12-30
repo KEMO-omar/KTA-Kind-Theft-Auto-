@@ -48,13 +48,15 @@ export const MISSION_PREREQUISITE: Record<string, string> = {
   // The campaign opens with the café conversation: mission 1 is only offered
   // once the prelude has been played. The prelude is in the plan, so it stays.
   'left-of-the-cafe': 'prelude-cafe',
-  // 02 follows 01 in the document's order. 05 and 06 are deliberately absent:
-  // 01-04 are not all written, and gating them would make them unreachable.
+  // The campaign plays in the document's order: prelude, 01, 02, 03, 04, 05,
+  // 06. 05 and 06 used to be open because 01-04 did not exist yet and gating
+  // them made them unreachable; now that the chain is there they follow it.
   'print-works-cameras': 'left-of-the-cafe',
-  // 03 and 04 follow in the document's order. Both arrive with no prerequisite
-  // of their own, which would have put them on the map from the first frame.
+  // 03 and 04 follow in the document's order.
   'fast-delivery': 'print-works-cameras',
   'who-heard-what': 'fast-delivery',
+  'neighbourhood-clear': 'who-heard-what',
+  'print-works-door': 'neighbourhood-clear',
   'tower-keeper': 'name-in-file',
   'haj-selim': 'tower-keeper',
   'second-pulse': 'haj-selim',
