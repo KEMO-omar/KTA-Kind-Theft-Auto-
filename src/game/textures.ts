@@ -536,10 +536,14 @@ function makeGrassCanvas(): HTMLCanvasElement {
     ctx.fillRect(0, 0, 256, 256);
   }
   // Individual blades: short strokes in olive and dry straw, never black.
+  // Drawn at every angle, not all upright: upright blades gave the map a strong
+  // directional structure, and at a grazing angle the mip chain turned that into
+  // long diagonal streaks across the whole lawn. Scattered blades average out.
   for (let i = 0; i < 2600; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     const len = 2 + Math.random() * 4;
+    const ang = Math.random() * Math.PI * 2;
     const t = Math.random();
     const r = Math.round(104 + t * 46);
     const g = Math.round(106 + t * 40);
@@ -548,8 +552,18 @@ function makeGrassCanvas(): HTMLCanvasElement {
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + (Math.random() - 0.5) * 1.6, y - len);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
     ctx.stroke();
+  }
+  // Fine speckle: at distance this is what keeps the surface reading as ground
+  // rather than as a smooth sheet with a pattern on it.
+  for (let i = 0; i < 5200; i++) {
+    const t = Math.random();
+    const r = Math.round(96 + t * 62);
+    const g = Math.round(98 + t * 54);
+    const b = Math.round(58 + t * 40);
+    ctx.fillStyle = `rgba(${r},${g},${b},0.5)`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 1, 1);
   }
   return c;
 }
