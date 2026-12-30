@@ -1478,6 +1478,69 @@ export function buildCityWorld(
   const neonColors = [0xf59e0b, 0x14b8a6, 0xec4899, 0x38bdf8];
   const houseTints = [0xfef3c7, 0xfecdd3, 0xdbeafe, 0xd1fae5];
 
+  // A street elevation for the ground floor of a block edge. The block faces
+  // were blank: one flat pale surface from the pavement to the eaves, the
+  // brightest thing in the frame and the first thing the eye landed on. A plinth
+  // line, a run of shop glazing, awnings over some bays, a fascia and a parapet
+  // give the eye something to read across the width, and the shadow line under
+  // the plinth is what stops a cream wall merging with the grey behind it.
+  const shopGlassMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x1c2a33, emissive: 0x22333d, emissiveIntensity: 0.35, roughness: 0.18, metalness: 0.25 }),
+  );
+  const shopFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.6, metalness: 0.3 }));
+  const shopPlinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x5b5750, roughness: 0.94 }));
+  const fasciaMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.85 }));
+  const copingMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb9b2a6, roughness: 0.9 }));
+  const awningMats = [0xb4442f, 0x2f6b53, 0x9c6b23].map((c) =>
+    pool.trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 })),
+  );
+  const addShopTerrace = (cx: number, cz: number, width: number, facing: 'north' | 'south' | 'east' | 'west') => {
+    const along = facing === 'north' || facing === 'south' ? 'x' : 'z';
+    const out = facing === 'north' ? 1 : facing === 'south' ? -1 : facing === 'east' ? 1 : -1;
+    const place = (mesh: THREE.Mesh, offset: number, y: number, depth: number) => {
+      if (along === 'x') {
+        mesh.position.set(cx + offset, y, cz + out * depth);
+        if (facing === 'south') mesh.rotation.y = Math.PI;
+      } else {
+        mesh.position.set(cx + out * depth, y, cz + offset);
+        mesh.rotation.y = out > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+      scene.add(mesh);
+      return mesh;
+    };
+    const bay = 3.6;
+    const bays = Math.max(1, Math.floor(width / bay));
+    // Plinth and the shadow line it casts under the glass.
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(width, 0.52, 0.42), shopPlinthMat);
+    place(plinth, 0, 0.26, 0.21);
+    // Glazing per bay, with mullions between and a sill above the plinth.
+    for (let i = 0; i < bays; i += 1) {
+      const off = -width / 2 + bay / 2 + i * bay;
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.34, 2.05, 0.1), shopGlassMat);
+      place(glass, off, 1.62, 0.16);
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.05, 0.16), shopFrameMat);
+      place(mullion, off + bay / 2, 1.62, 0.16);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.2, 0.1, 0.26), shopFrameMat);
+      place(sill, off, 0.6, 0.16);
+      // Awning over every second bay, tilted out over the pavement.
+      if (i % 2 === 0) {
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.3, 0.1, 1.25), awningMats[(i / 2) % awningMats.length]);
+        const m = place(awning, off, 2.82, 0.72);
+        m.rotation.x = -0.22 * out;
+        const valance = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.3, 0.26, 0.06), awningMats[(i / 2) % awningMats.length]);
+        place(valance, off, 2.58, 1.3);
+      }
+    }
+    // A recessed doorway at one end of the run.
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.15, 0.14), shopFrameMat);
+    place(door, -width / 2 + 0.85, 1.6, 0.1);
+    // Fascia band above the glass, then the parapet coping.
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(width, 0.72, 0.5), fasciaMat);
+    place(fascia, 0, 3.26, 0.25);
+    const coping = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, 0.22, 0.66), copingMat);
+    place(coping, 0, 3.73, 0.33);
+  };
+
   const addProp = (kind: BreakablePropEntity['kind'], x: number, z: number, ry = 0) => {
     const mesh = createBreakableProp(kind, pool);
     mesh.position.set(x, groundTopAt(x, z), z);
@@ -1609,10 +1672,65 @@ export function buildCityWorld(
         schoolFlag.position.set(bx, 0.26, bz + 6);
         scene.add(schoolFlag);
 
-        // School Front Wall Fence + Square Banner + Posters
-        const frontFence = new THREE.Mesh(new THREE.BoxGeometry(34, 2.2, 0.45), fenceMat);
-        frontFence.position.set(bx, 1.3, bz + 17.5);
-        scene.add(frontFence);
+        // School frontage. It used to be one 34 m slab of fenceMat, which read as
+        // a blank pale wall across the whole left half of the street and merged
+        // with the cream buildings behind it. A school has railings you can see
+        // through, piers at intervals, and a gate: that is what makes the street
+        // read as a street instead of a hoarding.
+        const fenceZ = bz + 17.5;
+        const pierMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcfcac2, roughness: 0.86 }));
+        const railMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4a5563, roughness: 0.55, metalness: 0.35 }));
+        const gateMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.5, metalness: 0.45 }));
+        const fenceHalf = 17;
+        const pierCount = 9;
+        const pierStep = (fenceHalf * 2) / (pierCount - 1);
+        // Piers, with the middle one left out for the gate.
+        for (let pi = 0; pi < pierCount; pi += 1) {
+          const px = bx - fenceHalf + pi * pierStep;
+          const isGatePier = Math.abs(px - bx) < 2.4;
+          if (isGatePier) continue;
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.5, 0.55), pierMat);
+          pier.position.set(px, 1.45, fenceZ);
+          pier.castShadow = true;
+          scene.add(pier);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.7), pierMat);
+          cap.position.set(px, 2.76, fenceZ);
+          scene.add(cap);
+        }
+        // Rails between the piers: a top rail, a bottom rail and vertical bars
+        // with real gaps, so the yard and the school show through the fence.
+        for (let pi = 0; pi < pierCount - 1; pi += 1) {
+          const x0 = bx - fenceHalf + pi * pierStep;
+          const x1 = x0 + pierStep;
+          const midX = (x0 + x1) / 2;
+          if (Math.abs(midX - bx) < 2.4) continue; // gate opening
+          const span = pierStep - 0.55;
+          const topRail = new THREE.Mesh(new THREE.BoxGeometry(span, 0.08, 0.1), railMat);
+          topRail.position.set(midX, 2.42, fenceZ);
+          const botRail = new THREE.Mesh(new THREE.BoxGeometry(span, 0.08, 0.1), railMat);
+          botRail.position.set(midX, 0.42, fenceZ);
+          scene.add(topRail, botRail);
+          const bars = 5;
+          for (let bi = 1; bi < bars; bi += 1) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.0, 0.06), railMat);
+            bar.position.set(midX - span / 2 + (span * bi) / bars, 1.42, fenceZ);
+            scene.add(bar);
+          }
+        }
+        // The gate itself: two leaves, taller than the railings, in dark metal.
+        [-1, 1].forEach((side) => {
+          const leaf = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.6, 0.12), gateMat);
+          leaf.position.set(bx + side * 1.15, 1.55, fenceZ);
+          scene.add(leaf);
+          const stile = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.16), railMat);
+          stile.position.set(bx + side * 1.15, 2.72, fenceZ);
+          scene.add(stile);
+        });
+        const gatePierL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.0, 0.6), pierMat);
+        gatePierL.position.set(bx - 2.6, 1.7, fenceZ);
+        const gatePierR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.0, 0.6), pierMat);
+        gatePierR.position.set(bx + 2.6, 1.7, fenceZ);
+        scene.add(gatePierL, gatePierR);
 
         const fenceAd1 = createWallBanner(textures.brandAssets.bannerSquare, 2.1, true);
         fenceAd1.position.set(bx - 10, 1.4, bz + 17.5);
@@ -1632,6 +1750,13 @@ export function buildCityWorld(
         scene.add(schoolPalm);
         lods.push(schoolPalm);
         return;
+      }
+
+      // 2b. The block east of the school shares the same street edge and was a
+      // blank beige face for its whole frontage. Give it a ground floor.
+      if (bx === 28 && bz === -84) {
+        addShopTerrace(bx, bz + 21.6, 42, 'north');
+        addShopTerrace(bx, bz - 21.6, 42, 'south');
       }
 
       // 3. Government Office Complex ("المجمع الحكومي") at (-84, 84) -> Prominent Egyptian Flags!
