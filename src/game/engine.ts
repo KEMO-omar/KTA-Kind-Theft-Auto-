@@ -67,6 +67,8 @@ import {
   type ScriptLine,
 } from '../data/voiceLines';
 import { campaignMissionInfo, type CampaignGameplay, type CampaignMission } from '../data/campaignMission';
+import { dialogueForMission, resolveMissionGameplay } from '../dialogue/missions';
+import { openDialogue, type DialogueResult } from '../dialogue/bridge';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
@@ -341,6 +343,8 @@ export class KtaGameEngine {
   private aimTarget: { x: number; y: number; z: number; label: string; isEnemy: boolean } | null = null;
   private aimTargetScreen: { x: number; y: number } | null = null;
   private activeCampaign: CampaignMission | null = null;
+  /** [dialogue-hook] The mission whose scene the dialogue layer is playing. */
+  private dialogueMission: CampaignMission | null = null;
   private campaignFightActive = false;
   private campaignGuards = new Set<PedEntity>();
   private campaignReach: { x: number; z: number; y?: number; radius?: number } | null = null;
@@ -3373,6 +3377,9 @@ export class KtaGameEngine {
     this.activeCampaign = mission;
     this.campaignFightActive = false;
     this.activeMission = campaignMissionInfo(mission, lines);
+    // [dialogue-hook] A mission with a script plays it instead of the flat
+    // subtitle scene; the same lines are still in `lines` as the fallback.
+    if (this.startMissionDialogue(mission.id, mission)) return;
     this.startStoryScene(lines);
     this.emitHud();
   }
@@ -3439,6 +3446,43 @@ export class KtaGameEngine {
     const banner = fight.startBanner;
     if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
     this.emitHud();
+  }
+
+  /**
+   * [dialogue-hook] Hand a mission's scene to the dialogue layer.
+   *
+   * Returns true when a script exists and took over, so the caller skips the
+   * flat subtitle scene. The dialogue layer calls back into
+   * `finishMissionDialogue` with the flags the player's choices left behind,
+   * and that is what decides which fight runs next.
+   */
+  private startMissionDialogue(missionId: string, mission: CampaignMission | null): boolean {
+    const script = dialogueForMission(missionId);
+    if (!script) return false;
+    this.dialogueMission = mission;
+    // The world holds still while the player is reading: the scene runs over a
+    // paused game, the same way the pause menu does.
+    this.setPaused(true);
+    openDialogue(
+      { scriptId: script.id, missionId, context: { player: this.character.id } },
+      (result) => this.finishMissionDialogue(result),
+    );
+    this.emitHud();
+    return true;
+  }
+
+  /** [dialogue-hook] The player is done reading: run the fight the choices chose. */
+  private finishMissionDialogue(result: DialogueResult) {
+    this.setPaused(false);
+    const mission = this.dialogueMission;
+    this.dialogueMission = null;
+    if (!this.activeMission) return;
+    const gameplay = resolveMissionGameplay(mission, result.flags);
+    if (gameplay) {
+      this.beginCampaignFight(gameplay);
+      return;
+    }
+    this.completeMission();
   }
 
   private startMission(id: string) {
@@ -3548,10 +3592,14 @@ export class KtaGameEngine {
           ar: 'اقف اتفرج: المأمور، وبعده رفاعي وبلال.',
         },
         progress: 0,
-        total: MISSION_9_OFFICE.length + MISSION_9_BACKROOM.length,
+        // One objective, not one per line: the counter is what the player does,
+        // never how many lines the scene has.
+        total: 1,
         timeLeft: 0,
         rewardCash: 1600,
       };
+      // [dialogue-hook] Mission 9 has a script of its own now.
+      if (this.startMissionDialogue('name-in-file', null)) return;
       this.startStoryScene([...MISSION_9_OFFICE, ...MISSION_9_BACKROOM]);
       this.emitHud();
       return;
