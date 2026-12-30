@@ -28,6 +28,7 @@ import { buildPlanPierIsland } from './newCity/planPierIsland';
 import { buildPlanKiosks } from './newCity/planKiosks';
 import { buildPlanMissionInteriors } from './newCity/planMissionInteriors';
 import { buildPrintWorks } from './newCity/printWorks';
+import { mergeStaticGeometry, setStaticMergeEnabled, type StaticMergeResult } from './staticMerge';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -398,6 +399,12 @@ export class KtaGameEngine {
   planMissionSpots: ReturnType<typeof buildPlanMissionInteriors>['spots'] | null = null;
   /** The print works, where missions 2, 6 and 7 stand. */
   printWorksSpots: ReturnType<typeof buildPrintWorks>['spots'] | null = null;
+  staticMerge: StaticMergeResult | null = null;
+
+  /** Turn the static merge on or off at runtime, for A/B walks and frames. */
+  setStaticMerge(enabled: boolean): void {
+    if (this.staticMerge) setStaticMergeEnabled(this.staticMerge, enabled);
+  }
 
   private playerX = -254.0;
   private playerY = 0.2;
@@ -786,6 +793,11 @@ export class KtaGameEngine {
         // the ground the district left empty, so the first objective is a place
         // the player can drive to, walk into and eat at.
         this.buildCornicheCafe();
+        // [perf] One draw call per material look for the city's static meshes.
+        // Colliders and walkable surfaces live in their own lists and are not
+        // touched: this changes what is drawn, not what is solid.
+        this.staticMerge = mergeStaticGeometry(this.scene);
+        console.info('[perf] merged', this.staticMerge.merged, 'static meshes into', this.staticMerge.meshes, 'draws');
       })
       .catch((err) => {
         console.error('[new-city] failed', err);
