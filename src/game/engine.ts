@@ -3724,6 +3724,12 @@ export class KtaGameEngine {
   }
 
   private startMission(id: string) {
+    // Whatever the game was saying when it loaded - the welcome line, a tip -
+    // comes down here. On a phone that bubble sits over the movement stick, and
+    // a player who starts a mission straight after loading would be steering
+    // through it.
+    this.subtitle = null;
+    this.subtitleTimer = 0;
     if (!missionIsUnlocked(id, this.completedMissionIds)) {
       this.showBanner(
         this.language === 'ar' ? 'المهمة دي لسه مش وقته. خلّص اللي قبلها.' : 'Not yet. Finish the one before this.',
@@ -6510,6 +6516,7 @@ export class KtaGameEngine {
       buddyActive: this.buddyActive,
       completedMissionIds: [...this.completedMissionIds],
       activeMission: this.activeMission ? { ...this.activeMission } : null,
+      alarm: this.stealth ? { level: this.stealth.alarm.level, state: this.stealth.alarm.state } : null,
       availableMissionPrompt,
       nearbyRestaurantPrompt,
       interact,
