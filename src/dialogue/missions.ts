@@ -50,6 +50,10 @@ export const MISSION_PREREQUISITE: Record<string, string> = {
   // 02 follows 01 in the document's order. 05 and 06 are deliberately absent:
   // 01-04 are not all written, and gating them would make them unreachable.
   'print-works-cameras': 'left-of-the-cafe',
+  // 03 and 04 follow in the document's order. Both arrive with no prerequisite
+  // of their own, which would have put them on the map from the first frame.
+  'fast-delivery': 'print-works-cameras',
+  'who-heard-what': 'fast-delivery',
   'tower-keeper': 'name-in-file',
   'haj-selim': 'tower-keeper',
   'second-pulse': 'haj-selim',

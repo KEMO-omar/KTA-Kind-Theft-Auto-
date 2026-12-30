@@ -1,4 +1,4 @@
-import type { CharacterId, MissionInfo } from '../types/game';
+import type { CharacterId, MissionInfo, VehicleKind } from '../types/game';
 import type { ScriptLine } from './voiceLines';
 
 /**
@@ -43,6 +43,29 @@ export interface CampaignGameplay {
   /** Or: a place the player has to get to before the clock runs out. */
   reach?: { x: number; z: number; y?: number; radius?: number };
   /**
+  /**
+   * Or: places to touch in this order, before `reach`. Each one is the next
+   * objective and the ones after it stay dark until it is reached, so the
+   * order cannot be taken out of turn.
+   */
+  checkpoints?: CampaignCheckpoint[];
+  /**
+   * Hold the clock until the first checkpoint instead of starting it with the
+   * fight. The mission that says "ninety seconds from the first checkpoint"
+   * needs the clock to start where the document says it starts.
+   */
+  clockFromFirstCheckpoint?: boolean;
+  /**
+   * The vehicle the run is made in. It is put in the world when the fight
+   * starts, and losing it (blown up) fails the mission.
+   */
+  deliveryVehicle?: CampaignDeliveryVehicle;
+  /**
+   * Or: people to talk to. Each one changes state when the player reaches him;
+   * the mission counts them down and ends when all of them are done.
+   */
+  witnesses?: CampaignWitness[];
+  /**
    * Or: a place the player has to hold, on foot, for a stretch of time.
    *
    * Mission 2's Abqarino route is written as «متضربش. الهاك إن حد يفضل واقف»:
@@ -57,6 +80,48 @@ export interface CampaignGameplay {
   /** Said on the banner when the fight starts. */
   startBanner?: { en: string; ar: string };
 }
+
+/** One place in a run's checkpoint sequence. */
+export interface CampaignCheckpoint {
+  x: number;
+  z: number;
+  /** How close counts as reached. The engine's own default is 4.5 m. */
+  radius?: number;
+}
+
+/** The vehicle a delivery run is watched on. */
+export interface CampaignDeliveryVehicle {
+  kind: VehicleKind;
+  x: number;
+  z: number;
+  yaw?: number;
+  color?: number;
+}
+
+/**
+ * Someone the player has to get to, and what he does about it.
+ *
+ * A witness who is reached is `heard`. A witness with `runs` bolts the moment
+ * the player comes inside his sight radius, and is `fled` from then on: the
+ * mission's own line says to leave him and carry on, so a runner is finished,
+ * not failed. A witness who is killed counts as finished too - there is nobody
+ * left to ask, and the run must not become unwinnable.
+ */
+export interface CampaignWitness {
+  /** Stable key for the state record and for tests. */
+  key: string;
+  x: number;
+  z: number;
+  /** How close the player has to get for him to answer. Default 2.6 m. */
+  radius?: number;
+  /** He runs instead of waiting to be asked. */
+  runs?: boolean;
+  /** How close the player has to be for him to bolt. Only read with `runs`. */
+  sightRadius?: number;
+}
+
+/** What a witness has done so far. */
+export type CampaignWitnessState = 'waiting' | 'heard' | 'fled';
 
 export interface CampaignContext {
   characterId: CharacterId;

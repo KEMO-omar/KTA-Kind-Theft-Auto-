@@ -161,7 +161,13 @@ import {
   SPEAKER_NAME,
   type ScriptLine,
 } from '../data/voiceLines';
-import { campaignMissionInfo, type CampaignGameplay, type CampaignMission } from '../data/campaignMission';
+import {
+  campaignMissionInfo,
+  type CampaignGameplay,
+  type CampaignMission,
+  type CampaignWitness,
+  type CampaignWitnessState,
+} from '../data/campaignMission';
 import { dialogueForMission, missionIsUnlocked, resolveMissionGameplay } from '../dialogue/missions';
 import { openDialogue, type DialogueResult } from '../dialogue/bridge';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
@@ -176,6 +182,8 @@ import { MISSION_06 } from '../data/mission06PrintWorksDoor';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
+import { MISSION_03 } from '../data/mission03ExpressDelivery';
+import { MISSION_04 } from '../data/mission04WhoHeardWhat';
 import { playWeaponFire, playWeaponReload, updateWeaponAnimations } from './weaponModels';
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
@@ -522,6 +530,16 @@ export class KtaGameEngine {
   private campaignHold: { x: number; z: number; radius: number; seconds: number } | null = null;
   private campaignGuards = new Set<PedEntity>();
   private campaignReach: { x: number; z: number; y?: number; radius?: number } | null = null;
+  /**
+   * A run's clock before the first checkpoint: the seconds the mission holds
+   * until the player touches it. 0 means the clock is not waiting.
+   */
+  private campaignClockPending = 0;
+  /** The vehicle a delivery run is watched on. Losing it fails the mission. */
+  private campaignDeliveryVehicle: VehicleEntity | null = null;
+  /** The people a campaign mission has to talk to, and what each one has done. */
+  private campaignWitnesses: Array<{ def: CampaignWitness; ped: PedEntity; state: CampaignWitnessState }> | null =
+    null;
 
   private driveCamMode: DriveCameraMode = 'chase';
   private driveCamRelYaw = 0;
@@ -539,7 +557,7 @@ export class KtaGameEngine {
   /** Seconds since the last periodic save while a mission runs. */
   private missionAutoSaveClock = 0;
   private activeMission: MissionInfo | null = null;
-  private missionTargets: Array<{ x: number; z: number; marker: THREE.Mesh }> = [];
+  private missionTargets: Array<{ x: number; z: number; marker: THREE.Mesh; radius?: number }> = [];
   private missionCheckpointsTotal = 0;
   private missionCheckpointsDone = 0;
   private missionStuntStartCount = 0;
@@ -4342,6 +4360,15 @@ export class KtaGameEngine {
     if (!this.activeMission) return;
     this.campaignGuards.clear();
     this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignDeliveryVehicle = null;
+    this.campaignWitnesses = null;
+    // A run of checkpoints, or a list of people to talk to, is not a fight:
+    // the mission's stages own the world until the counter is full.
+    if (fight.checkpoints?.length || fight.witnesses?.length) {
+      this.beginCampaignStages(fight);
+      return;
+    }
     this.campaignHold = null;
     if (fight.hold) {
       // Stand still while the clock runs: the mission ends when the clock does.
@@ -4385,6 +4412,72 @@ export class KtaGameEngine {
     this.activeMission.progress = 0;
     this.activeMission.total = fight.hostiles.count;
     this.activeMission.timeLeft = fight.timeLimit ?? 0;
+    const banner = fight.startBanner;
+    if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+    this.emitHud();
+  }
+
+  /**
+   * A campaign mission that is more than one place: checkpoints in order and
+   * then the gate, or a list of people to talk to. The engine's own markers
+   * and pedestrians do the work; this only decides what counts as done.
+   *
+   * `reach` is the last checkpoint of a checkpoint run, so "three checkpoints
+   * and then the gate" is four things on the counter and the gate cannot be
+   * touched before the third one.
+   */
+  private beginCampaignStages(fight: CampaignGameplay) {
+    if (!this.activeMission) return;
+    this.campaignFightActive = true;
+    this.activeMission.objective = fight.objective;
+    this.activeMission.progress = 0;
+
+    const checkpoints = fight.checkpoints ?? [];
+    const witnesses = fight.witnesses ?? [];
+    const points = [...checkpoints, ...(fight.reach ? [fight.reach] : [])];
+    this.activeMission.total = points.length + witnesses.length;
+
+    if (points.length) this.spawnMissionCheckpoints(points, 0x0ea5e9);
+
+    // The clock starts here, or waits for the first checkpoint. Mission 3's
+    // sheet counts its ninety seconds from the first checkpoint, not from the
+    // last line of the scene.
+    if (fight.clockFromFirstCheckpoint && fight.timeLimit) {
+      this.campaignClockPending = fight.timeLimit;
+      this.activeMission.timeLeft = 0;
+    } else {
+      this.activeMission.timeLeft = fight.timeLimit ?? 0;
+    }
+
+    if (fight.deliveryVehicle) {
+      const spec = fight.deliveryVehicle;
+      this.campaignDeliveryVehicle = this.createVehicle(
+        `campaign-delivery-${this.activeMission.id}`,
+        spec.kind,
+        spec.color ?? 0xef4444,
+        spec.x,
+        spec.z,
+        spec.yaw ?? 0,
+        false,
+        0,
+        1,
+      );
+    }
+
+    if (witnesses.length) {
+      this.campaignWitnesses = witnesses.map((def, i) => {
+        const ped = this.spawnSingleNpc(260 + i, {
+          nearX: def.x,
+          nearZ: def.z,
+          yaw: 0,
+          // A witness who runs has to be free to move; the others stand where
+          // the mission put them.
+          stationed: !def.runs,
+        });
+        return { def, ped, state: 'waiting' as CampaignWitnessState };
+      });
+    }
+
     const banner = fight.startBanner;
     if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
     this.emitHud();
@@ -4792,6 +4885,11 @@ export class KtaGameEngine {
       return;
     }
 
+    if (id === MISSION_03.id) {
+      this.startCampaignMission(MISSION_03);
+      return;
+    }
+
     if (id === MISSION_05.id) {
       this.startCampaignMission(MISSION_05);
       return;
@@ -4801,7 +4899,6 @@ export class KtaGameEngine {
       this.startCampaignMission(MISSION_06);
       return;
     }
-
 
     if (id === MISSION_10.id) {
       this.startCampaignMission(MISSION_10);
@@ -4815,6 +4912,11 @@ export class KtaGameEngine {
 
     if (id === MISSION_12.id) {
       this.startCampaignMission(MISSION_12);
+      return;
+    }
+
+    if (id === MISSION_04.id) {
+      this.startCampaignMission(MISSION_04);
       return;
     }
 
@@ -4959,7 +5061,7 @@ export class KtaGameEngine {
     this.emitHud();
   }
 
-  private spawnMissionCheckpoints(pts: Array<{ x: number; z: number }>, color: number) {
+  private spawnMissionCheckpoints(pts: Array<{ x: number; z: number; radius?: number }>, color: number) {
     this.missionCheckpointsTotal = pts.length;
     this.missionCheckpointsDone = 0;
     pts.forEach((p, idx) => {
@@ -4970,7 +5072,7 @@ export class KtaGameEngine {
       marker.position.set(p.x, 3.75, p.z);
       marker.visible = idx === 0;
       this.scene.add(marker);
-      this.missionTargets.push({ x: p.x, z: p.z, marker });
+      this.missionTargets.push({ x: p.x, z: p.z, marker, radius: p.radius });
     });
   }
 
@@ -4987,6 +5089,9 @@ export class KtaGameEngine {
     this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
     this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignDeliveryVehicle = null;
+    this.campaignWitnesses = null;
     const wasStory = Boolean(this.activeMission.isStory);
     const wasCoop = Boolean(this.activeMission.isCoop);
     const missionId = this.activeMission.id;
@@ -5075,6 +5180,9 @@ export class KtaGameEngine {
     this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
     this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignDeliveryVehicle = null;
+    this.campaignWitnesses = null;
     this.clearMissionMarkers();
   }
 
@@ -5097,6 +5205,17 @@ export class KtaGameEngine {
   /** Which recorded line is playing right now, for tests and for the debug HUD. */
   public get voiceNow(): string | null {
     return this.voices.playingKey;
+  }
+
+  /**
+   * What each witness of the running mission has done, by key. For the debug
+   * frame and for tests; null when the mission has no witnesses.
+   */
+  public get witnessStates(): Record<string, CampaignWitnessState> | null {
+    if (!this.campaignWitnesses) return null;
+    const states: Record<string, CampaignWitnessState> = {};
+    for (const w of this.campaignWitnesses) states[w.def.key] = w.state;
+    return states;
   }
 
   private speak(speaker: string, text: string, color: string, sec = 3.5, voice?: VoiceLine) {
@@ -7203,6 +7322,19 @@ export class KtaGameEngine {
           return;
         }
       }
+      if (this.campaignDeliveryVehicle?.exploded) {
+        // The drive went up with the bike. There is nothing left to deliver.
+        this.campaignDeliveryVehicle = null;
+        this.failMission(
+          this.language === 'ar'
+            ? 'موتوسيكل التوصيل اتدمر. حاول تاني.'
+            : 'The delivery bike was destroyed. Try again.',
+        );
+        return;
+      }
+      this.updateCampaignWitnesses();
+      // The last witness ends the mission, and a finished mission has no clock.
+      if (!this.activeMission) return;
       if (this.campaignHold) {
         const h = this.campaignHold;
         if (Math.hypot(px - h.x, pz - h.z) < h.radius) {
@@ -7241,10 +7373,16 @@ export class KtaGameEngine {
         const current = this.missionTargets[this.missionCheckpointsDone];
         if (current) {
           current.marker.rotation.y += dt * 1.5;
-          if (Math.hypot(current.x - px, current.z - pz) < 4.5) {
+          if (Math.hypot(current.x - px, current.z - pz) < (current.radius ?? 4.5)) {
             current.marker.visible = false;
             this.missionCheckpointsDone += 1;
             this.activeMission.progress = this.missionCheckpointsDone;
+            // A run whose clock waits for the first checkpoint: this is the
+            // checkpoint, so the clock starts now and nowhere earlier.
+            if (this.campaignClockPending > 0 && this.missionCheckpointsDone === 1) {
+              this.activeMission.timeLeft = this.campaignClockPending;
+              this.campaignClockPending = 0;
+            }
             // Progress is worth keeping: this is the moment a reload would
             // otherwise send the player back to the start of the mission.
             this.triggerAutoSave();
@@ -7258,6 +7396,59 @@ export class KtaGameEngine {
         }
       }
     }
+  }
+
+  /**
+   * The people a campaign mission has to talk to.
+   *
+   * Reaching one is all it takes to be `heard`; the writing has nothing for
+   * them to say, so nothing is put in their mouths. The one who runs bolts when
+   * the player comes inside his sight radius, and is steered away from the
+   * player for as long as he is running: the street's own flee heading is
+   * random, and a witness who runs into the player is not running away.
+   */
+  private updateCampaignWitnesses() {
+    const list = this.campaignWitnesses;
+    if (!list || !this.activeMission) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    for (const w of list) {
+      if (w.state === 'waiting') {
+        const d = Math.hypot(px - w.ped.x, pz - w.ped.z);
+        const sight = w.def.sightRadius ?? 0;
+        if (w.def.runs && sight > 0 && d < sight) {
+          w.state = 'fled';
+          w.ped.fleeTimer = 26;
+          w.ped.turnTimer = 26;
+          w.ped.yaw = Math.atan2(w.ped.x - px, w.ped.z - pz);
+          w.ped.rig.group.rotation.y = w.ped.yaw;
+          this.witnessDone();
+        } else if (d < (w.def.radius ?? 2.6)) {
+          w.state = 'heard';
+          this.witnessDone();
+        } else if (w.ped.dead) {
+          // Nobody left to ask: the run must not become unwinnable.
+          w.state = 'fled';
+          this.witnessDone();
+        }
+        continue;
+      }
+      if (w.state === 'fled' && !w.ped.dead && w.ped.fleeTimer > 0) {
+        w.ped.fleeTimer = Math.max(w.ped.fleeTimer, 1);
+        w.ped.turnTimer = Math.max(w.ped.turnTimer, 1);
+        w.ped.yaw = Math.atan2(w.ped.x - px, w.ped.z - pz);
+      }
+    }
+  }
+
+  /** One witness is finished: count it, and end the mission on the last one. */
+  private witnessDone() {
+    const mission = this.activeMission;
+    if (!mission) return;
+    mission.progress += 1;
+    soundEngine.playAction('pickup');
+    this.triggerAutoSave();
+    if (mission.progress >= mission.total) this.completeMission();
   }
 
   private updateWantedSystem(dt: number) {
