@@ -524,13 +524,15 @@ function makeGrassCanvas(): HTMLCanvasElement {
   // sits around #A8AF6D, so the ground reads dusty in the sun instead of vivid.
   ctx.fillStyle = '#6b6f47';
   ctx.fillRect(0, 0, 256, 256);
-  // Broad tonal patches so the lawn is not one flat colour.
-  for (let i = 0; i < 90; i++) {
-    const r = 18 + Math.random() * 40;
+  // Broad tonal patches so the lawn is not one flat colour. Kept few and weak:
+  // at 22 repeats over 38 m these were the part that banded into long diagonal
+  // streaks at a grazing angle, and the fine speckle below does the real work.
+  for (let i = 0; i < 28; i++) {
+    const r = 14 + Math.random() * 26;
     const g = ctx.createRadialGradient(Math.random() * 256, Math.random() * 256, 0, 0, 0, r);
     const tone = Math.random();
     const col = tone > 0.55 ? '124,124,82' : tone > 0.25 ? '84,88,56' : '146,142,96';
-    g.addColorStop(0, `rgba(${col},0.35)`);
+    g.addColorStop(0, `rgba(${col},0.16)`);
     g.addColorStop(1, `rgba(${col},0)`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
@@ -1132,7 +1134,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   const roadV = finalizeTexture(makeRoadCanvas(true), aniso, true, 1, 1);
   const intersection = finalizeTexture(makeIntersectionCanvas(), aniso, true, 1, 1);
   const sidewalk = finalizeTexture(makeSidewalkCanvas(), aniso, true, 4, 4);
-  const grass = finalizeTexture(makeGrassCanvas(), aniso, true, 3, 3);
+  const grass = finalizeTexture(makeGrassCanvas(), anisoHigh, true, 3, 3);
   const water = finalizeTexture(makeWaterCanvas(), aniso, true, 16, 16);
   const sand = finalizeTexture(makeSandCanvas(), aniso, true, 8, 8);
   const roofTile = finalizeTexture(makeRoofTileCanvas(), aniso, true, 3, 3);
@@ -1141,7 +1143,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
   const roadVNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(true), 2.2), aniso, false, 1, 1);
   const intersectionNormal = finalizeTexture(normalMapFromCanvas(makeIntersectionCanvas(), 1.6), aniso, false, 1, 1);
   const sidewalkNormal = finalizeTexture(normalMapFromCanvas(makeSidewalkCanvas(), 1.9), aniso, false, 4, 4);
-  const grassNormal = finalizeTexture(normalMapFromCanvas(makeGrassCanvas(), 2.0), aniso, false, 3, 3);
+  const grassNormal = finalizeTexture(normalMapFromCanvas(makeGrassCanvas(), 2.0), anisoHigh, false, 3, 3);
   const sandNormal = finalizeTexture(normalMapFromCanvas(makeSandCanvas(), 1.8), aniso, false, 8, 8);
   const waterNormalA = finalizeTexture(makeWaterNormalCanvas(0.0), aniso, false, 1, 1);
   const waterNormalB = finalizeTexture(makeWaterNormalCanvas(5.7), aniso, false, 1, 1);
