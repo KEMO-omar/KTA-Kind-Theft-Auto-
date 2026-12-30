@@ -3014,7 +3014,11 @@ export function buildCityWorld(
   // Story (Aseela) + Co-op Buddy (Abqarino) + Side Missions
   const missionConfigs: Array<Omit<MissionSpot, 'ringMesh'>> = [
     {
-      id: 'story',
+      // [new-city] The old-town story ring keeps its place and its job, but not
+      // the id: 'story' now belongs to the Corniche ring, which is the one that
+      // survives the old town's retirement. This ring becomes the old-town
+      // return marker, unlocked once chapter 1 is done.
+      id: 'story-oldtown',
       title: { en: 'Story: Meet Aseela', ar: 'القصة: ميعاد مع أصيلة' },
       description: {
         en: 'Meet Aseela at her Corniche Café before the rival gang arrives.',
