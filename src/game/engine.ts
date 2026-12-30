@@ -640,14 +640,21 @@ export class KtaGameEngine {
 
     if (mode === 'sunset') {
       palette = {
-        zenith: 0x2b4f86,
-        horizon: 0xcf8a5f,
+        // Golden hour, not an orange wash. Blue overhead grading to a warm but
+        // desaturated band at the horizon: the sun does the warming on the
+        // surfaces, the sky does not tint the whole frame.
+        zenith: 0x1b4a86,
+        // The dome's visible band takes the horizon colour almost everywhere at
+        // eye level, so the horizon itself has to be cool: the warmth belongs to
+        // the sun's halo, which is directional, not to a full-sky wash.
+        horizon: 0x93aec9,
         ground: 0x1b2230,
-        sun: 0xffe0b8,
-        sunIntensity: 12,
+        sun: 0xffd9a8,
+        sunIntensity: 14,
+        sunHalo: 0.55,
         cloud: 0xf6d7bd,
-        cloudCoverage: 0.45,
-        haze: 0.12,
+        cloudCoverage: 0.42,
+        haze: 0.16,
         envIntensity: 1,
       };
       fogColor = 0xb0aca6;
@@ -663,9 +670,9 @@ export class KtaGameEngine {
         exposure: 1.2,
         bloom: 0.22,
         bloomThreshold: 1.34,
-        rays: 0.46,
-        contrast: 1.1,
-        saturation: 0.84,
+        rays: 0.34,
+        contrast: 1.12,
+        saturation: 0.9,
         vignette: 0.26,
         grain: 0.014,
         lift: [0.004, 0.004, 0.006],

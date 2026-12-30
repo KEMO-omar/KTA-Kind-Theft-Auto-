@@ -1716,18 +1716,21 @@ export function createStuntRamp(): THREE.Group {
 
 export function createPickupMesh(kind: 'health' | 'armor' | 'cash' | 'wanted'): THREE.Group {
   const group = new THREE.Group();
+  // Muted, and only lightly emissive. At full saturation with a strong emissive
+  // the pickups read as UI icons lying on the grass rather than as objects in
+  // the world: the green health cross was the most saturated thing in any frame.
   const colorMap = {
-    health: 0x22c55e,
-    armor: 0x3b82f6,
-    cash: 0xfacc15,
-    wanted: 0xa855f7,
+    health: 0x2f9155,
+    armor: 0x3d76b8,
+    cash: 0xd4ad3a,
+    wanted: 0x8c56b8,
   };
   const mat = new THREE.MeshStandardMaterial({
     color: colorMap[kind],
     emissive: colorMap[kind],
-    emissiveIntensity: 0.75,
-    roughness: 0.25,
-    metalness: 0.4,
+    emissiveIntensity: 0.28,
+    roughness: 0.35,
+    metalness: 0.3,
   });
 
   if (kind === 'health') {

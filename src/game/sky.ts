@@ -52,7 +52,10 @@ void main() {
 
   // Vertical gradient: horizon glow band, zenith above, dull ground below.
   float up = clamp(h, 0.0, 1.0);
-  vec3 sky = mix(uHorizon, uZenith, pow(up, 1.35));
+  // A slower ramp than 1.35: at eye level the whole upper frame sat within a few
+  // degrees of the horizon, so almost all of it took the horizon colour and the
+  // sky read as one flat band. 0.8 brings the zenith in sooner without a seam.
+  vec3 sky = mix(uHorizon, uZenith, pow(up, 0.8));
   sky = mix(sky, uGround, smoothstep(0.0, -0.25, h));
 
   // Sun disk + halo.

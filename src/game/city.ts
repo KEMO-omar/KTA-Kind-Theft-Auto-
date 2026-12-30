@@ -2966,7 +2966,9 @@ export function buildCityWorld(
         color: mc.color,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.88,
+        // A mission ring is a hint, not a light source. At 0.88 over a basic
+        // material it was the hottest thing on the road at any time of day.
+        opacity: 0.5,
       }),
     );
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
