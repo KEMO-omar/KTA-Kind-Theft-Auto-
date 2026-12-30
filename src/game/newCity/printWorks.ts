@@ -84,7 +84,11 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   const wallTopMat = new THREE.MeshStandardMaterial({ color: WALL_TOP, roughness: 0.9 });
   const floorMat = new THREE.MeshStandardMaterial({ color: FLOOR, roughness: 0.95 });
   const roofMat = new THREE.MeshStandardMaterial({ color: ROOF, roughness: 0.98 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.55, metalness: 0.45 });
+  // Painted steel, not chrome. At metalness 0.45 with no environment map every
+  // steel object in the city renders black at night: metal with nothing to
+  // reflect. 0.1 with a rougher surface reads as painted plant under the roof
+  // lamp. This material is local to the print works, so it changes nothing else.
+  const steelMat = new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.72, metalness: 0.1 });
   const pressMat = new THREE.MeshStandardMaterial({ color: PRESS, roughness: 0.5, metalness: 0.55 });
   const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.95 });
   const trimMat = new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.8 });
@@ -334,6 +338,26 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   const duct = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.0, 1.2), steelMat);
   duct.position.set(cx + 4.5, roofY + 0.5, cz + 6.5);
   group.add(duct);
+
+  // Two wall lamps on the faces the missions use: the main door on the south and
+  // the stair foot on the west. Without them the west face is a black slab at
+  // night, because a vertical wall gets nothing from the roof lamp and the
+  // painted steel reads black again for want of light rather than material.
+  const stairFootZ = () => cz + outer / 2 - 0.6;
+  const wallLamp = (x: number, z: number, nx: number, nz: number) => {
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.3, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xfbbf24, emissiveIntensity: 2.0, roughness: 0.5 }),
+    );
+    head.position.set(x + nx * 0.35, 4.6, z + nz * 0.35);
+    head.rotation.y = Math.atan2(nx, nz);
+    group.add(head);
+    const light = new THREE.PointLight(0xffe0b0, 26, 20, 1.7);
+    light.position.set(x + nx * 0.9, 4.4, z + nz * 0.9);
+    group.add(light);
+  };
+  wallLamp(cx, cz + outer / 2, 0, 1);
+  wallLamp(cx - outer / 2, stairFootZ(), -1, 0);
 
   // M07 is fought on this roof at night with five men on it. The plant is steel
   // with metalness and no environment map, so under moonlight it renders pure
