@@ -53,6 +53,22 @@ const CORNICHE_CAFE = {
   /** Where the story's first checkpoint fires and where the ring stands. */
   arrival: { x: -230, z: -12.4 },
 };
+
+/**
+ * Where chapter 2's five ambushers stand: the street and the apron in front of
+ * the door, never inside its walls.
+ *
+ * Derived from the door rather than typed again. They used to be pinned to a
+ * literal z of -5, so the day the cafe moved north or south the five of them
+ * would have spawned in the street where it used to be, with no error anywhere
+ * and no way to see it except by standing in the right place at the right time.
+ */
+const CAFE_AMBUSH = {
+  x: CORNICHE_CAFE.x,
+  centreZ: CORNICHE_CAFE.door.z + 10.6,
+  spreadX: 20,
+  spreadZ: 12,
+};
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import {
@@ -4188,13 +4204,13 @@ export class KtaGameEngine {
       } else if (this.storyChapter === 2) {
         // The ambush is at the Corniche café now, because that is where the
         // chapter's text and chapter 1 both leave the player. They stand in the
-        // street and on the apron in front of it, never inside its walls: the
-        // café front is at z -15.6, so the band runs from -11 to 1.
+        // street and on the apron in front of it, never inside its walls, and
+        // the band is read from CAFE_AMBUSH so it follows the cafe if it moves.
         for (let i = 0; i < 5; i++) {
           this.spawnSingleNpc(200 + i, {
             isHostile: true,
-            nearX: CORNICHE_CAFE.x + (Math.random() - 0.5) * 20,
-            nearZ: -5 + (Math.random() - 0.5) * 12,
+            nearX: CAFE_AMBUSH.x + (Math.random() - 0.5) * CAFE_AMBUSH.spreadX,
+            nearZ: CAFE_AMBUSH.centreZ + (Math.random() - 0.5) * CAFE_AMBUSH.spreadZ,
           });
         }
         this.activeMission = {
