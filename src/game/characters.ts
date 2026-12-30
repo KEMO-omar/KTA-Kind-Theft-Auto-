@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { yieldToMain } from './cooperative';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 /**
@@ -117,32 +118,46 @@ function measureHeight(object: THREE.Object3D): number {
   return size.y || 1;
 }
 
+/**
+ * One model at a time, with a yield before each.
+ *
+ * Every character GLB is around 1.4 MB and its parse is main-thread work.
+ * Spawning the street fired a dozen of them at once, so the parse of all twelve
+ * landed in one long block right after the world appeared: the freeze the player
+ * felt first. Queued, each parse is its own task, the frames between them stay
+ * playable, and the later models are only fetched once the earlier ones are in.
+ */
+let characterQueue: Promise<unknown> = Promise.resolve();
+
+function queueCharacterLoad<T>(task: () => Promise<T>): Promise<T> {
+  const run = characterQueue.then(async () => {
+    await yieldToMain();
+    return task();
+  });
+  characterQueue = run.catch(() => undefined);
+  return run;
+}
+
 export function loadCharacterModel(id: CharacterModelId): Promise<LoadedModel> {
   const hit = cache.get(id);
   if (hit) return hit;
-  const promise = new Promise<LoadedModel>((resolve, reject) => {
-    loader.load(
-      MODEL_URLS[id],
-      (gltf) => {
-        const scene = gltf.scene as THREE.Group;
-        scene.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (mesh.isMesh) {
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            mesh.frustumCulled = false;
-            const mat = mesh.material as THREE.MeshStandardMaterial;
-            if (mat) {
-              mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
-              mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
-            }
-          }
-        });
-        resolve({ scene, clips: gltf.animations ?? [], height: measureHeight(scene) });
-      },
-      undefined,
-      (err) => reject(err),
-    );
+  const promise = queueCharacterLoad(async () => {
+    const gltf = await loader.loadAsync(MODEL_URLS[id]);
+    const scene = gltf.scene as THREE.Group;
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (mat) {
+          mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
+          mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
+        }
+      }
+    });
+    return { scene, clips: gltf.animations ?? [], height: measureHeight(scene) };
   });
   cache.set(id, promise);
   return promise;

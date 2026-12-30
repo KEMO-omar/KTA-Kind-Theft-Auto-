@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { maybeYield } from './cooperative';
 import { fbm2, makeRng, ridgedNoise2, valueNoise2 } from './noise';
 
 // GitHub Pages serves the app from /<repo>/, so every asset path has to carry
@@ -892,11 +893,13 @@ function attachFileTexture(tex: THREE.Texture, spec: FileTextureSpec) {
   img.src = spec.url;
 }
 
-export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures {
+export async function createCityTextures(renderer: THREE.WebGLRenderer): Promise<CityTextures> {
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
   const anisoHigh = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
+  await maybeYield();
   let disposed = false;
 
+  await maybeYield();
   const facadeConfigs = [
     { wall: '#334155', trim: '#1e293b', lits: ['#fef08a', '#bae6fd', '#fde68a'], cols: 4, rows: 10 },
     { wall: '#9a6b53', trim: '#7c523e', lits: ['#fde68a', '#fed7aa', '#fef3c7'], cols: 4, rows: 8 },
@@ -904,6 +907,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     { wall: '#c29b70', trim: '#9c7853', lits: ['#fef08a', '#fde047', '#fffbeb'], cols: 3, rows: 7 },
   ];
 
+  await maybeYield();
   const facades = facadeConfigs.map((cfg) => {
     const { colorCanvas, emissiveCanvas } = makeFacadePair(cfg.wall, cfg.trim, cfg.lits, cfg.cols, cfg.rows);
     const normalCanvas = normalMapFromCanvas(colorCanvas, 2.6, 256);
@@ -916,12 +920,14 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     };
   });
 
+  await maybeYield();
   const billboards = [
     finalizeTexture(makeBillboardCanvas('معرض كيمو موتورز', 'أحدث العربيات والموتوسيكلات', '#09090b', '#f59e0b', 512, 192), aniso, true, 1, 1),
     finalizeTexture(makeBillboardCanvas('كافيه أصيلة على الكورنيش', 'أجمد قهوة وقاعدة بحر', '#0f172a', '#14b8a6', 512, 192), aniso, true, 1, 1),
     finalizeTexture(makeBillboardCanvas('ورشة عبقرينو للتعديل', 'تزويد سرعة · رشاشات · RPG', '#18181b', '#ef4444', 512, 192), aniso, true, 1, 1),
   ];
 
+  await maybeYield();
   const externalSpecs: Array<{
     key: BrandAssetKey;
     url: string;
@@ -1074,9 +1080,12 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     },
   ];
 
+  await maybeYield();
   const brandAssets = {} as Record<BrandAssetKey, BrandAssetSlot>;
+  await maybeYield();
   const loadedTextures: THREE.Texture[] = [];
 
+  await maybeYield();
   externalSpecs.forEach((spec) => {
     const fw = Math.round(256 * Math.min(2, Math.max(0.65, spec.defaultAspect)));
     const fh = 256;
@@ -1130,27 +1139,49 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     img.src = spec.url;
   });
 
+  await maybeYield();
   const roadH = finalizeTexture(makeRoadCanvas(false), aniso, true, 1, 1);
+  await maybeYield();
   const roadV = finalizeTexture(makeRoadCanvas(true), aniso, true, 1, 1);
+  await maybeYield();
   const intersection = finalizeTexture(makeIntersectionCanvas(), aniso, true, 1, 1);
+  await maybeYield();
   const sidewalk = finalizeTexture(makeSidewalkCanvas(), aniso, true, 4, 4);
+  await maybeYield();
   const grass = finalizeTexture(makeGrassCanvas(), anisoHigh, true, 3, 3);
+  await maybeYield();
   const water = finalizeTexture(makeWaterCanvas(), aniso, true, 16, 16);
+  await maybeYield();
   const sand = finalizeTexture(makeSandCanvas(), aniso, true, 8, 8);
+  await maybeYield();
   const roofTile = finalizeTexture(makeRoofTileCanvas(), aniso, true, 3, 3);
+  await maybeYield();
   const houseWall = finalizeTexture(makeHouseWallCanvas(), aniso, true, 2, 2);
+  await maybeYield();
   const roadHNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(false), 2.2), aniso, false, 1, 1);
+  await maybeYield();
   const roadVNormal = finalizeTexture(normalMapFromCanvas(makeRoadCanvas(true), 2.2), aniso, false, 1, 1);
+  await maybeYield();
   const intersectionNormal = finalizeTexture(normalMapFromCanvas(makeIntersectionCanvas(), 1.6), aniso, false, 1, 1);
+  await maybeYield();
   const sidewalkNormal = finalizeTexture(normalMapFromCanvas(makeSidewalkCanvas(), 1.9), aniso, false, 4, 4);
+  await maybeYield();
   const grassNormal = finalizeTexture(normalMapFromCanvas(makeGrassCanvas(), 2.0), anisoHigh, false, 3, 3);
+  await maybeYield();
   const sandNormal = finalizeTexture(normalMapFromCanvas(makeSandCanvas(), 1.8), aniso, false, 8, 8);
+  await maybeYield();
   const waterNormalA = finalizeTexture(makeWaterNormalCanvas(0.0), aniso, false, 1, 1);
+  await maybeYield();
   const waterNormalB = finalizeTexture(makeWaterNormalCanvas(5.7), aniso, false, 1, 1);
+  await maybeYield();
   const grassTuft = new THREE.CanvasTexture(makeGrassTuftCanvas());
+  await maybeYield();
   grassTuft.colorSpace = THREE.SRGBColorSpace;
+  await maybeYield();
   grassTuft.anisotropy = aniso;
+  await maybeYield();
   grassTuft.needsUpdate = true;
+  await maybeYield();
   const paintDecal = finalizeTexture(makePaintDecalCanvas(), aniso, true, 1, 1);
   // Wall material sets: real brick/stone textures when present, procedural
   // brick as the fallback. UVs are scaled per building, so repeat stays 1.
@@ -1160,6 +1191,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     { file: asset('/tex/walls/stone-floor'), base: '#9a9488', mortar: '#6f6a60', seed: 37, tile: 2.0 },
     { file: asset('/tex/walls/brick-pavers-grey'), base: '#8c8f92', mortar: '#b6b8ba', seed: 51, tile: 1.6 },
   ];
+  await maybeYield();
   const walls = wallSpecs.map((spec) => {
     const canvas = makeBrickCanvas(spec.base, spec.mortar, spec.seed);
     const map = finalizeTexture(canvas, aniso, true, 1, 1);
@@ -1175,26 +1207,43 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     return { map, normalMap, roughnessMap };
   });
 
+  await maybeYield();
   const lanePaint = finalizeTexture(makeLanePaintCanvas(), aniso, true, 1, 1);
+  await maybeYield();
   const windowLit = finalizeTexture(makeWindowCanvas(true), aniso, true, 1, 1);
+  await maybeYield();
   const windowDark = finalizeTexture(makeWindowCanvas(false), aniso, true, 1, 1);
+  await maybeYield();
   windowLit.wrapS = THREE.ClampToEdgeWrapping;
+  await maybeYield();
   windowLit.wrapT = THREE.ClampToEdgeWrapping;
+  await maybeYield();
   windowDark.wrapS = THREE.ClampToEdgeWrapping;
+  await maybeYield();
   windowDark.wrapT = THREE.ClampToEdgeWrapping;
+  await maybeYield();
   lanePaint.wrapS = THREE.ClampToEdgeWrapping;
+  await maybeYield();
   lanePaint.wrapT = THREE.ClampToEdgeWrapping;
+  await maybeYield();
   const makeRough = (canvas: HTMLCanvasElement) =>
     finalizeTexture(roughnessFromCanvas(canvas, 0.55, 0.95), aniso, false, 1, 1);
+  await maybeYield();
   const roadHRough = makeRough(makeRoadCanvas(false));
+  await maybeYield();
   const roadVRough = makeRough(makeRoadCanvas(true));
+  await maybeYield();
   const intersectionRough = makeRough(makeIntersectionCanvas());
+  await maybeYield();
   const sidewalkRough = makeRough(makeSidewalkCanvas());
+  await maybeYield();
   sidewalkRough.repeat.set(4, 4);
   // Real photo textures where they matter most; the procedural canvas stays as
   // the fallback and the low-tier look.
   const asphalt = asset('/tex/asphalt/asphalt-01');
+  await maybeYield();
   const pavement = asset('/tex/pavement/concrete-pavement');
+  await maybeYield();
   const roadSpec = (tex: THREE.Texture, suffix: string) =>
     attachFileTexture(tex, {
       url: `${asphalt}-${suffix}.jpg`,
@@ -1202,45 +1251,57 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
       surface: [44, 12],
       fallbackRepeat: [1, 1],
     });
+  await maybeYield();
   roadSpec(roadH, 'diffuse');
+  await maybeYield();
   roadSpec(roadHNormal, 'normal');
+  await maybeYield();
   roadSpec(roadHRough, 'roughness');
+  await maybeYield();
   roadSpec(roadV, 'diffuse');
+  await maybeYield();
   roadSpec(roadVNormal, 'normal');
+  await maybeYield();
   roadSpec(roadVRough, 'roughness');
   [roadH, roadV, intersection, roadHNormal, roadVNormal, intersectionNormal, roadHRough, roadVRough, intersectionRough, sidewalk, sidewalkNormal].forEach(
     (t) => (t.anisotropy = anisoHigh),
   );
+  await maybeYield();
   attachFileTexture(intersection, {
     url: `${asphalt}-diffuse.jpg`,
     tileMeters: 3.4,
     surface: [12, 12],
     fallbackRepeat: [1, 1],
   });
+  await maybeYield();
   attachFileTexture(intersectionNormal, {
     url: `${asphalt}-normal.jpg`,
     tileMeters: 3.4,
     surface: [12, 12],
     fallbackRepeat: [1, 1],
   });
+  await maybeYield();
   attachFileTexture(intersectionRough, {
     url: `${asphalt}-roughness.jpg`,
     tileMeters: 3.4,
     surface: [12, 12],
     fallbackRepeat: [1, 1],
   });
+  await maybeYield();
   attachFileTexture(sidewalk, {
     url: `${pavement}-diffuse.jpg`,
     tileMeters: 1.8,
     surface: [44, 44],
     fallbackRepeat: [4, 4],
   });
+  await maybeYield();
   attachFileTexture(sidewalkNormal, {
     url: `${pavement}-normal.jpg`,
     tileMeters: 1.8,
     surface: [44, 44],
     fallbackRepeat: [4, 4],
   });
+  await maybeYield();
   attachFileTexture(sidewalkRough, {
     url: `${pavement}-roughness.jpg`,
     tileMeters: 1.8,
@@ -1248,10 +1309,14 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     fallbackRepeat: [4, 4],
   });
 
+  await maybeYield();
   const egyptFlag = finalizeTexture(makeEgyptFlagCanvas(), aniso, true, 1, 1);
+  await maybeYield();
   egyptFlag.wrapS = THREE.ClampToEdgeWrapping;
+  await maybeYield();
   egyptFlag.wrapT = THREE.ClampToEdgeWrapping;
 
+  await maybeYield();
   const dispose = () => {
     disposed = true;
     roadH.dispose();
@@ -1301,6 +1366,7 @@ export function createCityTextures(renderer: THREE.WebGLRenderer): CityTextures 
     });
   };
 
+  await maybeYield();
   return {
     roadH,
     roadV,

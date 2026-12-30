@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { maybeYield } from './cooperative';
 import { PLAN_CITY, PLAN_SEA, PLAN_WATERFRONT } from './planFrame';
 import { WALL_TINTS, CITY_PALETTE, hash01 } from './palette';
 import { DISTRICTS, districtAt, DISTRICT_HEIGHT_SCALE, MIN_BUILDING_HEIGHT, type DistrictId } from './districts';
@@ -354,7 +355,7 @@ export interface CityBuildOptions {
   detail: number;
 }
 
-export function buildCityWorld(
+export async function buildCityWorld(
   scene: THREE.Scene,
   textures: CityTextures,
   options: CityBuildOptions = {
@@ -365,35 +366,63 @@ export function buildCityWorld(
     volumetricLamps: true,
     detail: 1,
   },
-): BuiltCity {
+): Promise<BuiltCity> {
+  await maybeYield();
   const pool = new ModelAssetPool();
+  await maybeYield();
   const buildings: BuildingCollider[] = [];
+  await maybeYield();
   const rooftops: RooftopSurface[] = [];
+  await maybeYield();
   const bridges: BridgeDeckCollider[] = [];
+  await maybeYield();
   const ramps: RampCollider[] = [];
+  await maybeYield();
   const pickups: WorldPickup[] = [];
+  await maybeYield();
   const restaurants: RestaurantSpot[] = [];
+  await maybeYield();
   const props: BreakablePropEntity[] = [];
+  await maybeYield();
   const missionSpots: MissionSpot[] = [];
+  await maybeYield();
   const interiors: EnterableInteriorResult[] = [];
+  await maybeYield();
   const garagePads: GaragePad[] = [];
+  await maybeYield();
   const speedBumps: SpeedBumpSpot[] = [];
+  await maybeYield();
   const atms: AtmSpot[] = [];
+  await maybeYield();
   const lampBulbMats: THREE.MeshStandardMaterial[] = [];
+  await maybeYield();
   const neonMats: THREE.MeshStandardMaterial[] = [];
+  await maybeYield();
   const lightPoolPositions: [number, number][] = [];
+  await maybeYield();
   const lampHeadPositions: [number, number][] = [];
+  await maybeYield();
   const roadPoolPositions: { x: number; z: number; alongX: boolean }[] = [];
+  await maybeYield();
   let windowLitMat: THREE.MeshStandardMaterial = null as unknown as THREE.MeshStandardMaterial;
+  await maybeYield();
   let lightPoolMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
+  await maybeYield();
   let roadPoolMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
+  await maybeYield();
   let lampGlowMat: THREE.MeshBasicMaterial = null as unknown as THREE.MeshBasicMaterial;
+  await maybeYield();
   let lampGlowMesh: THREE.Object3D | null = null;
+  await maybeYield();
   const lods: THREE.LOD[] = [];
+  await maybeYield();
   const flagUniforms: Array<{ value: number }> = [];
+  await maybeYield();
   const glowMeshes: THREE.Object3D[] = [];
+  await maybeYield();
   const useNormals = options.normalMaps;
 
+  await maybeYield();
   const addBuilding = (b: BuildingCollider) => {
     const roofY = b.roofY ?? 0.2 + b.h + 0.6;
     const entry: BuildingCollider = { ...b, roofY };
@@ -401,6 +430,7 @@ export function buildCityWorld(
     rooftops.push({ x: b.x, z: b.z, w: b.w + 0.4, d: b.d + 0.4, y: roofY });
   };
 
+  await maybeYield();
   const buildingMats = textures.facades.map((f) =>
     pool.trackMat(
       new THREE.MeshStandardMaterial({
@@ -434,12 +464,14 @@ export function buildCityWorld(
       }),
     ),
   );
+  await maybeYield();
   const wallTiles = [1.389, 1.389, 2.0, 1.6];
 
   // One material set per district, so a corniche block and a downtown block do
   // not build in the same colour. Shared and pooled, so this costs no extra
   // draw calls per building.
   const wallMatsByDistrict = new Map<string, THREE.MeshStandardMaterial[]>();
+  await maybeYield();
   const wallsForDistrict = (district: string): THREE.MeshStandardMaterial[] => {
     const cached = wallMatsByDistrict.get(district);
     if (cached) return cached;
@@ -460,6 +492,7 @@ export function buildCityWorld(
     wallMatsByDistrict.set(district, built);
     return built;
   };
+  await maybeYield();
   const makeWallBox = (w: number, h: number, d: number, idx: number) => {
     const geo = new THREE.BoxGeometry(w, h, d);
     const uv = geo.attributes.uv as THREE.BufferAttribute;
@@ -474,6 +507,7 @@ export function buildCityWorld(
   // Per-building tints: clones share the facade textures but shift colour and
   // window glow so a street does not read as one repeated block.
   const buildingVariants: THREE.MeshStandardMaterial[] = [];
+  await maybeYield();
   for (let i = 0; i < 12; i++) {
     const base = buildingMats[i % buildingMats.length];
     const clone = base.clone();
@@ -482,6 +516,7 @@ export function buildCityWorld(
     clone.roughness = 0.62 + (i % 3) * 0.06;
     buildingVariants.push(pool.trackMat(clone));
   }
+  await maybeYield();
   buildingMats.push(...buildingVariants);
 
   // One material for every generated building in the city: flat shaded, vertex
@@ -526,13 +561,18 @@ export function buildCityWorld(
   // the player walks into. Depth is 1040 m to cover the clamp with a metre or
   // two of overlap; the ground still stops at the waterline so the sea shows.
   const TERRAIN_DEPTH = 1040;
+  await maybeYield();
   const baseGround = new THREE.Mesh(
     pool.trackGeo(new THREE.PlaneGeometry(800, TERRAIN_DEPTH)),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x263529, roughness: 0.95 })),
   );
+  await maybeYield();
   baseGround.rotation.x = -Math.PI / 2;
+  await maybeYield();
   baseGround.position.set(MAINLAND_SHORE_X - 400, -0.05, 0);
+  await maybeYield();
   baseGround.receiveShadow = true;
+  await maybeYield();
   scene.add(baseGround);
 
   // Mainland Beach & Sea Channel + Open Ocean
@@ -540,6 +580,7 @@ export function buildCityWorld(
   // ground instead of stretching when the plane grows: 2.1 m per repeat in both
   // axes, which is what 22 by 380 gave over 46 by 800.
   const SAND_REPEAT_Z = Math.round((TERRAIN_DEPTH / 800) * 380);
+  await maybeYield();
   const sandMesh = new THREE.Mesh(
     pool.trackGeo(new THREE.PlaneGeometry(46, TERRAIN_DEPTH)),
     pool.trackMat(
@@ -551,12 +592,18 @@ export function buildCityWorld(
       }),
     ),
   );
+  await maybeYield();
   sandMesh.rotation.x = -Math.PI / 2;
+  await maybeYield();
   sandMesh.position.set(181, -0.02, 0);
+  await maybeYield();
   sandMesh.receiveShadow = true;
+  await maybeYield();
   scene.add(sandMesh);
 
+  await maybeYield();
   const water = createWaterMaterial(textures);
+  await maybeYield();
   water.uniforms.uDisplacement.value = options.displacement ? 1 : 0;
   // The displacement grid follows the plane too: 128 rows over 900 m was 7 m a
   // wave; left at 128 over 1040 m the swell would read 1.15 times coarser.
@@ -568,10 +615,15 @@ export function buildCityWorld(
       options.displacement ? Math.round((TERRAIN_DEPTH / 900) * 128) : 1,
     ),
   );
+  await maybeYield();
   const waterMesh = new THREE.Mesh(waterGeo, water.material);
+  await maybeYield();
   waterMesh.rotation.x = -Math.PI / 2;
+  await maybeYield();
   waterMesh.position.set(450, -0.45, 0);
+  await maybeYield();
   waterMesh.frustumCulled = false;
+  await maybeYield();
   scene.add(waterMesh);
 
   // Waterfront Corniche Boardwalk along x = 178.5 (east of 168 road)
@@ -579,8 +631,11 @@ export function buildCityWorld(
     pool.trackGeo(new THREE.BoxGeometry(6.5, 0.25, 360)),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x926239, roughness: 0.85 })),
   );
+  await maybeYield();
   boardwalk.position.set(178.5, 0.08, 0);
+  await maybeYield();
   boardwalk.receiveShadow = true;
+  await maybeYield();
   scene.add(boardwalk);
 
   [-142, -108, -82, -26, 0, 26, 82, 108, 142].forEach((cz, idx) => {
@@ -594,18 +649,25 @@ export function buildCityWorld(
     pool.trackGeo(new THREE.BoxGeometry(66, 0.4, 268)),
     pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.sand, 10, 40), roughness: 0.9 })),
   );
+  await maybeYield();
   islandSand.position.set(276, -0.1, 0);
+  await maybeYield();
   islandSand.receiveShadow = true;
+  await maybeYield();
   scene.add(islandSand);
 
+  await maybeYield();
   const islandLawn = new THREE.Mesh(
     pool.trackGeo(new THREE.BoxGeometry(56, 0.2, 246)),
     // Repeated, not one bitmap stretched over 56 by 246 metres: at eye height
     // that read as a flat brown sheet and it was the largest surface on screen.
     pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.grass, 9, 38), roughness: 0.88 })),
   );
+  await maybeYield();
   islandLawn.position.set(276, 0.06, 0);
+  await maybeYield();
   islandLawn.receiveShadow = true;
+  await maybeYield();
   scene.add(islandLawn);
 
   // Repeated along the strip: one map stretched over 234 m streaked the surface
@@ -615,9 +677,13 @@ export function buildCityWorld(
   // so their grain ran at 23 m by 0.5 m. Where the two plates met the asphalt
   // changed scale and direction across the join and the seam read as a step.
   const islandAsphaltMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.roadV, 2, 39), roughness: 0.85 }));
+  await maybeYield();
   const islandRoadNS = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(12, 0.14, 234)), islandAsphaltMat);
+  await maybeYield();
   islandRoadNS.position.set(264, 0.12, 0);
+  await maybeYield();
   islandRoadNS.receiveShadow = true;
+  await maybeYield();
   scene.add(islandRoadNS);
 
   // The island road had no markings at all: one grey strip, which at eye height
@@ -633,6 +699,7 @@ export function buildCityWorld(
       scene.add(edge);
     });
   });
+  await maybeYield();
   for (let dz = -110; dz <= 110; dz += 9) {
     if (Math.abs(Math.abs(dz) - 56) < 9) continue;
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 3.4), islandPaintMat);
@@ -640,6 +707,7 @@ export function buildCityWorld(
     scene.add(dash);
   }
 
+  await maybeYield();
   const islandLinkMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ map: withRepeat(textures.roadV, 8, 2), roughness: 0.85 }),
   );
@@ -712,6 +780,7 @@ export function buildCityWorld(
     { x: 290, z: 0, w: 20, d: 24, h: 24, helipad: true },
     { x: 290, z: 86, w: 18, d: 20, h: 30, helipad: false },
   ];
+  await maybeYield();
   resortBuildings.forEach((rb, rIdx) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(rb.w, rb.h, rb.d), buildingMats[(rIdx + 1) % buildingMats.length]);
     mesh.position.set(rb.x, 0.2 + rb.h / 2, rb.z);
@@ -747,9 +816,13 @@ export function buildCityWorld(
   const driveMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0x3f4550, roughness: 0.95, metalness: 0.0 }),
   );
+  await maybeYield();
   const driveway = new THREE.Mesh(new THREE.BoxGeometry(36, 0.12, 9.0), driveMat);
+  await maybeYield();
   driveway.position.set(263.0, 0.26, -86);
+  await maybeYield();
   driveway.receiveShadow = true;
+  await maybeYield();
   scene.add(driveway);
   // Kerbs down both sides of the approach, stopping at the gate so the apron
   // beyond it is open tarmac a car can turn on.
@@ -766,31 +839,49 @@ export function buildCityWorld(
   const apronMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.95, metalness: 0.0 }),
   );
+  await maybeYield();
   const apron = new THREE.Mesh(new THREE.BoxGeometry(13, 0.12, 20), apronMat);
+  await maybeYield();
   apron.position.set(274.5, 0.26, -86);
+  await maybeYield();
   apron.receiveShadow = true;
+  await maybeYield();
   scene.add(apron);
   // Service yard behind the tower's north face, reached from the apron, where
   // the lift stands out of the drive.
   const yard = new THREE.Mesh(new THREE.BoxGeometry(27, 0.12, 12), apronMat);
+  await maybeYield();
   yard.position.set(288.5, 0.26, -102);
+  await maybeYield();
   yard.receiveShadow = true;
+  await maybeYield();
   scene.add(yard);
+  await maybeYield();
   const yardLink = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 6.2), apronMat);
+  await maybeYield();
   yardLink.position.set(277.5, 0.26, -93.1);
+  await maybeYield();
   yardLink.receiveShadow = true;
+  await maybeYield();
   scene.add(yardLink);
 
+  await maybeYield();
   const towerGate = createTowerGate(pool);
+  await maybeYield();
   towerGate.position.set(268.0, 0.28, -86);
+  await maybeYield();
   towerGate.rotation.y = Math.PI / 2;
+  await maybeYield();
   scene.add(towerGate);
 
   // The booth sits at the end of the arm, on the driver's side of a car
   // pulling up, with its window facing that car.
   const guardBooth = createGuardBooth(pool);
+  await maybeYield();
   guardBooth.position.set(266.4, 0.28, -80.15);
+  await maybeYield();
   guardBooth.rotation.y = 0;
+  await maybeYield();
   scene.add(guardBooth);
 
   // Four drones on a loose circuit over the approach road, all at the same
@@ -811,8 +902,11 @@ export function buildCityWorld(
   // The apron has to arrive somewhere: a recessed entrance in the tower's west
   // face with glass doors, a canopy over the drop-off and a lit sign.
   const entryMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.55, metalness: 0.35 }));
+  await maybeYield();
   const recess = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.8, 6.4), entryMat);
+  await maybeYield();
   recess.position.set(281.05, 2.1, -86);
+  await maybeYield();
   scene.add(recess);
   [-1.1, 1.1].forEach((dz) => {
     const leaf = new THREE.Mesh(
@@ -822,31 +916,50 @@ export function buildCityWorld(
     leaf.position.set(280.86, 1.5, -86 + dz);
     scene.add(leaf);
   });
+  await maybeYield();
   const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.7, 0.16), entryMat);
+  await maybeYield();
   doorMullion.position.set(280.84, 1.5, -86);
+  await maybeYield();
   scene.add(doorMullion);
+  await maybeYield();
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 7.2), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.8 })));
+  await maybeYield();
   canopy.position.set(279.4, 3.72, -86);
+  await maybeYield();
   canopy.castShadow = true;
+  await maybeYield();
   scene.add(canopy);
+  await maybeYield();
   const canopyLip = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.2), entryMat);
+  await maybeYield();
   canopyLip.position.set(279.4, 3.6, -89.5);
+  await maybeYield();
   scene.add(canopyLip);
+  await maybeYield();
   const entrySign = new THREE.Mesh(
     new THREE.PlaneGeometry(3.6, 0.55),
     new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
   );
+  await maybeYield();
   entrySign.position.set(280.88, 3.34, -86);
+  await maybeYield();
   entrySign.rotation.y = -Math.PI / 2;
+  await maybeYield();
   scene.add(entrySign);
+  await maybeYield();
   const entryLight = new THREE.PointLight(0xfff2d8, 90, 14, 2);
+  await maybeYield();
   entryLight.position.set(279.6, 3.4, -86);
+  await maybeYield();
   scene.add(entryLight);
 
   // A service yard is enclosed: a wall round the paving, open only where the
   // link road comes in, so it reads as a yard and not a slab in a field.
   const yardFenceMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.9 }));
+  await maybeYield();
   const yardFenceCap = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.8 }));
+  await maybeYield();
   const yardFence = (w: number, d: number, x: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), yardFenceMat);
     m.position.set(x, 1.3, z);
@@ -857,6 +970,7 @@ export function buildCityWorld(
     c.position.set(x, 2.44, z);
     scene.add(c);
   };
+  await maybeYield();
   yardFence(0.3, 12, 275, -102); // west
   yardFence(0.3, 12, 302, -102); // east
   yardFence(27.3, 0.3, 288.5, -108); // north
@@ -866,38 +980,55 @@ export function buildCityWorld(
   // the top floor. It stands in the service yard behind the tower's north face,
   // out of the gate's sightline, so nothing stands in the drive.
   const serviceLift = createServiceLift(34.4);
+  await maybeYield();
   serviceLift.position.set(290, 0.2, -97.5);
+  await maybeYield();
   serviceLift.rotation.y = -Math.PI / 2;
+  await maybeYield();
   scene.add(serviceLift);
 
   // The landing is an enclosed lift lobby, not a slab on stilts: floor, four
   // walls with a doorway to the stairs and one to the shaft, and a roof.
   const lobbyMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b96a1, roughness: 0.86 }));
+  await maybeYield();
   const landing = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.4, 6.4), lobbyMat);
+  await maybeYield();
   landing.position.set(290, 29.8, -101.6);
+  await maybeYield();
   landing.castShadow = true;
+  await maybeYield();
   landing.receiveShadow = true;
+  await maybeYield();
   scene.add(landing);
+  await maybeYield();
   rooftops.push({ x: 290, z: -101.6, w: 6.2, d: 6.4, y: 30.0 });
 
+  await maybeYield();
   const lobbyWall = (w: number, d: number, x: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.8, d), lobbyMat);
     m.position.set(x, 31.4, z);
     m.castShadow = true;
     scene.add(m);
   };
+  await maybeYield();
   lobbyWall(0.2, 6.4, 286.9, -101.6); // west, with the lit strip below
   // East wall, doorway at the stairs (z -100.6 to -98.2).
   lobbyWall(0.2, 2.0, 293.1, -103.8);
+  await maybeYield();
   lobbyWall(0.2, 2.0, 293.1, -99.4);
   // North wall, doorway to the lift shaft (x 288.9-290.9).
   lobbyWall(2.7, 0.2, 287.65, -104.8);
+  await maybeYield();
   lobbyWall(2.2, 0.2, 291.2, -104.8);
   // South wall, solid, against the tower.
   lobbyWall(6.4, 0.2, 290, -98.4);
+  await maybeYield();
   const lobbyRoof = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, 6.6), lobbyMat);
+  await maybeYield();
   lobbyRoof.position.set(290, 32.9, -101.6);
+  await maybeYield();
   lobbyRoof.castShadow = true;
+  await maybeYield();
   scene.add(lobbyRoof);
 
   // Lit window band on the west face so the landing reads from the yard.
@@ -905,14 +1036,20 @@ export function buildCityWorld(
     new THREE.PlaneGeometry(4.6, 1.0),
     new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfbbf24, emissiveIntensity: 0.75, roughness: 0.3 }),
   );
+  await maybeYield();
   lobbyGlass.position.set(286.74, 31.3, -101.6);
+  await maybeYield();
   lobbyGlass.rotation.y = -Math.PI / 2;
+  await maybeYield();
   scene.add(lobbyGlass);
+  await maybeYield();
   const lobbyGlassN = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 1.0),
     new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfbbf24, emissiveIntensity: 0.75, roughness: 0.3 }),
   );
+  await maybeYield();
   lobbyGlassN.position.set(290, 31.3, -104.82);
+  await maybeYield();
   scene.add(lobbyGlassN);
   // Door frame on the stair side, so the opening reads as a door.
   const doorFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 }));
@@ -925,15 +1062,20 @@ export function buildCityWorld(
     m.position.set(f.x, f.y ?? 31.18, f.z);
     scene.add(m);
   });
+  await maybeYield();
   const lobbyLight = new THREE.PointLight(0xfff2d8, 160, 16, 2);
+  await maybeYield();
   lobbyLight.position.set(290, 32.3, -101.6);
+  await maybeYield();
   scene.add(lobbyLight);
 
+  await maybeYield();
   const railMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.6 }));
 
   // Eight steps from the landing to the roof cap (32.6), each one a surface the
   // player can actually stand on. They climb east, away from the yard.
   const stepMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 }));
+  await maybeYield();
   for (let i = 0; i < 8; i++) {
     const stepY = 30.325 + i * 0.325;
     const stepX = 293.3 + i * 0.5;
@@ -944,9 +1086,13 @@ export function buildCityWorld(
     scene.add(step);
     rooftops.push({ x: stepX + 0.25, z: -101.6, w: 0.5, d: 1.6, y: stepY });
   }
+  await maybeYield();
   const stairRail = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.1), railMat);
+  await maybeYield();
   stairRail.position.set(295.5, 31.9, -100.8);
+  await maybeYield();
   stairRail.rotation.z = 0.58;
+  await maybeYield();
   scene.add(stairRail);
 
   // The top floor itself: a lit penthouse box on the roof, clear of the pad.
@@ -954,9 +1100,13 @@ export function buildCityWorld(
     new THREE.BoxGeometry(12, 3.4, 4),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.75 })),
   );
+  await maybeYield();
   penthouse.position.set(292, 34.3, -94);
+  await maybeYield();
   penthouse.castShadow = true;
+  await maybeYield();
   scene.add(penthouse);
+  await maybeYield();
   const penthouseGlass = new THREE.Mesh(
     new THREE.PlaneGeometry(11.2, 1.5),
     pool.trackMat(
@@ -968,12 +1118,16 @@ export function buildCityWorld(
       }),
     ),
   );
+  await maybeYield();
   penthouseGlass.position.set(292, 34.7, -91.98);
+  await maybeYield();
   scene.add(penthouseGlass);
 
   // Mission 12: the ward beside the hospital door, where Aseela is in the bed.
   const hospitalWard = createHospitalWard(pool);
+  await maybeYield();
   hospitalWard.position.set(-84, 0.2, 14.3);
+  await maybeYield();
   scene.add(hospitalWard);
 
   // The hospital corridor: the room is not a box standing on a plaza, it is the
@@ -981,17 +1135,28 @@ export function buildCityWorld(
   // doors, so a player who respawns here has walls, a ceiling and one way out
   // they can see from where they stand.
   const corrWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcdd6d2, roughness: 0.9 }));
+  await maybeYield();
   const corrFloorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9a9284, roughness: 0.8 }));
+  await maybeYield();
   const corrCeilMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xdbe2e7, roughness: 0.95 }));
+  await maybeYield();
   const corrDoorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8fa0ab, roughness: 0.6, metalness: 0.2 }));
+  await maybeYield();
   const corrLightMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
+  await maybeYield();
   const corrFloor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 7.6), corrFloorMat);
+  await maybeYield();
   corrFloor.position.set(-84, 0.26, 22.6);
+  await maybeYield();
   corrFloor.receiveShadow = true;
+  await maybeYield();
   scene.add(corrFloor);
+  await maybeYield();
   const corrCeil = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 7.6), corrCeilMat);
+  await maybeYield();
   corrCeil.position.set(-84, 3.34, 22.6);
+  await maybeYield();
   scene.add(corrCeil);
   // Side walls, built around doorways so the corridor reads as a hospital floor.
   const corrWall = (d: number, x: number, z: number) => {
@@ -1012,11 +1177,17 @@ export function buildCityWorld(
     door.position.set(wx + 0.12, 1.35, 21.55);
     scene.add(door);
   });
+  await maybeYield();
   const doorE = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 0.95), corrDoorMat);
+  await maybeYield();
   doorE.position.set(-82.22, 1.35, 21.55);
+  await maybeYield();
   scene.add(doorE);
+  await maybeYield();
   const doorW = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 0.95), corrDoorMat);
+  await maybeYield();
   doorW.position.set(-85.78, 1.35, 23.65);
+  await maybeYield();
   scene.add(doorW);
   // North end closed, so the only way out is the lit one.
   corrWall(3.8, -84, 26.4);
@@ -1035,23 +1206,35 @@ export function buildCityWorld(
     new THREE.PlaneGeometry(1.0, 0.3),
     new THREE.MeshBasicMaterial({ color: 0x22c55e }),
   );
+  await maybeYield();
   exitSign.position.set(-82.14, 2.6, 23.65);
+  await maybeYield();
   exitSign.rotation.y = -Math.PI / 2;
+  await maybeYield();
   scene.add(exitSign);
+  await maybeYield();
   const exitHousing = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 1.15), corrDoorMat);
+  await maybeYield();
   exitHousing.position.set(-82.05, 2.6, 23.65);
+  await maybeYield();
   scene.add(exitHousing);
+  await maybeYield();
   const exitGlow = new THREE.PointLight(0x86efac, 18, 7, 2);
+  await maybeYield();
   exitGlow.position.set(-82.4, 2.4, 23.65);
+  await maybeYield();
   scene.add(exitGlow);
 
   // Corridor furniture: the four things that make a hospital floor read as one
   // rather than a corridor of blank walls. All of it sits on the west side so
   // the run to the exit stays clear.
   const corrSteelMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb6bec6, roughness: 0.42, metalness: 0.55 }));
+  await maybeYield();
   const corrDarkMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2f3a44, roughness: 0.7 }));
+  await maybeYield();
   const corrPlateMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xeef2f5, roughness: 0.8 }));
 
+  await maybeYield();
   const labelTexture = (text: string, fg: string, bg: string) => {
     const cv = document.createElement('canvas');
     cv.width = 512;
@@ -1074,9 +1257,13 @@ export function buildCityWorld(
 
   // 1. Handrail down the west wall, at hip height, on two brackets.
   const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 5.4, 8), corrSteelMat);
+  await maybeYield();
   rail.rotation.x = Math.PI / 2;
+  await maybeYield();
   rail.position.set(-85.68, 0.95, 22.4);
+  await maybeYield();
   rail.castShadow = true;
+  await maybeYield();
   scene.add(rail);
   [20.6, 22.4, 24.2].forEach((rz) => {
     const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), corrSteelMat);
@@ -1089,25 +1276,39 @@ export function buildCityWorld(
     new THREE.PlaneGeometry(0.34, 0.24),
     new THREE.MeshBasicMaterial({ map: labelTexture('٤', '#0f172a', '#f8fafc') }),
   );
+  await maybeYield();
   numberPlate.position.set(-85.62, 2.02, 21.55);
+  await maybeYield();
   numberPlate.rotation.y = Math.PI / 2;
+  await maybeYield();
   scene.add(numberPlate);
+  await maybeYield();
   const plateBacking = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.4), corrPlateMat);
+  await maybeYield();
   plateBacking.position.set(-85.66, 2.02, 21.55);
+  await maybeYield();
   scene.add(plateBacking);
 
   // 3. A trolley against the east wall, with a folded blanket on its lower shelf.
   const trolley = new THREE.Group();
+  await maybeYield();
   const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 1.1), corrDarkMat);
+  await maybeYield();
   tTop.position.y = 0.86;
+  await maybeYield();
   trolley.add(tTop);
+  await maybeYield();
   const tShelf = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 1.05), corrSteelMat);
+  await maybeYield();
   tShelf.position.y = 0.34;
+  await maybeYield();
   trolley.add(tShelf);
   // A folded blanket that hangs over the shelf edge, so a player looking down
   // the corridor sees cloth on the trolley and not just a glass side table.
   const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.7), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcfd8de, roughness: 0.98 })));
+  await maybeYield();
   blanket.position.set(0, 0.44, 0.06);
+  await maybeYield();
   trolley.add(blanket);
   [[-0.27, -0.5], [0.27, -0.5], [-0.27, 0.5], [0.27, 0.5]].forEach(([wx, wz]) => {
     // Legs first, or the shelves read as plates floating in the air.
@@ -1119,12 +1320,19 @@ export function buildCityWorld(
     wheel.position.set(wx, 0.06, wz);
     trolley.add(wheel);
   });
+  await maybeYield();
   const tHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 6), corrSteelMat);
+  await maybeYield();
   tHandle.rotation.z = Math.PI / 2;
+  await maybeYield();
   tHandle.position.set(0, 1.02, -0.52);
+  await maybeYield();
   trolley.add(tHandle);
+  await maybeYield();
   trolley.position.set(-82.55, 0, 24.9);
+  await maybeYield();
   trolley.traverse((o) => { o.castShadow = true; });
+  await maybeYield();
   scene.add(trolley);
 
   // 4. A wall sign with an arrow, on the west wall facing the corridor.
@@ -1134,10 +1342,15 @@ export function buildCityWorld(
   );
   // Fitted to the wall panel between the two doorways, so no jamb cuts it off.
   arrowSign.position.set(-85.74, 2.35, 20.0);
+  await maybeYield();
   arrowSign.rotation.y = Math.PI / 2;
+  await maybeYield();
   scene.add(arrowSign);
+  await maybeYield();
   const arrowBack = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 1.26), corrDarkMat);
+  await maybeYield();
   arrowBack.position.set(-85.78, 2.35, 20.0);
+  await maybeYield();
   scene.add(arrowBack);
 
   // The hospital itself. The ward and the corridor were surfaces with nothing
@@ -1146,12 +1359,17 @@ export function buildCityWorld(
   // the ward's own window in it, side and back walls, and a roof, so the ward
   // and the corridor are rooms in a hospital and not a platform in the sky.
   const hospWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xd5c9ae, roughness: 0.9 }));
+  await maybeYield();
   const hospTrimMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9a9184, roughness: 0.86 }));
+  await maybeYield();
   const hospGlassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0x6d838a, emissive: 0x39525a, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.1 }),
   );
+  await maybeYield();
   const revealMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x241f19, roughness: 0.95 }));
+  await maybeYield();
   const hospFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 0.5, metalness: 0.45 }));
+  await maybeYield();
   const doorGlassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x94a8a2,
@@ -1163,7 +1381,9 @@ export function buildCityWorld(
       opacity: 0.66,
     }),
   );
+  await maybeYield();
   const hospH = 8.6;
+  await maybeYield();
   const shellWall = (w: number, h: number, d: number, x: number, y: number, z: number, mat = hospWallMat) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -1174,20 +1394,28 @@ export function buildCityWorld(
   };
   // South facade on the street, in two runs either side of the ward's window.
   shellWall(5.5, hospH, 0.4, -89.25, hospH / 2 + 0.2, 12.0);
+  await maybeYield();
   shellWall(5.5, hospH, 0.4, -78.75, hospH / 2 + 0.2, 12.0);
   // Above the ward only: the ward's own south wall is the facade at this span,
   // so this piece starts at the ward's ceiling and closes the gap to the roof.
   shellWall(5.0, hospH - 3.2, 0.4, -84, 3.2 + (hospH - 3.2) / 2 + 0.2, 12.0);
   // Side and back walls.
   shellWall(0.4, hospH, 24, -92, hospH / 2 + 0.2, 24);
+  await maybeYield();
   shellWall(0.4, hospH, 24, -76, hospH / 2 + 0.2, 24);
+  await maybeYield();
   shellWall(16.4, hospH, 0.4, -84, hospH / 2 + 0.2, 36);
   // Roof, and a parapet so the edge reads as a building and not a cut plane.
   const hospRoof = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.3, 24.4), hospTrimMat);
+  await maybeYield();
   hospRoof.position.set(-84, hospH + 0.2, 24);
+  await maybeYield();
   hospRoof.castShadow = true;
+  await maybeYield();
   scene.add(hospRoof);
+  await maybeYield();
   shellWall(16.6, 0.5, 0.3, -84, hospH + 0.55, 12.1, hospTrimMat);
+  await maybeYield();
   shellWall(16.6, 0.5, 0.3, -84, hospH + 0.55, 35.9, hospTrimMat);
   // Window bands on the street facade, clear of the ward's own window.
   // Two rows of windows, not three: the top of the facade is the sign zone, and
@@ -1217,7 +1445,9 @@ export function buildCityWorld(
   // one dark opening with a bright pool on it and a red bar above, which read as
   // a hole with a light-sabre over it rather than a hospital door.
   const reveal = new THREE.Mesh(new THREE.BoxGeometry(4.0, 3.1, 0.6), revealMat);
+  await maybeYield();
   reveal.position.set(-80.2, 1.55, 12.06);
+  await maybeYield();
   scene.add(reveal);
   [-80.92, -79.48].forEach((dx) => {
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.42, 0.05), doorGlassMat);
@@ -1234,31 +1464,46 @@ export function buildCityWorld(
     bar(0.1, 2.58, 0.67, 0);
     bar(1.44, 0.07, 0, 0.52);
   });
+  await maybeYield();
   const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.17, 2.7, 0.16), hospFrameMat);
+  await maybeYield();
   mullion.position.set(-80.2, 1.35, 11.7);
+  await maybeYield();
   scene.add(mullion);
+  await maybeYield();
   const canopy2 = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.24, 2.6), hospTrimMat);
+  await maybeYield();
   canopy2.position.set(-80.2, 3.52, 10.6);
+  await maybeYield();
   canopy2.castShadow = true;
+  await maybeYield();
   scene.add(canopy2);
   // The canopy's own lit soffit carries the entrance light: an emissive panel
   // under it, not a point light, because this engine's point lights ignore walls
   // and one here would wash the ward out through its east wall.
   const canopySoffit = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 2.2), new THREE.MeshBasicMaterial({ color: 0xfdf1de }));
+  await maybeYield();
   canopySoffit.position.set(-80.2, 3.39, 10.6);
+  await maybeYield();
   canopySoffit.rotation.x = Math.PI / 2;
+  await maybeYield();
   scene.add(canopySoffit);
   // A plinth across the base, so the facade is not one pale slab top to bottom.
   const plinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b8172, roughness: 0.92 }));
   // The plinth runs either side of the ward, not across it: the ward's window
   // sill is at 1.15 and a full-width band covered the bottom of the glass.
   shellWall(5.4, 1.1, 0.5, -89.3, 0.75, 11.95, plinthMat);
+  await maybeYield();
   shellWall(5.4, 1.1, 0.5, -78.7, 0.75, 11.95, plinthMat);
   // The name, painted on a canvas so it is real text and not a coloured bar.
   const nameCanvas = document.createElement('canvas');
+  await maybeYield();
   nameCanvas.width = 1024;
+  await maybeYield();
   nameCanvas.height = 160;
+  await maybeYield();
   const nctx = nameCanvas.getContext('2d');
+  await maybeYield();
   if (nctx) {
     nctx.fillStyle = '#221d16';
     nctx.fillRect(0, 0, 1024, 160);
@@ -1268,8 +1513,11 @@ export function buildCityWorld(
     nctx.textBaseline = 'middle';
     nctx.fillText('مستشفى المدينة العام', 512, 84);
   }
+  await maybeYield();
   const nameTex = new THREE.CanvasTexture(nameCanvas);
+  await maybeYield();
   nameTex.colorSpace = THREE.SRGBColorSpace;
+  await maybeYield();
   const nameBoard = new THREE.Mesh(
     new THREE.PlaneGeometry(6.2, 0.97),
     new THREE.MeshBasicMaterial({ map: nameTex }),
@@ -1279,18 +1527,28 @@ export function buildCityWorld(
     new THREE.BoxGeometry(6.9, 1.34, 0.3),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x241f19, roughness: 0.7 })),
   );
+  await maybeYield();
   nameFascia.position.set(-80.2, 4.45, 11.9);
+  await maybeYield();
   nameFascia.castShadow = true;
+  await maybeYield();
   scene.add(nameFascia);
+  await maybeYield();
   nameBoard.position.set(-80.2, 4.45, 11.72);
+  await maybeYield();
   nameBoard.rotation.y = Math.PI;
+  await maybeYield();
   scene.add(nameBoard);
   // A crescent panel above the fascia: from across the road the building says
   // hospital before the lettering is readable.
   const crescentCanvas = document.createElement('canvas');
+  await maybeYield();
   crescentCanvas.width = 256;
+  await maybeYield();
   crescentCanvas.height = 256;
+  await maybeYield();
   const cctx = crescentCanvas.getContext('2d');
+  await maybeYield();
   if (cctx) {
     // Deep red field, not bright: a bright field is what washed out in the sun.
     cctx.fillStyle = '#7f1d1d';
@@ -1306,30 +1564,44 @@ export function buildCityWorld(
     cctx.arc(176, 122, 78, 0, Math.PI * 2);
     cctx.fill();
   }
+  await maybeYield();
   const crescentTex = new THREE.CanvasTexture(crescentCanvas);
+  await maybeYield();
   crescentTex.colorSpace = THREE.SRGBColorSpace;
+  await maybeYield();
   const crescentPanel = new THREE.Mesh(
     new THREE.BoxGeometry(3.0, 3.0, 0.16),
     new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.7 }),
   );
+  await maybeYield();
   crescentPanel.position.set(-80.2, 6.85, 11.9);
+  await maybeYield();
   scene.add(crescentPanel);
+  await maybeYield();
   const crescentFace = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.9), new THREE.MeshBasicMaterial({ map: crescentTex }));
+  await maybeYield();
   crescentFace.position.set(-80.2, 6.85, 11.79);
+  await maybeYield();
   crescentFace.rotation.y = Math.PI;
+  await maybeYield();
   scene.add(crescentFace);
   // Behind the doors: a lit reception, so the doorway reads as a way in.
   const lobbyBack = new THREE.Mesh(
     new THREE.BoxGeometry(6.4, 3.0, 0.2),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xe8eef2, emissive: 0xdfe8ee, emissiveIntensity: 0.28, roughness: 0.9 })),
   );
+  await maybeYield();
   lobbyBack.position.set(-80.2, 1.5, 14.2);
+  await maybeYield();
   scene.add(lobbyBack);
+  await maybeYield();
   const receptionDesk = new THREE.Mesh(
     new THREE.BoxGeometry(3.2, 1.05, 0.7),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 })),
   );
+  await maybeYield();
   receptionDesk.position.set(-80.2, 0.72, 13.2);
+  await maybeYield();
   scene.add(receptionDesk);
   // No point light in the lobby: this engine has no shadowed point lights, and
   // one here lit the ward straight through its east wall and washed the room
@@ -1338,67 +1610,104 @@ export function buildCityWorld(
     new THREE.PlaneGeometry(5.6, 2.4),
     new THREE.MeshBasicMaterial({ color: 0xf1f7fb }),
   );
+  await maybeYield();
   lobbyBackGlow.position.set(-80.2, 1.6, 14.05);
+  await maybeYield();
   lobbyBackGlow.rotation.y = Math.PI;
+  await maybeYield();
   scene.add(lobbyBackGlow);
 
   // West flank. A blank pale wall from the side reads as an unfinished building,
   // so it gets a service door, a drainpipe, a band at each floor line, a vent
   // stack on the roof and one small sign.
   const flankDoor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 1.25), hospFrameMat);
+  await maybeYield();
   flankDoor.position.set(-92.28, 1.2, 20.0);
+  await maybeYield();
   scene.add(flankDoor);
+  await maybeYield();
   const flankStep = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 1.6), hospTrimMat);
+  await maybeYield();
   flankStep.position.set(-92.4, 0.3, 20.0);
+  await maybeYield();
   scene.add(flankStep);
   [2.95, 5.75].forEach((by) => {
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 23.6), hospTrimMat);
     band.position.set(-92.26, by, 24);
     scene.add(band);
   });
+  await maybeYield();
   const drainpipeMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b7378, roughness: 0.55, metalness: 0.35 }));
+  await maybeYield();
   const drainpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 8.5, 8), drainpipeMat);
+  await maybeYield();
   drainpipe.position.set(-92.32, 4.35, 12.7);
+  await maybeYield();
   scene.add(drainpipe);
+  await maybeYield();
   const ventStack = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.6, 10), hospTrimMat);
+  await maybeYield();
   ventStack.position.set(-90.6, hospH + 1.3, 30.4);
+  await maybeYield();
   ventStack.castShadow = true;
+  await maybeYield();
   scene.add(ventStack);
+  await maybeYield();
   const ventCap = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.16, 10), hospFrameMat);
+  await maybeYield();
   ventCap.position.set(-90.6, hospH + 2.62, 30.4);
+  await maybeYield();
   scene.add(ventCap);
+  await maybeYield();
   const flankSign = new THREE.Mesh(
     new THREE.PlaneGeometry(0.9, 0.34),
     new THREE.MeshBasicMaterial({ map: labelTexture('خدمات', '#f8fafc', '#334155') }),
   );
+  await maybeYield();
   flankSign.position.set(-92.28, 2.5, 25.6);
+  await maybeYield();
   flankSign.rotation.y = -Math.PI / 2;
+  await maybeYield();
   scene.add(flankSign);
 
   // The forecourt: a paved apron with a kerb line and joints, so the approach
   // reads as pavement a hospital stands on and not as a field of snow.
   const forecourtMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.96 }));
+  await maybeYield();
   const forecourt = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.07, 5.4), forecourtMat);
+  await maybeYield();
   forecourt.position.set(-80.2, 0.235, 9.3);
+  await maybeYield();
   forecourt.receiveShadow = true;
+  await maybeYield();
   scene.add(forecourt);
+  await maybeYield();
   const kerbLipMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6e7073, roughness: 0.92 }));
+  await maybeYield();
   const kerbLip = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.26, 0.34), kerbLipMat);
+  await maybeYield();
   kerbLip.position.set(-80.2, 0.13, 6.75);
+  await maybeYield();
   scene.add(kerbLip);
+  await maybeYield();
   const jointMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x5b6063, roughness: 0.98 }));
   [-87.2, -84.4, -81.6, -78.8, -76.0].forEach((jx) => {
     const joint = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 5.2), jointMat);
     joint.position.set(jx, 0.272, 9.3);
     scene.add(joint);
   });
+  await maybeYield();
   const jointZ = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.012, 0.06), jointMat);
+  await maybeYield();
   jointZ.position.set(-80.2, 0.272, 9.3);
+  await maybeYield();
   scene.add(jointZ);
 
   // An ambulance bay stripe and a ramp so the doors read as a way in.
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 2.2), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.9 })));
+  await maybeYield();
   ramp.position.set(-80.2, 0.28, 10.9);
+  await maybeYield();
   scene.add(ramp);
 
   // Palm Island Houses + Egyptian Flag + Stunt Ramps
@@ -1411,16 +1720,25 @@ export function buildCityWorld(
     addBuilding({ x: 288, z: vz, w: 10.2, d: 11.6, h: 7, roofY: 7.4, isHouse: true });
   });
 
+  await maybeYield();
   const islandFlag = createEgyptFlagPole(textures.egyptFlag, 1.4, flagUniforms, pool);
+  await maybeYield();
   islandFlag.position.set(274, 0.2, 0);
+  await maybeYield();
   scene.add(islandFlag);
 
+  await maybeYield();
   const islandRamp = createStuntRamp();
+  await maybeYield();
   islandRamp.position.set(264, 0.2, -16);
+  await maybeYield();
   islandRamp.rotation.y = 0;
+  await maybeYield();
   scene.add(islandRamp);
+  await maybeYield();
   ramps.push({ x: 264, z: -16, yaw: 0, width: 5.5, length: 7.5, height: 2.3 });
 
+  await maybeYield();
   for (let pz = -115; pz <= 115; pz += 26) {
     const pW = createPalmTreeLOD(1.15, pool);
     pW.position.set(250, 0.16, pz);
@@ -1448,6 +1766,7 @@ export function buildCityWorld(
       polygonOffsetFactor: -1,
     }),
   );
+  await maybeYield();
   const roadMatV = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: withRepeat(textures.roadV, 3, 11),
@@ -1462,6 +1781,7 @@ export function buildCityWorld(
       polygonOffsetFactor: -1,
     }),
   );
+  await maybeYield();
   const interMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: withRepeat(textures.intersection, 3, 3),
@@ -1475,10 +1795,14 @@ export function buildCityWorld(
     }),
   );
 
+  await maybeYield();
   const roadHGeo = pool.trackGeo(new THREE.PlaneGeometry(44, ROAD_WIDTH));
+  await maybeYield();
   const roadVGeo = pool.trackGeo(new THREE.PlaneGeometry(ROAD_WIDTH, 44));
+  await maybeYield();
   const interGeo = pool.trackGeo(new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_WIDTH));
 
+  await maybeYield();
   for (const rz of ROAD_CENTERS) {
     for (const bx of BLOCK_CENTERS) {
       if (isBlockRemoved(bx)) continue;
@@ -1489,6 +1813,7 @@ export function buildCityWorld(
       scene.add(seg);
     }
   }
+  await maybeYield();
   for (const rx of ROAD_CENTERS) {
     if (isRoadRemoved(rx)) continue;
     for (const bz of BLOCK_CENTERS) {
@@ -1499,6 +1824,7 @@ export function buildCityWorld(
       scene.add(seg);
     }
   }
+  await maybeYield();
   for (const rx of ROAD_CENTERS) {
     if (isRoadRemoved(rx)) continue;
     for (const rz of ROAD_CENTERS) {
@@ -1523,6 +1849,7 @@ export function buildCityWorld(
     { slot: textures.brandAssets.alarabiyaAd, x: 112, z: -28, ry: 0 },
     { slot: textures.brandAssets.rowadAd, x: -56, z: 84, ry: 0 },
   ];
+  await maybeYield();
   festivePlacements.forEach((fp) => {
     const arch = createStreetFestiveBanner(fp.slot, 12.6, 2.6, pool);
     arch.position.set(fp.x, 0.1, fp.z);
@@ -1538,6 +1865,7 @@ export function buildCityWorld(
     { x: 0, z: -28, axis: 'x' },
     { x: 112, z: 28, axis: 'x' },
   ];
+  await maybeYield();
   bumpDefs.forEach((bd) => {
     const bump = createSpeedBump(11.4, pool);
     bump.position.set(bd.x, 0.04, bd.z);
@@ -1553,6 +1881,7 @@ export function buildCityWorld(
     { x: 62, z: -18, ry: Math.PI / 2, slot: textures.brandAssets.fbBanner1 },
     { x: -62, z: 18, ry: -Math.PI / 2, slot: textures.brandAssets.amazonPoster },
   ];
+  await maybeYield();
   busStops.forEach((bs) => {
     const shelter = createBusStopShelter(bs.slot, pool);
     shelter.position.set(bs.x, 0.2, bs.z);
@@ -1566,6 +1895,7 @@ export function buildCityWorld(
     { id: 'atm-2', x: 7, z: 22, ry: -Math.PI / 2 },
     { id: 'atm-3', x: -50, z: 6, ry: 0 },
   ];
+  await maybeYield();
   atmDefs.forEach((ad) => {
     const kiosk = createAtmKiosk(pool);
     kiosk.position.set(ad.x, 0.2, ad.z);
@@ -1574,6 +1904,7 @@ export function buildCityWorld(
     atms.push({ id: ad.id, x: ad.x, z: ad.z, cooldown: 0 });
   });
 
+  await maybeYield();
   const registerInterior = (res: EnterableInteriorResult) => {
     scene.add(res.group);
     interiors.push(res);
@@ -1605,7 +1936,9 @@ export function buildCityWorld(
       color: new THREE.Color(0x8a8e8f),
     }),
   );
+  await maybeYield();
   const curbMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6e7073, roughness: 0.92 }));
+  await maybeYield();
   const grassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
       map: withRepeat(textures.grass, 22, 22),
@@ -1617,12 +1950,18 @@ export function buildCityWorld(
       color: new THREE.Color(0xffffff),
     }),
   );
+  await maybeYield();
   const roofMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
+  await maybeYield();
   const fenceMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.82 }));
+  await maybeYield();
   const padGeo = pool.trackGeo(new THREE.BoxGeometry(44, 0.24, 44));
+  await maybeYield();
   const curbGeo = pool.trackGeo(new THREE.BoxGeometry(44.4, 0.16, 44.4));
 
+  await maybeYield();
   const neonColors = [0xf59e0b, 0x14b8a6, 0xec4899, 0x38bdf8];
+  await maybeYield();
   const houseTints = [0xfef3c7, 0xfecdd3, 0xdbeafe, 0xd1fae5];
 
   // A street elevation for the ground floor of a block edge. The block faces
@@ -1641,18 +1980,24 @@ export function buildCityWorld(
   ].map((v) =>
     pool.trackMat(new THREE.MeshStandardMaterial({ ...v, roughness: 0.2, metalness: 0.18 })),
   );
+  await maybeYield();
   const shopLitMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc978, emissiveIntensity: 0.85, roughness: 0.9 }),
   );
+  await maybeYield();
   const shopFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.6, metalness: 0.3 }));
+  await maybeYield();
   const shopPlinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x5b5750, roughness: 0.94 }));
+  await maybeYield();
   const fasciaMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xc8bfae, roughness: 0.88 }));
+  await maybeYield();
   const copingMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb9b2a6, roughness: 0.9 }));
   // Two muted tones and one accent, not three competing colours: at street
   // distance three saturated awnings read as a market stall.
   const awningMats = [0x8f3b2c, 0x2f5d4a, 0x9c7328].map((c) =>
     pool.trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 })),
   );
+  await maybeYield();
   const addShopTerrace = (cx: number, cz: number, width: number, facing: 'north' | 'south' | 'east' | 'west') => {
     const along = facing === 'north' || facing === 'south' ? 'x' : 'z';
     const out = facing === 'north' ? 1 : facing === 'south' ? -1 : facing === 'east' ? 1 : -1;
@@ -1706,6 +2051,7 @@ export function buildCityWorld(
     place(coping, 0, 3.73, 0.33);
   };
 
+  await maybeYield();
   const addProp = (kind: BreakablePropEntity['kind'], x: number, z: number, ry = 0) => {
     const mesh = createBreakableProp(kind, pool);
     mesh.position.set(x, groundTopAt(x, z), z);
@@ -1718,6 +2064,7 @@ export function buildCityWorld(
   // in the city is one draw call. Seat surface is 0.460 m by construction, which
   // is the height the sit clip's contact point was measured at.
   const chairBuilt = buildSittableChair();
+  await maybeYield();
   const addChair = (x: number, z: number, ry = 0) => {
     const mesh = new THREE.Mesh(chairBuilt.geometry, generatedBuildingMat);
     mesh.position.set(x, groundTopAt(x, z), z);
@@ -3145,6 +3492,7 @@ export function buildCityWorld(
     scene.add(palm);
     lods.push(palm);
   }
+  await maybeYield();
   for (let i = -182; i <= 182; i += 28) {
     const pNorth = createParkTreeLOD(1.2, pool);
     pNorth.position.set(i, 0, -182 - (Math.abs(i) % 6));
@@ -3178,6 +3526,7 @@ export function buildCityWorld(
     { id: 'p-cash-bridge', kind: 'cash', x: 216, z: -56, y: 4.5 },
   ];
 
+  await maybeYield();
   pickupDefs.forEach((pd) => {
     const mesh = createPickupMesh(pd.kind);
     mesh.position.set(pd.x, pd.y ?? 1.15, pd.z);
@@ -3269,6 +3618,7 @@ export function buildCityWorld(
     MISSION_12.spot,
   ];
 
+  await maybeYield();
   missionConfigs.forEach((mc) => {
     const ringGeo = pool.trackGeo(new THREE.RingGeometry(2.4, 3.0, 24));
     const ringMat = pool.trackMat(
@@ -3820,6 +4170,7 @@ export function buildCityWorld(
     });
   }
 
+  await maybeYield();
   return {
     buildings,
     rooftops,
