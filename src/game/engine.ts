@@ -252,6 +252,13 @@ export class KtaGameEngine {
 
   private character: CharacterProfile;
   private language: Language;
+  /**
+   * True when the only pointer is a finger. The HUD already decides this the
+   * same way to show its touch controls, so a hint and the control it points at
+   * cannot disagree about what the player has.
+   */
+  private readonly touchOnly =
+    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onPauseRequest: () => void;
   private onAutoSave?: (state: SavedGameState) => void;
@@ -2289,8 +2296,16 @@ export class KtaGameEngine {
     if (this.liftCooldown > 0) return;
     const key = this.liftZone();
     if (key !== this.liftPromptKey && key !== 0) {
+      // On a phone there is no E, and this hint used to sit right next to the
+      // lift button telling the player to press one.
       this.showBanner(
-        this.language === 'ar' ? 'اضغط E للمصعد' : 'Press E for the service lift',
+        this.touchOnly
+          ? this.language === 'ar'
+            ? 'المصعد قدامك — دوس الزرار'
+            : 'The lift is here — tap the button'
+          : this.language === 'ar'
+            ? 'اضغط E للمصعد'
+            : 'Press E for the service lift',
         'info',
         2.0,
       );
