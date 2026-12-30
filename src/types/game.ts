@@ -128,6 +128,11 @@ export interface HudSnapshot {
   buddyActive: boolean;
   completedMissionIds: string[];
   activeMission: MissionInfo | null;
+  /**
+   * The alarm, while a stealth mission is running: how far it has counted and
+   * whether it has started ringing. Null when no mission is watching.
+   */
+  alarm: { level: number; state: 'calm' | 'counting' | 'ringing' } | null;
   availableMissionPrompt: {
     title: { en: string; ar: string };
     reward: number;
