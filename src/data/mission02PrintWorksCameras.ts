@@ -24,9 +24,8 @@ import type { ScriptLine } from './voiceLines';
 export const MISSION_02_ALLEY: ScriptLine[] = [
   abq('السيرفر على نفس خط النت بتاع المطبعة.', 6),
   kimo('يعني إحنا داخلين على نفس الباب.'),
-  // Take 7 in the archive is this line with a shadda on برّه. The text here
-  // dropped the shadda, so it is left unvoiced rather than matched by eye.
-  abq('أنا مش داخل. أنا واخد الخط من برّه.'),
+  // The text follows the recording, take 7 (the shadda on بّرّه included).
+  abq('أنا مش داخل. أنا واخد الخط من بّرّه.', 7),
   kimo('والكاميرات هتعرف تجيبها من برّه؟'),
   abq('الكاميرات بتكتب على السيرفر. أول ما أدخل، هشوف اللي شافوه.', 8),
   kimo('وبعدين نمحي اللي شافوه.'),
@@ -64,9 +63,9 @@ export const MISSION_02_DOOR: ScriptLine[] = [
   kimo('وإنت بتعمل إيه؟'),
   abq('أنا داخل من نفس الخط اللي بيشوفوا بيه.', 14),
   kimo('ولو نزلوا عليّا؟'),
-  // Take 15 in the archive reads "متضربش. الفرق بين الاقتحام والهاك إن حد يفضل
-  // واقف." - this line was rewritten shorter, so it stays unvoiced.
-  abq('متضربش. الهاك إن حد يفضل واقف.'),
+  // The text follows the recording, take 15: the shorter line that was here
+  // said less than the audio does.
+  abq('متضربش. الفرق بين الاقتحام والهاك إن حد يفضل واقف.', 15),
   kimo('تلات دقايق؟'),
   abq('تلات دقايق من أول ما الشاشة تفتح. مش من أول ما تخبط.', 16),
 ];

@@ -31,9 +31,9 @@ export const MISSION_05_STREET: ScriptLine[] = [
   kimo('أعمل إيه؟'),
   abq('طلّعهم من الباب. اللي يجري متجريش وراه.', 31),
   kimo('واللي مش هيجري؟'),
-  // Take 32 in the archive reads "ده اللي هيشهد. الشهود هما اللي بيكسبوا
-  // المهمة دي." - this line was rewritten, so it stays unvoiced.
-  abq('ده اللي هيشهد. والشهود هما اللي بيكسبوا.'),
+  // The text follows the recording, take 32: the shorter line that was here
+  // dropped "المهمة دي" from the end.
+  abq('ده اللي هيشهد. الشهود هما اللي بيكسبوا المهمة دي.', 32),
   kimo('ستة، ومفيش حد ميت.'),
   abq('ابدأ باللي على السطوح. هو اللي بيخاف.', 33),
 ];
