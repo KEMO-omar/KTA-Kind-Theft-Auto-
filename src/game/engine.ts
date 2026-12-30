@@ -4714,6 +4714,20 @@ export class KtaGameEngine {
       }
     }
 
+    // A target behind a wall is not a target. Without this the reticle names a
+    // tank parked on the far side of the building the player is standing in,
+    // and inside a room that label is the only thing on screen.
+    if (best) {
+      const steps = 12;
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        if (this.pointInsideBuilding(ox + (best.x - ox) * t, oy + (best.y - oy) * t, oz + (best.z - oz) * t)) {
+          best = null;
+          break;
+        }
+      }
+    }
+
     this.aimTarget = best;
   }
 
@@ -4738,8 +4752,15 @@ export class KtaGameEngine {
       }
     }
 
+    // Mission 9 is a stealth attempt: the welcome toast and the vehicle prompt
+    // have no business on screen while he is sneaking past an officer. The shop
+    // itself stays shut for the same reason.
+    const quietInterior = Boolean(this.stealth);
     if (found && found.id !== this.announcedInteriorId) {
       this.announcedInteriorId = found.id;
+      if (quietInterior) {
+        this.currentInterior = found;
+      } else
       if (found.isSafehouse) {
         this.speak(
           this.character.name[this.language],
@@ -6354,7 +6375,7 @@ export class KtaGameEngine {
     // corridor it used to offer the police car parked out on the street.
     const playerIndoors = this.pointInsideBuilding(px, this.playerY + 1.0, pz);
     let nearbyVehiclePrompt: string | null = null;
-    if (!this.drivenVehicle && !playerIndoors) {
+    if (!this.drivenVehicle && !playerIndoors && !this.stealth) {
       for (const v of this.vehicles) {
         if (!v.exploded && Math.hypot(v.x - px, v.z - pz) < 4.8) {
           nearbyVehiclePrompt = v.name;
