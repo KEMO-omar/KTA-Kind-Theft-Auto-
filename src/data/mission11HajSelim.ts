@@ -1,5 +1,6 @@
 import { MISSION_11_TOWER, type ScriptLine } from './voiceLines';
 import { abq, kimo, mostashar, selim, type CampaignMission } from './campaignMission';
+import { pointOf } from '../game/landmarks';
 
 /**
  * Mission 11 — «الحاج سليم» — the Palm Tower: the entrance, the service lift,
@@ -112,30 +113,50 @@ export const MISSION_11: CampaignMission = {
       en: 'Get up to the Palm Tower entrance before dawn.',
       ar: 'روح لمدخل برج النخيل قبل الفجر.',
     },
-    // At the foot of the resort tower the top-floor scene happens in.
-    x: 276,
-    z: -86,
+    // The apron in front of the tower door, from the landmark table.
+    x: pointOf('palmTower', 'forecourt').x,
+    z: pointOf('palmTower', 'forecourt').z,
     reward: 3500,
     color: 0xb45309,
   },
   cast: [
-    // The Counsellor is at the same gate spot as mission 10, so the engine
-    // places him once, not twice. Selim waits beside the tower door.
-    // PLACEHOLDER: no lift, no stairs, no glass top-floor window and no
-    // helicopter landing exist yet. See the missing-assets note.
-    { key: 'mostashar', x: 279.7, z: -88.8, yaw: -Math.PI / 2 },
-    { key: 'selim', x: 279.7, z: -83.2, yaw: -Math.PI / 2 },
+    // The Counsellor is at the same apron spot as mission 10, so the engine
+    // places him once, not twice. Selim waits on the other side of the door.
+    {
+      key: 'mostashar',
+      x: pointOf('palmTower', 'entrance').x - 1.1,
+      z: pointOf('palmTower', 'entrance').z - 2.8,
+      yaw: -Math.PI / 2,
+    },
+    {
+      key: 'selim',
+      x: pointOf('palmTower', 'entrance').x - 1.1,
+      z: pointOf('palmTower', 'entrance').z + 2.8,
+      yaw: -Math.PI / 2,
+    },
   ],
   lines: () => [MISSION_11_LOBBY, MISSION_11_ELEVATOR, MISSION_11_TOWER, MISSION_11_AFTER_HELI].flat(),
   // The design doc's five minute clock, and the helicopter taking off if the
-  // player is late. The lift and the stairs have no geometry yet, so the way up
-  // is the flyable helicopter on the island pad.
+  // player is late.
+  //
+  // The objective is the lift lobby on the top floor, not the rooftop pad. The
+  // pad is a real surface at the tower's roof height, but the lobby is enclosed
+  // at 30 m and the stairs above it have no geometry, so the pad cannot be
+  // walked to from the lift - a player who took the lift would stand under the
+  // objective with no way up. Both points come from the landmark table, so when
+  // the stairs are built the objective can move back to the pad by changing one
+  // line here.
   gameplay: {
     objective: {
-      en: 'Reach the tower helipad before the helicopter lifts off',
-      ar: 'اوصل لهليكوبتر البرج قبل ما تقلع',
+      en: 'Reach the tower roof before the helicopter lifts off',
+      ar: 'اوصل لسطح البرج قبل ما الهليكوبتر تقلع',
     },
-    reach: { x: 290, z: -86, y: 32.8, radius: 6 },
+    reach: {
+      x: pointOf('palmTower', 'liftLanding').x,
+      z: pointOf('palmTower', 'liftLanding').z,
+      y: pointOf('palmTower', 'liftLanding').y,
+      radius: 4,
+    },
     timeLimit: 300,
     startBanner: { en: 'The helicopter is warming up. Move!', ar: 'الهليكوبتر بتسخن. اتحرك!' },
   },

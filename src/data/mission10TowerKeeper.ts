@@ -1,5 +1,6 @@
 import { MISSION_10_GATE, type ScriptLine } from './voiceLines';
 import { abq, kimo, type CampaignMission } from './campaignMission';
+import { pointOf } from '../game/landmarks';
 
 /**
  * Mission 10 — «اللي بيحمي البرج» — Palm Island, the bridge and the tower gate.
@@ -118,10 +119,9 @@ export const MISSION_10: CampaignMission = {
     color: 0xf59e0b,
   },
   cast: [
-    // The Counsellor waits at the tower gate.
-    // PLACEHOLDER: the gate, the guard booth and his paper bag have no meshes
-    // yet, so he stands where the gate will be. See the missing-assets note.
-    { key: 'mostashar', x: 279, z: -84, yaw: -Math.PI / 2 },
+    // The Counsellor waits on the apron in front of the tower door. The point
+    // comes from the landmark table, so a moved tower moves him with it.
+    { key: 'mostashar', x: pointOf('palmTower', 'forecourt').x, z: pointOf('palmTower', 'forecourt').z, yaw: -Math.PI / 2 },
   ],
   lines: () => [MISSION_10_BRIDGE, MISSION_10_GATE, MISSION_10_AFTER_GATE, MISSION_10_BREACH].flat(),
   // The gate the scene talks about: six guards, and the clock the design doc
@@ -131,7 +131,12 @@ export const MISSION_10: CampaignMission = {
       en: 'Take down the six guards holding the tower gate',
       ar: 'خلّص على الستة حرس اللي واقفين على بوابة البرج',
     },
-    hostiles: { count: 6, x: 279, z: -84, spread: 20 },
+    hostiles: {
+      count: 6,
+      x: pointOf('palmTower', 'forecourt').x,
+      z: pointOf('palmTower', 'forecourt').z,
+      spread: 20,
+    },
     timeLimit: 120,
     startBanner: { en: 'Six guards on the gate. Go!', ar: 'ستة حرس على البوابة. يلا بينا!' },
   },
