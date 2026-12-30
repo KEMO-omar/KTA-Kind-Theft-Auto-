@@ -895,14 +895,16 @@ export function buildCityWorld(
 
   // 3. A trolley against the east wall, with a folded blanket on its lower shelf.
   const trolley = new THREE.Group();
-  const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 1.1), corrSteelMat);
+  const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 1.1), corrDarkMat);
   tTop.position.y = 0.86;
   trolley.add(tTop);
   const tShelf = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 1.05), corrSteelMat);
   tShelf.position.y = 0.34;
   trolley.add(tShelf);
-  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.62), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xd8dee2, roughness: 0.95 })));
-  blanket.position.set(0, 0.42, 0.1);
+  // A folded blanket that hangs over the shelf edge, so a player looking down
+  // the corridor sees cloth on the trolley and not just a glass side table.
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.7), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcfd8de, roughness: 0.98 })));
+  blanket.position.set(0, 0.44, 0.06);
   trolley.add(blanket);
   [[-0.27, -0.5], [0.27, -0.5], [-0.27, 0.5], [0.27, 0.5]].forEach(([wx, wz]) => {
     // Legs first, or the shelves read as plates floating in the air.
