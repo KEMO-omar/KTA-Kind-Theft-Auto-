@@ -25,6 +25,9 @@ export interface VehicleRig {
   riderMount?: THREE.Group;
   driverMount?: THREE.Group;
   passengerMount?: THREE.Group;
+  /** Steering wheel the driver's hands are supposed to reach; spin it with `steeringSpin`. */
+  steeringWheel?: THREE.Group;
+  steeringSpin?: THREE.Group;
   tankTurret?: THREE.Group;
   tankBarrel?: THREE.Group;
   heliMainRotor?: THREE.Group;
@@ -892,6 +895,33 @@ export function createVehicleMesh(
   passengerMount.position.set(-cabinW * 0.24, chassisY - 0.56, cabin.position.z + 0.05);
   group.add(driverMount, passengerMount);
 
+  // Steering wheel. The cars were built without one, so a driver's hands had
+  // nothing to grip. Its place is measured off the driving clip, not invented:
+  // the clip's palms sit 0.29 m apart, 0.84 m above the car's floor plane and
+  // 0.53 m ahead of its centre, so the rim is centred between them and its
+  // radius matches that 0.29 m grip.
+  const steeringWheel = new THREE.Group();
+  steeringWheel.position.set(
+    driverMount.position.x,
+    chassisY + (isSuv ? 0.34 : 0.28),
+    cabin.position.z + (isSuv ? 0.69 : 0.63),
+  );
+  steeringWheel.rotation.x = -0.36;
+  const steeringSpin = new THREE.Group();
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x2c313a, roughness: 0.5, metalness: 0.1 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.019, 8, 24), rimMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.06, 10), rimMat);
+  hub.rotation.x = Math.PI / 2;
+  steeringSpin.add(rim, hub);
+  [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((a) => {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.17, 0.018), rimMat);
+    spoke.position.set(Math.sin(a) * 0.072, Math.cos(a) * 0.072, 0);
+    spoke.rotation.z = -a;
+    steeringSpin.add(spoke);
+  });
+  steeringWheel.add(steeringSpin);
+  group.add(steeringWheel);
+
   group.add(createContactShadow(bodyW * 0.65, bodyL * 0.56, pool));
   return {
     group,
@@ -904,6 +934,8 @@ export function createVehicleMesh(
     sirenBlue,
     driverMount,
     passengerMount,
+    steeringWheel,
+    steeringSpin,
   };
 }
 
