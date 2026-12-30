@@ -189,6 +189,41 @@ export function buildOfficerOffice(scene: THREE.Scene): OfficerOffice {
   rug.receiveShadow = true;
   g.add(rug);
 
+  // The station front, after dark. This mission is played at night, and from
+  // the plaza the HQ was a black slab - a 22 m facade with nothing on it but
+  // sky, and a pavement with no light falling on it. Two floods over the
+  // entrance and a lit sign give the player something to walk toward and put
+  // the ground in the frame. The building itself is city.ts's; nothing here
+  // changes it, these are lights and fittings on its south face.
+  const frontZ = 79;
+  const entranceX = -28;
+  const signMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1220,
+    emissive: 0x3b82f6,
+    emissiveIntensity: 1.5,
+    roughness: 0.55,
+  });
+  box(6.2, 0.86, 0.14, entranceX, 5.3, frontZ - 0.08, signMat, false);
+  box(6.6, 0.1, 0.24, entranceX, 5.78, frontZ - 0.1, steelMat, false);
+
+  const flood = (x: number, power: number) => {
+    box(0.56, 0.2, 0.34, x, 6.15, frontZ - 0.5, steelMat, false);
+    box(0.1, 0.34, 0.1, x, 6.4, frontZ - 0.5, steelMat, false);
+    const light = new THREE.SpotLight(0xffe2b8, power, 30, 1.0, 0.7, 1.4);
+    light.position.set(x, 6.1, frontZ - 0.55);
+    light.target.position.set(x, 0, frontZ - 3.4);
+    g.add(light);
+    g.add(light.target);
+    return light;
+  };
+  flood(entranceX - 4.6, 340);
+  flood(entranceX + 4.6, 340);
+  // Spill from the doorway itself, so the entrance is the brightest thing on
+  // the face and reads as the way in from thirty metres away.
+  const doorwayGlow = new THREE.PointLight(0xffdca8, 70, 16, 2);
+  doorwayGlow.position.set(entranceX, 3.1, frontZ - 1.2);
+  g.add(doorwayGlow);
+
   scene.add(g);
 
   return {
