@@ -122,8 +122,8 @@ export const MISSION_11: CampaignMission = {
     // places him once, not twice. Selim waits beside the tower door.
     // PLACEHOLDER: no lift, no stairs, no glass top-floor window and no
     // helicopter landing exist yet. See the missing-assets note.
-    { key: 'mostashar', x: 279, z: -84, yaw: -Math.PI / 2 },
-    { key: 'selim', x: 277.5, z: -88, yaw: -Math.PI / 2 },
+    { key: 'mostashar', x: 279.7, z: -88.8, yaw: -Math.PI / 2 },
+    { key: 'selim', x: 279.7, z: -83.2, yaw: -Math.PI / 2 },
   ],
   lines: () => [MISSION_11_LOBBY, MISSION_11_ELEVATOR, MISSION_11_TOWER, MISSION_11_AFTER_HELI].flat(),
   // The design doc's five minute clock, and the helicopter taking off if the

@@ -3320,11 +3320,11 @@ export class KtaGameEngine {
   private spawnAseelaInWard() {
     if (this.campaignCastSpawned.has('aseela@bed')) return;
     this.campaignCastSpawned.add('aseela@bed');
-    this.spawnStoryActor('aseela', -86.2, 13.9, 0);
+    this.spawnStoryActor('aseela', -86.4, 14.85, 0);
     const rig = this.storyActors[this.storyActors.length - 1];
     if (!rig) return;
     const wrapper = new THREE.Group();
-    wrapper.position.set(-88.3, 0.98, 13.9);
+    wrapper.position.set(-86.4, 0.98, 14.85);
     wrapper.rotation.y = -Math.PI / 2;
     this.scene.remove(rig);
     rig.rotation.set(-Math.PI / 2, 0, 0);

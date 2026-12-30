@@ -3030,17 +3030,24 @@ export function createServiceLift(height = 32): THREE.Group {
   return g;
 }
 
-/** Mission 12's hospital ward: one bed, a monitor and the chair beside it. */
+/** Mission 12's hospital ward: a two-bed bay, the window opposite the door. */
 export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   const g = new THREE.Group();
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xb7c6bf, roughness: 0.92, emissive: 0xa8bcb0, emissiveIntensity: 0.04 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x84929d, roughness: 0.75 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x9a9284, roughness: 0.78 });
   const steelMat =
     pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.7 });
   const linenMat = new THREE.MeshStandardMaterial({ color: 0xf2f6f9, roughness: 0.98 });
   const sheetMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.9 });
+  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x8f9aa0, roughness: 0.85 });
 
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 8), floorMat);
+  // A bay, not a hall: 5m across, 4.2m deep, 3m to the ceiling.
+  const W = 5.0;
+  const D = 4.2;
+  const H = 3.0;
+  const T = 0.2;
+
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.12, D), floorMat);
   floor.position.y = 0.06;
   floor.receiveShadow = true;
   g.add(floor);
@@ -3054,189 +3061,224 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
     m.receiveShadow = false;
     g.add(m);
   };
-  // North wall with a doorway the player walks through.
-  wall(3.8, 3, 0.2, -3.1, 1.5, 4);
-  wall(3.8, 3, 0.2, 3.1, 1.5, 4);
-  wall(2.4, 0.7, 0.2, 0, 2.65, 4);
-  wall(10, 3, 0.2, 0, 1.5, -4);
-  wall(0.2, 3, 8, -5, 1.5, 0);
-  // East wall built around a window opening (y 0.78-2.78, z -1.66-1.66).
-  wall(0.2, 0.78, 8, 5, 0.39, 0);
-  wall(0.2, 0.22, 8, 5, 2.89, 0);
-  wall(0.2, 2.0, 2.34, 5, 1.78, -2.83);
-  wall(0.2, 2.0, 2.34, 5, 1.78, 2.83);
 
-  // Skirting board so the walls meet the floor instead of floating.
-  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
+  // North wall (+z), with the doorway the player walks in through.
+  wall(1.95, H, T, -1.525, H / 2, D / 2);
+  wall(1.95, H, T, 1.525, H / 2, D / 2);
+  wall(1.1, H - 2.2, T, 0, (H + 2.2) / 2, D / 2);
+  // South wall (-z), built around the window: 1.8 wide, sill 0.95, head 2.25.
+  wall(W, 0.95, T, 0, 0.475, -D / 2);
+  wall(W, H - 2.25, T, 0, (H + 2.25) / 2, -D / 2);
+  wall((W - 1.8) / 2, 1.3, T, -(1.8 + (W - 1.8) / 2) / 2, 1.6, -D / 2);
+  wall((W - 1.8) / 2, 1.3, T, (1.8 + (W - 1.8) / 2) / 2, 1.6, -D / 2);
+  // Side walls.
+  wall(T, H, D, -W / 2, H / 2, 0);
+  wall(T, H, D, W / 2, H / 2, 0);
+
+  // Skirting line where the wall meets the floor.
   [
-    { w: 9.8, d: 0.06, x: 0, z: -3.88 },
-    { w: 0.06, d: 7.8, x: -4.88, z: 0 },
-    { w: 9.8, d: 0.06, x: 0, z: 3.88 },
+    { w: W - 0.2, d: 0.05, x: 0, z: -D / 2 + 0.08 },
+    { w: W - 0.2, d: 0.05, x: 0, z: D / 2 - 0.08 },
+    { w: 0.05, d: D - 0.2, x: -W / 2 + 0.08, z: 0 },
+    { w: 0.05, d: D - 0.2, x: W / 2 - 0.08, z: 0 },
   ].forEach((sk) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sk.w, 0.18, sk.d), skirtMat);
-    m.position.set(sk.x, 0.15, sk.z);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sk.w, 0.14, sk.d), skirtMat);
+    m.position.set(sk.x, 0.13, sk.z);
     g.add(m);
   });
 
-  // Ceiling, so the ward is a room and not an open box.
-  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(10, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0xdbe2e7, roughness: 0.95 }));
-  ceiling.position.set(0, 3.02, 0);
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(W, 0.16, D), new THREE.MeshStandardMaterial({ color: 0xdbe2e7, roughness: 0.95 }));
+  ceiling.position.set(0, H + 0.02, 0);
   ceiling.receiveShadow = true;
   g.add(ceiling);
 
-  // The light the room actually runs on.
+  // The light the room runs on. Same lamps, same intensities, kept off the
+  // ceiling and off the walls of the smaller bay.
   const roomLight = new THREE.PointLight(0xfff2d8, 30, 18, 2);
-  roomLight.position.set(-1.0, 2.45, 0.2);
+  roomLight.position.set(-0.8, 2.45, 0.3);
   g.add(roomLight);
   const roomLight2 = new THREE.PointLight(0xfff2d8, 16, 16, 2);
-  roomLight2.position.set(2.2, 2.4, -1.0);
+  roomLight2.position.set(1.6, 2.4, -1.2);
   g.add(roomLight2);
 
   // Corridor beyond the doorway, so the door leads somewhere.
   const corrMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.9 });
-  const corrFloor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 3.4), corrMat);
-  corrFloor.position.set(0, 0.05, 5.6);
+  const corrFloor = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 3.0), corrMat);
+  corrFloor.position.set(0, 0.05, D / 2 + 1.5);
   g.add(corrFloor);
-  const corrCeil = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 3.4), corrMat);
-  corrCeil.position.set(0, 2.9, 5.6);
+  const corrCeil = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 3.0), corrMat);
+  corrCeil.position.set(0, H - 0.1, D / 2 + 1.5);
   g.add(corrCeil);
-  [
-    { w: 0.14, d: 3.4, x: -1.3 },
-    { w: 0.14, d: 3.4, x: 1.3 },
-  ].forEach((cw) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(cw.w, 3, cw.d), corrMat);
-    m.position.set(cw.x, 1.5, 5.6);
+  [-1.2, 1.2].forEach((cx) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, H, 3.0), corrMat);
+    m.position.set(cx, H / 2, D / 2 + 1.5);
     g.add(m);
   });
   const corrLight = new THREE.PointLight(0xdbeafe, 50, 12, 2);
-  corrLight.position.set(0, 2.6, 5.4);
+  corrLight.position.set(0, 2.6, D / 2 + 1.2);
   g.add(corrLight);
 
   // Fluorescent tube on the ceiling.
-  const tube = new THREE.Mesh(
-    new THREE.BoxGeometry(2.0, 0.1, 0.34),
-    new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }),
-  );
-  tube.position.set(0, 2.9, -0.4);
+  const tube = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.3), new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }));
+  tube.position.set(-0.6, H - 0.05, 0.4);
   g.add(tube);
 
-  // The bed: head against the west wall, mattress top at 0.62.
-  const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 1.05), steelMat);
-  bedFrame.position.set(-3.3, 0.42, -0.4);
+  // Bed one: head against the west wall, on the far side of the room from the
+  // door, so the daylight from the window crosses the floor to reach it.
+  const bedX = -1.4;
+  const bedZ = 0.55;
+  const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 1.0), steelMat);
+  bedFrame.position.set(bedX, 0.42, bedZ);
   bedFrame.castShadow = true;
   g.add(bedFrame);
-  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.2, 0.98), linenMat);
-  mattress.position.set(-3.3, 0.62, -0.4);
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, 0.94), linenMat);
+  mattress.position.set(bedX, 0.62, bedZ);
   g.add(mattress);
-  const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 1.02), sheetMat);
-  sheet.position.set(-2.95, 0.72, -0.4);
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 0.98), sheetMat);
+  sheet.position.set(bedX + 0.35, 0.72, bedZ);
   g.add(sheet);
-  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.7), linenMat);
-  pillow.position.set(-4.0, 0.74, -0.4);
+  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.66), linenMat);
+  pillow.position.set(bedX - 0.7, 0.74, bedZ);
   g.add(pillow);
-  const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 1.05), steelMat);
-  headboard.position.set(-4.4, 0.85, -0.4);
+  const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 1.0), steelMat);
+  headboard.position.set(-W / 2 + 0.1, 0.85, bedZ);
   g.add(headboard);
   [
-    [-4.2, -0.9],
-    [-4.2, 0.1],
-    [-2.4, -0.9],
-    [-2.4, 0.1],
+    [-2.3, 0.15],
+    [-2.3, 0.95],
+    [-0.5, 0.15],
+    [-0.5, 0.95],
   ].forEach(([lx, lz]) => {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), steelMat);
     leg.position.set(lx, 0.21, lz);
     g.add(leg);
   });
 
-  // Heart monitor on its stand, screen facing the bed.
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 8), steelMat);
-  pole.position.set(-3.9, 0.65, -1.7);
-  g.add(pole);
-  const monitorBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.16), steelMat);
-  monitorBody.position.set(-3.9, 1.42, -1.7);
-  g.add(monitorBody);
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.34, 0.26),
-    new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+  // Bedside table at the head, with a chart on it.
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), steelMat);
+  tableTop.position.set(-W / 2 + 0.45, 0.62, 1.35);
+  g.add(tableTop);
+  const tableLeg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), steelMat);
+  tableLeg.position.set(-W / 2 + 0.45, 0.3, 1.35);
+  g.add(tableLeg);
+  const chartPad = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.03, 0.32),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9 }),
   );
-  screen.position.set(-3.9, 1.42, -1.61);
-  g.add(screen);
+  chartPad.position.set(-W / 2 + 0.45, 0.67, 1.35);
+  g.add(chartPad);
 
-  // IV drip and the visitor's chair.
-  const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.75, 8), steelMat);
-  ivPole.position.set(-4.2, 0.88, 0.45);
+  // Drip stand beside the bed, feeding the line over the pillow.
+  const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.75, 8), steelMat);
+  ivPole.position.set(-W / 2 + 0.35, 0.88, -0.1);
   g.add(ivPole);
+  const ivHook = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.03), steelMat);
+  ivHook.position.set(-W / 2 + 0.5, 1.72, -0.1);
+  g.add(ivHook);
   const ivBag = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.34, 0.12),
+    new THREE.BoxGeometry(0.2, 0.32, 0.1),
     new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.3, transparent: true, opacity: 0.85 }),
   );
-  ivBag.position.set(-4.2, 1.6, 0.45);
+  ivBag.position.set(-W / 2 + 0.62, 1.5, -0.1);
   g.add(ivBag);
+  const ivLine = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 0.012), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+  ivLine.position.set(-W / 2 + 0.9, 1.34, -0.1);
+  ivLine.rotation.z = -0.25;
+  g.add(ivLine);
 
-  // Dawn outside the window on the east wall.
-  const skyTop = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ color: 0x3b5f8a }));
-  skyTop.position.set(5.16, 2.15, 0);
-  skyTop.rotation.y = -Math.PI / 2;
-  g.add(skyTop);
-  const skyLow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.55), new THREE.MeshBasicMaterial({ color: 0xf5a35a }));
-  skyLow.position.set(5.16, 1.6, 0);
-  skyLow.rotation.y = -Math.PI / 2;
-  g.add(skyLow);
-  // Window frame around it.
+  // Chair someone has been sitting in, pulled up beside the bed and turned in.
+  const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.48), steelMat);
+  chairSeat.position.set(-0.55, 0.46, 1.35);
+  chairSeat.rotation.y = 0.45;
+  g.add(chairSeat);
+  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.55, 0.07), steelMat);
+  chairBack.position.set(-0.55, 0.74, 1.55);
+  chairBack.rotation.y = 0.45;
+  g.add(chairBack);
+  [
+    [-0.72, 1.2],
+    [-0.38, 1.2],
+    [-0.72, 1.5],
+    [-0.38, 1.5],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), steelMat);
+    leg.position.set(lx, 0.21, lz);
+    g.add(leg);
+  });
+
+  // Bed two, against the east wall, behind the curtain.
+  const bed2 = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 1.0), steelMat);
+  bed2.position.set(1.4, 0.42, -0.75);
+  g.add(bed2);
+  const mattress2 = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, 0.94), linenMat);
+  mattress2.position.set(1.4, 0.62, -0.75);
+  g.add(mattress2);
+  const pillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.66), linenMat);
+  pillow2.position.set(2.1, 0.74, -0.75);
+  g.add(pillow2);
+
+  // The curtain between the bays: rail across the ceiling, curtain drawn back
+  // so it is in the doorway view without hiding the second bed.
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.0, 8), steelMat);
+  rail.position.set(0.9, 2.62, 0.05);
+  rail.rotation.z = Math.PI / 2;
+  g.add(rail);
+  const curtain = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.3, 2.1),
+    new THREE.MeshStandardMaterial({ color: 0x9fd3d8, roughness: 0.95, side: THREE.DoubleSide }),
+  );
+  curtain.position.set(1.9, 1.55, 0.05);
+  g.add(curtain);
+
+  // Something on the floor at the edge of the room.
+  const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 }));
+  bin.position.set(-W / 2 + 0.35, 0.33, -1.55);
+  g.add(bin);
+  const bag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.26, 0.22),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 }),
+  );
+  bag.position.set(1.9, 0.25, 1.55);
+  bag.rotation.y = 0.3;
+  g.add(bag);
+
+  // Dawn outside the window, on the south wall opposite the door.
+  // Three stacked bands that fill the whole opening, so no daylight gap shows
+  // the street through the window: sky, the dawn glow, and the city below it.
+  [
+    { h: 0.75, y: 1.95, color: 0x3b5f8a },
+    { h: 0.55, y: 1.3, color: 0xf5a35a },
+    { h: 0.3, y: 0.9, color: 0x2b3644 },
+  ].forEach((band) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, band.h), new THREE.MeshBasicMaterial({ color: band.color }));
+    m.position.set(0, band.y, -D / 2 - 0.16);
+    g.add(m);
+  });
   const frameMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
   [
-    { w: 0.12, h: 2.0, d: 0.12, x: 4.86, y: 1.8, z: -1.66 },
-    { w: 0.12, h: 2.0, d: 0.12, x: 4.86, y: 1.8, z: 1.66 },
-    { w: 0.12, h: 0.12, d: 3.44, x: 4.86, y: 2.78, z: 0 },
-    { w: 0.3, h: 0.1, d: 3.44, x: 4.8, y: 0.78, z: 0 },
+    { w: 0.1, h: 1.4, d: 0.1, x: -0.9, y: 1.6, z: -D / 2 - 0.08 },
+    { w: 0.1, h: 1.4, d: 0.1, x: 0.9, y: 1.6, z: -D / 2 - 0.08 },
+    { w: 1.9, h: 0.1, d: 0.1, x: 0, y: 2.28, z: -D / 2 - 0.08 },
+    { w: 1.9, h: 0.1, d: 0.1, x: 0, y: 0.92, z: -D / 2 - 0.08 },
   ].forEach((f) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(f.w, f.h, f.d), frameMat);
     m.position.set(f.x, f.y, f.z);
     g.add(m);
   });
 
-  // A second bed behind a curtain, so the room reads as a ward.
-  const bed2 = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 1.05), steelMat);
-  bed2.position.set(2.9, 0.42, -2.4);
-  g.add(bed2);
-  const mattress2 = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.2, 0.98), linenMat);
-  mattress2.position.set(2.9, 0.62, -2.4);
-  g.add(mattress2);
-  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.4, 8), steelMat);
-  rail.position.set(1.2, 2.5, -1.6);
-  rail.rotation.x = Math.PI / 2;
-  g.add(rail);
-  const curtain = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.0, 2.2),
-    new THREE.MeshStandardMaterial({ color: 0x9fd3d8, roughness: 0.95, side: THREE.DoubleSide }),
-  );
-  curtain.position.set(1.2, 1.4, -1.6);
-  curtain.rotation.y = Math.PI / 2;
-  g.add(curtain);
-
-  // Wall clock over the bed and a chart board on the far wall.
-  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.24, 20), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-  clockFace.position.set(-1.6, 2.25, -3.88);
+  // Wall clock over bed one, and a chart board on the east wall.
+  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+  clockFace.position.set(-W / 2 + 0.12, 2.35, 0.55);
+  clockFace.rotation.y = Math.PI / 2;
   g.add(clockFace);
-  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.01), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
-  hourHand.position.set(-1.6, 2.28, -3.87);
+  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.01), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+  hourHand.position.set(-W / 2 + 0.11, 2.38, 0.55);
+  hourHand.rotation.y = Math.PI / 2;
   g.add(hourHand);
-  const minuteHand = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.01), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
-  minuteHand.position.set(-1.55, 2.3, -3.87);
-  minuteHand.rotation.z = -1.1;
-  g.add(minuteHand);
-
-  const chart = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.66), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9 }));
-  chart.position.set(-5 + 0.12, 1.6, -2.2);
-  chart.rotation.y = Math.PI / 2;
+  const chart = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.58), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9 }));
+  chart.position.set(W / 2 - 0.12, 1.6, -1.2);
+  chart.rotation.y = -Math.PI / 2;
   g.add(chart);
-
-  const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.5), steelMat);
-  chairSeat.position.set(-2.1, 0.46, 0.7);
-  g.add(chairSeat);
-  const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.07), steelMat);
-  chairBack.position.set(-2.1, 0.74, 0.95);
-  g.add(chairBack);
 
   return g;
 }

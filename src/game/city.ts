@@ -48,15 +48,15 @@ import {
  */
 export const TOWER_LIFT = {
   doorX: 290.0,
-  doorZ: -101.9,
+  doorZ: -98.9,
   groundX: 290.0,
   groundY: 0.28,
-  groundZ: -101.4,
+  groundZ: -99.7,
   topX: 290.0,
-  topZ: -101.0,
+  topZ: -99.7,
   landingX: 290.0,
   landingY: 30.02,
-  landingZ: -100.6,
+  landingZ: -100.2,
 };
 
 export const ROAD_CENTERS = [-168, -112, -56, 0, 56, 112, 168];
@@ -605,23 +605,77 @@ export function buildCityWorld(
     scene.add(drone);
   });
 
+  // The apron has to arrive somewhere: a recessed entrance in the tower's west
+  // face with glass doors, a canopy over the drop-off and a lit sign.
+  const entryMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.55, metalness: 0.35 }));
+  const recess = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.8, 6.4), entryMat);
+  recess.position.set(281.05, 2.1, -86);
+  scene.add(recess);
+  [-1.1, 1.1].forEach((dz) => {
+    const leaf = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 2.7, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0xcfe3ea, emissive: 0x9fd3d8, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.1 }),
+    );
+    leaf.position.set(280.86, 1.5, -86 + dz);
+    scene.add(leaf);
+  });
+  const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.7, 0.16), entryMat);
+  doorMullion.position.set(280.84, 1.5, -86);
+  scene.add(doorMullion);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 7.2), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.8 })));
+  canopy.position.set(279.4, 3.72, -86);
+  canopy.castShadow = true;
+  scene.add(canopy);
+  const canopyLip = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.2), entryMat);
+  canopyLip.position.set(279.4, 3.6, -89.5);
+  scene.add(canopyLip);
+  const entrySign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.6, 0.55),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
+  );
+  entrySign.position.set(280.88, 3.34, -86);
+  entrySign.rotation.y = -Math.PI / 2;
+  scene.add(entrySign);
+  const entryLight = new THREE.PointLight(0xfff2d8, 90, 14, 2);
+  entryLight.position.set(279.6, 3.4, -86);
+  scene.add(entryLight);
+
+  // A service yard is enclosed: a wall round the paving, open only where the
+  // link road comes in, so it reads as a yard and not a slab in a field.
+  const yardFenceMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.9 }));
+  const yardFenceCap = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.8 }));
+  const yardFence = (w: number, d: number, x: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), yardFenceMat);
+    m.position.set(x, 1.3, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    const c = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.14, d + 0.12), yardFenceCap);
+    c.position.set(x, 2.44, z);
+    scene.add(c);
+  };
+  yardFence(0.3, 12, 275, -102); // west
+  yardFence(0.3, 12, 302, -102); // east
+  yardFence(27.3, 0.3, 288.5, -108); // north
+  yardFence(21, 0.3, 291.5, -96.15); // south, up against the tower's north face
+
   // Mission 11: the service lift, the landing it opens onto, the stair up to
   // the top floor. It stands in the service yard behind the tower's north face,
   // out of the gate's sightline, so nothing stands in the drive.
   const serviceLift = createServiceLift(34.4);
-  serviceLift.position.set(290, 0.2, -103.6);
-  serviceLift.rotation.y = Math.PI / 2;
+  serviceLift.position.set(290, 0.2, -97.5);
+  serviceLift.rotation.y = -Math.PI / 2;
   scene.add(serviceLift);
 
   // The landing is an enclosed lift lobby, not a slab on stilts: floor, four
   // walls with a doorway to the stairs and one to the shaft, and a roof.
   const lobbyMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b96a1, roughness: 0.86 }));
   const landing = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.4, 6.4), lobbyMat);
-  landing.position.set(290, 29.8, -99.4);
+  landing.position.set(290, 29.8, -101.6);
   landing.castShadow = true;
   landing.receiveShadow = true;
   scene.add(landing);
-  rooftops.push({ x: 290, z: -99.4, w: 6.2, d: 6.4, y: 30.0 });
+  rooftops.push({ x: 290, z: -101.6, w: 6.2, d: 6.4, y: 30.0 });
 
   const lobbyWall = (w: number, d: number, x: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.8, d), lobbyMat);
@@ -629,17 +683,17 @@ export function buildCityWorld(
     m.castShadow = true;
     scene.add(m);
   };
-  lobbyWall(0.2, 6.4, 286.9, -99.4); // west, with the lit strip below
+  lobbyWall(0.2, 6.4, 286.9, -101.6); // west, with the lit strip below
   // East wall, doorway at the stairs (z -100.6 to -98.2).
-  lobbyWall(0.2, 2.0, 293.1, -101.6);
-  lobbyWall(0.2, 2.0, 293.1, -97.2);
+  lobbyWall(0.2, 2.0, 293.1, -103.8);
+  lobbyWall(0.2, 2.0, 293.1, -99.4);
   // North wall, doorway to the lift shaft (x 288.9-290.9).
-  lobbyWall(2.7, 0.2, 287.65, -102.6);
-  lobbyWall(2.2, 0.2, 291.2, -102.6);
+  lobbyWall(2.7, 0.2, 287.65, -104.8);
+  lobbyWall(2.2, 0.2, 291.2, -104.8);
   // South wall, solid, against the tower.
-  lobbyWall(6.4, 0.2, 290, -96.2);
+  lobbyWall(6.4, 0.2, 290, -98.4);
   const lobbyRoof = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, 6.6), lobbyMat);
-  lobbyRoof.position.set(290, 32.9, -99.4);
+  lobbyRoof.position.set(290, 32.9, -101.6);
   lobbyRoof.castShadow = true;
   scene.add(lobbyRoof);
 
@@ -648,28 +702,28 @@ export function buildCityWorld(
     new THREE.PlaneGeometry(4.6, 1.0),
     new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfbbf24, emissiveIntensity: 0.75, roughness: 0.3 }),
   );
-  lobbyGlass.position.set(286.74, 31.3, -99.4);
+  lobbyGlass.position.set(286.74, 31.3, -101.6);
   lobbyGlass.rotation.y = -Math.PI / 2;
   scene.add(lobbyGlass);
   const lobbyGlassN = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 1.0),
     new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfbbf24, emissiveIntensity: 0.75, roughness: 0.3 }),
   );
-  lobbyGlassN.position.set(290, 31.3, -102.62);
+  lobbyGlassN.position.set(290, 31.3, -104.82);
   scene.add(lobbyGlassN);
   // Door frame on the stair side, so the opening reads as a door.
   const doorFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 }));
   [
-    { w: 0.24, d: 0.12, x: 293.1, z: -100.6 },
-    { w: 0.24, d: 0.12, x: 293.1, z: -98.2 },
-    { w: 0.24, d: 2.52, x: 293.1, z: -99.4, y: 32.35 },
+    { w: 0.24, d: 0.12, x: 293.1, z: -102.8 },
+    { w: 0.24, d: 0.12, x: 293.1, z: -100.4 },
+    { w: 0.24, d: 2.52, x: 293.1, z: -101.6, y: 32.35 },
   ].forEach((f) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(f.w, f.y ? 0.12 : 2.35, f.d), doorFrameMat);
     m.position.set(f.x, f.y ?? 31.18, f.z);
     scene.add(m);
   });
   const lobbyLight = new THREE.PointLight(0xfff2d8, 160, 16, 2);
-  lobbyLight.position.set(290, 32.3, -99.4);
+  lobbyLight.position.set(290, 32.3, -101.6);
   scene.add(lobbyLight);
 
   const railMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.6 }));
@@ -681,14 +735,14 @@ export function buildCityWorld(
     const stepY = 30.325 + i * 0.325;
     const stepX = 293.3 + i * 0.5;
     const step = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 1.6), stepMat);
-    step.position.set(stepX + 0.25, stepY - 0.17, -99.4);
+    step.position.set(stepX + 0.25, stepY - 0.17, -101.6);
     step.castShadow = true;
     step.receiveShadow = true;
     scene.add(step);
-    rooftops.push({ x: stepX + 0.25, z: -99.4, w: 0.5, d: 1.6, y: stepY });
+    rooftops.push({ x: stepX + 0.25, z: -101.6, w: 0.5, d: 1.6, y: stepY });
   }
   const stairRail = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.1), railMat);
-  stairRail.position.set(295.5, 31.9, -98.6);
+  stairRail.position.set(295.5, 31.9, -100.8);
   stairRail.rotation.z = 0.58;
   scene.add(stairRail);
 
