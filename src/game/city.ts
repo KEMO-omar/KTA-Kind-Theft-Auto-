@@ -1484,10 +1484,15 @@ export function buildCityWorld(
   // line, a run of shop glazing, awnings over some bays, a fascia and a parapet
   // give the eye something to read across the width, and the shadow line under
   // the plinth is what stops a cream wall merging with the grey behind it.
-  const shopGlassMat = pool.trackMat(
-    // The glazing sits against a bright fascia, so it needs a little of the sky in
-    // it or it reads as a black slot at distance. Dusk showed it worst.
-    new THREE.MeshStandardMaterial({ color: 0x24404f, emissive: 0x3d5a68, emissiveIntensity: 0.55, roughness: 0.12, metalness: 0.35 }),
+  // Glass at a distance is mostly dark with a few panes catching the sky, not one
+  // bright panel repeated down the row. Three variants, used in rotation, so the
+  // elevation has variation and the sky is a highlight rather than the colour.
+  const shopGlassMats = [
+    { color: 0x1b2730, emissive: 0x25343d, emissiveIntensity: 0.2 },
+    { color: 0x202d36, emissive: 0x2e4250, emissiveIntensity: 0.26 },
+    { color: 0x27404d, emissive: 0x4d7285, emissiveIntensity: 0.5 },
+  ].map((v) =>
+    pool.trackMat(new THREE.MeshStandardMaterial({ ...v, roughness: 0.14, metalness: 0.3 })),
   );
   const shopLitMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc978, emissiveIntensity: 0.85, roughness: 0.9 }),
@@ -1523,7 +1528,7 @@ export function buildCityWorld(
     // Glazing per bay, with mullions between and a sill above the plinth.
     for (let i = 0; i < bays; i += 1) {
       const off = -width / 2 + bay / 2 + i * bay;
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.34, 2.05, 0.1), shopGlassMat);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.34, 2.05, 0.1), shopGlassMats[i % shopGlassMats.length]);
       place(glass, off, 1.62, 0.16);
       // Every third bay is a lit interior, which is what makes a shopfront read
       // as a shop at dusk instead of a dark band under a bright fascia.
