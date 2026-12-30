@@ -4492,6 +4492,24 @@ export class KtaGameEngine {
       this.stealthGuards.push({ guard: sg, ped });
     });
     this.stealth = run;
+    // A fresh attempt finds the file on the desk again: the last attempt took
+    // it, and the player who comes back has not.
+    this.refreshMission09File();
+  }
+
+  /**
+   * The folder on the desk, there until it is in the player's hand. Visibility
+   * is the attempt's stage, not a switch: the stage is what every path out of a
+   * failure already restores, so a checkpoint return cannot leave the desk empty
+   * on a run that never took the file.
+   */
+  private setMission09FileVisible(visible: boolean) {
+    if (this.officerOffice) this.officerOffice.fileProp.visible = visible;
+  }
+
+  /** Put the folder back only if this attempt has not taken it yet. */
+  private refreshMission09File() {
+    this.setMission09FileVisible(this.stealthStage === 'in');
   }
 
   /** Whether the drawer is within reach of the interact button. */
@@ -4503,6 +4521,7 @@ export class KtaGameEngine {
   /** The file is taken: the scene plays, then the way out starts. */
   private takeMission09File() {
     this.stealthStage = 'scene';
+    this.setMission09FileVisible(false);
     this.showBanner(this.language === 'ar' ? MISSION_09.banners.taken.ar : MISSION_09.banners.taken.en, 'success', 2.4);
     if (this.startMissionDialogue('name-in-file', null)) return;
     // No script is a content fault, not a gameplay one: fall through to the way
@@ -4582,6 +4601,9 @@ export class KtaGameEngine {
       this.stealthClock = MISSION_09.escapeSeconds;
       if (this.activeMission) this.activeMission.timeLeft = Math.ceil(this.stealthClock);
     }
+    // Back on the checkpoint: a run that never reached the desk finds the file
+    // on it again; a run that already has the file does not.
+    this.refreshMission09File();
     this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 2.6);
     this.emitHud();
   }

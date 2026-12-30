@@ -25,6 +25,8 @@ export interface OfficerOffice {
   officerSpot: { x: number; z: number };
   /** The door the player has to come through, for the patrol and the alarm. */
   doorSpot: { x: number; z: number };
+  /** The folder on the desk: hidden once the player has it in his hand. */
+  fileProp: THREE.Group;
   /** Solid parts, in world space, for the city's collision list. */
   colliders: BuildingCollider[];
 }
@@ -85,10 +87,15 @@ export function buildOfficerOffice(scene: THREE.Scene): OfficerOffice {
   // The file, on the desk in plain sight: a buff folder with a few sheets
   // standing out of it. It is the thing the player is here for, so it is the
   // one warm-coloured object on the desk.
+  const fileProp = new THREE.Group();
+  g.add(fileProp);
   const folder = box(0.42, 0.03, 0.3, deskX + 0.1, floor + 1.02, deskZ + 0.05, folderMat, false);
   folder.rotation.y = 0.12;
   const sheets = box(0.38, 0.02, 0.27, deskX + 0.1, floor + 1.04, deskZ + 0.05, paperMat, false);
   sheets.rotation.y = 0.12;
+  // Re-parented into one group: the two pieces leave the desk together.
+  fileProp.add(folder);
+  fileProp.add(sheets);
 
   // The officer's chair, behind the desk, turned out a little.
   const chairSeat = box(0.5, 0.08, 0.5, deskX, floor + 0.46, deskZ + 0.95, darkWood);
@@ -232,6 +239,7 @@ export function buildOfficerOffice(scene: THREE.Scene): OfficerOffice {
     standSpot: { x: deskX, z: deskZ - 1.15 },
     officerSpot: { x: deskX, z: deskZ + 1.35 },
     doorSpot: { x: OFFICE_ROOM.maxX, z: doorZ },
+    fileProp,
     colliders,
   };
 }
