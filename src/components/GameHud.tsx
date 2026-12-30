@@ -52,6 +52,7 @@ interface GameHudProps {
   onTouchMove: (x: number, y: number, boost: boolean) => void;
   onTouchFire: (firing: boolean) => void;
   onTouchJumpOrDrift: (active: boolean) => void;
+  onInteract: () => void;
 }
 
 const WEAPON_ICONS: Record<WeaponId, React.ComponentType<{ className?: string }>> = {
@@ -83,6 +84,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onTouchMove,
   onTouchFire,
   onTouchJumpOrDrift,
+  onInteract,
 }) => {
   const [muted, setMuted] = useState(soundEngine.isMuted());
   const [showTouch, setShowTouch] = useState(false);
@@ -580,6 +582,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           onToggleVehicle={onToggleVehicle}
           onToggleAim={onToggleAim}
           onCycleDriveCam={onCycleDriveCam}
+          onInteract={onInteract}
         />
       )}
 

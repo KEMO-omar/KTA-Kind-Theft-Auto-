@@ -1,5 +1,6 @@
 import type { ScriptLine } from './voiceLines';
 import { abq, aseela, kimo, type CampaignMission } from './campaignMission';
+import { pointOf } from '../game/landmarks';
 
 /**
  * Mission 12 — «النبضة التانية» — the City Hospital, before dawn.
@@ -199,9 +200,10 @@ export const MISSION_12: CampaignMission = {
       en: 'Back to the City Hospital before dawn: Aseela is awake.',
       ar: 'ارجع لمستشفى المدينة قبل الفجر: أصيلة صحيت.',
     },
-    // In the hospital plaza, in front of the north-facing door.
-    x: -84,
-    z: 22,
+    // The ward corridor, not the plaza: the mission opens inside the hospital
+    // and the marker used to sit seven metres from the room it starts in.
+    x: pointOf('hospital', 'corridor').x,
+    z: pointOf('hospital', 'corridor').z,
     reward: 0,
     color: 0xec4899,
   },

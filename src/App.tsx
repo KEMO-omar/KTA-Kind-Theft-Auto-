@@ -183,6 +183,7 @@ export function App() {
           onTouchMove={(x, y, boost) => engineRef.current?.setTouchInput(x, y, boost)}
           onTouchFire={(firing) => engineRef.current?.setTouchFire(firing)}
           onTouchJumpOrDrift={(active) => engineRef.current?.setTouchJumpOrDrift(active)}
+          onInteract={() => engineRef.current?.handleInteractKey()}
         />
       )}
 

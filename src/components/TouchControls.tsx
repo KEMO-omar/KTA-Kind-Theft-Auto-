@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Camera, Car, Crosshair, Eye, Flame } from 'lucide-react';
+import { ArrowUp, Camera, Car, Crosshair, Eye, Flame, Hand } from 'lucide-react';
 import { HudSnapshot, Language } from '../types/game';
 import { STRINGS } from '../data/i18n';
 
@@ -12,6 +12,8 @@ interface TouchControlsProps {
   onToggleVehicle: () => void;
   onToggleAim: () => void;
   onCycleDriveCam: () => void;
+  /** The same thing the E key does: lift, shop, food, mission. */
+  onInteract: () => void;
 }
 
 export const TouchControls: React.FC<TouchControlsProps> = ({
@@ -23,6 +25,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   onToggleVehicle,
   onToggleAim,
   onCycleDriveCam,
+  onInteract,
 }) => {
   const t = STRINGS[language];
   const stickRef = useRef<HTMLDivElement | null>(null);
@@ -116,6 +119,17 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
       {/* Bottom-Right Action Pad */}
       <div className="pointer-events-auto flex flex-col items-end gap-2.5 touch-none select-none" data-ui-block>
+        {hud.interact && (
+          <button
+            type="button"
+            onClick={onInteract}
+            className="flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-500 px-3.5 py-2 text-neutral-950 shadow-lg active:bg-amber-400"
+            aria-label={hud.interact.label[language]}
+          >
+            <Hand className="h-4 w-4" />
+            <span className="font-arabic text-[11px] font-bold">{hud.interact.label[language]}</span>
+          </button>
+        )}
         {hud.inVehicle ? (
           <button
             type="button"
