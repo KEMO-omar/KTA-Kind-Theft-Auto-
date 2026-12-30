@@ -43,7 +43,10 @@ export const MISSION_08_STAGING = {
   run: [
     { x: EAST_STREET_X - 8, z: SOUTH_STREET_Z - 2 },
     { x: PRINT_WORKS_SPOTS.mainDoor.x - 3, z: SOUTH_STREET_Z },
-    { x: PRINT_WORKS_SPOTS.stairFoot.x + 1, z: PRINT_WORKS_SPOTS.stairFoot.z + 3.4 },
+    // The stair foot itself, not the corner beside it: the outside stair runs
+    // between two 4.6 m walls, and a point three metres south of the entrance
+    // sits inside the lower flight's own geometry.
+    { x: PRINT_WORKS_SPOTS.stairFoot.x, z: PRINT_WORKS_SPOTS.stairFoot.z },
   ],
   /** The car, on the street the roof leads to: the roof point itself. */
   car: { x: PRINT_WORKS_SPOTS.roof.x, z: PRINT_WORKS_SPOTS.roof.z, y: PRINT_WORKS_SPOTS.roof.y },

@@ -192,8 +192,13 @@ export const MISSION_12_STAGING = {
   doors: { x: pointOf('hospital', 'corridor').x, z: pointOf('hospital', 'corridor').z + 4 },
   /** The ward, where Aseela is. */
   ward: { x: pointOf('hospital', 'ward').x, z: pointOf('hospital', 'ward').z },
-  /** The car, on the street outside, where both exits end. */
-  car: { x: pointOf('hospital', 'corridor').x, z: pointOf('hospital', 'corridor').z + 12 },
+  /**
+   * The car, on the open street past the hospital's two walls, where both exits
+   * end. The hospital is a walled compound: the door is at z 26.6, a courtyard
+   * runs to a wall at 34, a second yard to a wall at 38, and the street starts
+   * past 40. Twelve metres past the doors is inside the compound, not on a road.
+   */
+  car: { x: pointOf('hospital', 'corridor').x, z: pointOf('hospital', 'corridor').z + 18.4 },
 } as const;
 
 /**
