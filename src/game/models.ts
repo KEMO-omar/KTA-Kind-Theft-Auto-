@@ -1862,6 +1862,17 @@ export function createBreakableProp(kind: 'hydrant' | 'trash' | 'cone' | 'bench'
 
 export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital';
 
+// The police lobby is the one enterable interior whose walkable floor is not the
+// whole building: two partitions at x = +-5.4 box the hall in. The layout and the
+// reception counter both read these, so the desk cannot drift into the side rooms.
+export const POLICE_PARTITION_X = 5.4;
+export const POLICE_PARTITION_THICK = 0.35;
+/** Clear floor between the police partitions' inner faces. */
+export const POLICE_LOBBY_CLEAR_W = POLICE_PARTITION_X * 2 - POLICE_PARTITION_THICK;
+
+// Walkable gap kept between each end of a counter and whatever bounds the room.
+const COUNTER_END_GAP = 1.0;
+
 export interface EnterableInteriorResult {
   id: string;
   kind: InteriorKind;
@@ -1898,6 +1909,13 @@ export function createEnterableInteriorBuilding(cfg: {
   wallColor: number;
   floorColor: number;
   options: ShopOption[];
+  /**
+   * Clear width of the open floor the counter stands on, in metres, when fixed
+   * partitions narrow the room. Omit for a one-room interior: the counter then
+   * takes 0.58 of the building width. Where it is given, the counter is capped
+   * to it (minus a walkway at each end) so it can never run through a partition.
+   */
+  lobbyClearWidth?: number;
   logoSlot?: BrandAssetSlot;
   interiorPosterSlot?: BrandAssetSlot;
   pool?: ModelAssetPool;
@@ -2144,7 +2162,12 @@ export function createEnterableInteriorBuilding(cfg: {
     g.add(stashCabinet, stashGlow);
   } else {
     // Counter Desk + Salesperson / Officer / Doctor NPC behind counter!
-    const counterW = w * 0.58;
+    // Size the desk from the floor it actually stands on: 0.58 of the room for a
+    // one-room shop, capped to the clear lobby width with a walkway at each end
+    // where partitions narrow it, so it never runs through a wall.
+    const counterW = cfg.lobbyClearWidth === undefined
+      ? w * 0.58
+      : Math.min(w * 0.58, cfg.lobbyClearWidth - COUNTER_END_GAP * 2);
     const counterD = 1.15;
     const counterZ = -1.7;
     const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW, 1.08, counterD), innerWallMat);
@@ -2219,14 +2242,14 @@ export function createEnterableInteriorBuilding(cfg: {
       };
 
       // Left Partition Wall (splits Captain's Office & Armory from Central Hall, leaving 2 wide doorways!)
-      addRoomDivider(-5.4, 6.2, 0.35, 8.8);
-      addRoomDivider(-5.4, -5.8, 0.35, 8.8);
+      addRoomDivider(-POLICE_PARTITION_X, 6.2, POLICE_PARTITION_THICK, 8.8);
+      addRoomDivider(-POLICE_PARTITION_X, -5.8, POLICE_PARTITION_THICK, 8.8);
       // Cross Wall between Captain's Office (front-left) & Armory Vault (back-left)
       addRoomDivider(-9.2, 0.2, 7.6, 0.35);
 
       // Right Partition Wall (splits Holding Cells & Interrogation Room from Central Hall, leaving 2 doorways!)
-      addRoomDivider(5.4, 6.2, 0.35, 8.8);
-      addRoomDivider(5.4, -5.8, 0.35, 8.8);
+      addRoomDivider(POLICE_PARTITION_X, 6.2, POLICE_PARTITION_THICK, 8.8);
+      addRoomDivider(POLICE_PARTITION_X, -5.8, POLICE_PARTITION_THICK, 8.8);
       // Cross Wall between Holding Cells (front-right) & Interrogation Room (back-right)
       addRoomDivider(9.2, 0.2, 7.6, 0.35);
 
