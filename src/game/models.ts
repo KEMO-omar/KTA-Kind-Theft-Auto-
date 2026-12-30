@@ -2753,7 +2753,7 @@ export function createCityOverpass(
   // Soffit: the underside of the deck. Without it the deck read as a slab with a
   // face that caught sky colour on the wrong side.
   const soffitMat = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.92, emissive: 0x4a525a, emissiveIntensity: 0.55 });
-  const soffit = new THREE.Mesh(new THREE.BoxGeometry(flatLen - 1.2, 0.1, width - 0.8), soffitMat);
+  const soffit = new THREE.Mesh(new THREE.BoxGeometry(flatLen - 0.4, 0.1, width - 0.25), soffitMat);
   soffit.position.set(0, deckY - 0.66, 0);
   g.add(soffit);
 
@@ -2779,11 +2779,23 @@ export function createCityOverpass(
   const rampHyp = Math.hypot(rampLen, deckY);
   const rampAngle = Math.atan2(deckY, rampLen);
   [-1, 1].forEach((side) => {
+    // The ramp is a tilted slab, so its underside used to be the same near-black
+    // tyre material as the driving surface. From the road, walking under the
+    // ramp from the east, that read as a solid black wedge hanging over the
+    // street. Give each ramp the same concrete soffit the flat deck has.
+    const rampGroup = new THREE.Group();
+    rampGroup.position.set(side * (halfFlat + rampLen / 2), deckY / 2 - 0.28, 0);
+    rampGroup.rotation.z = side === -1 ? rampAngle : -rampAngle;
+
     const rMesh = new THREE.Mesh(new THREE.BoxGeometry(rampHyp, 0.55, width), asphaltMat);
-    rMesh.position.set(side * (halfFlat + rampLen / 2), deckY / 2 - 0.28, 0);
-    rMesh.rotation.z = side === -1 ? rampAngle : -rampAngle;
     rMesh.receiveShadow = true;
-    g.add(rMesh);
+    rampGroup.add(rMesh);
+
+    const rSoffit = new THREE.Mesh(new THREE.BoxGeometry(rampHyp - 1.0, 0.1, width - 0.8), soffitMat);
+    rSoffit.position.set(0, -0.33, 0);
+    rampGroup.add(rSoffit);
+
+    g.add(rampGroup);
 
     const rLine = new THREE.Mesh(new THREE.BoxGeometry(rampHyp - 1.5, 0.04, 0.26), stripeMat);
     rLine.position.set(side * (halfFlat + rampLen / 2), deckY / 2 + 0.02, 0);
