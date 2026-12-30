@@ -773,6 +773,75 @@ export function buildCityWorld(
   hospitalWard.position.set(-84, 0.2, 14.3);
   scene.add(hospitalWard);
 
+  // The hospital corridor: the room is not a box standing on a plaza, it is the
+  // end of a ward corridor. This runs from the ward door north to the hospital
+  // doors, so a player who respawns here has walls, a ceiling and one way out
+  // they can see from where they stand.
+  const corrWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcdd6d2, roughness: 0.9 }));
+  const corrFloorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9a9284, roughness: 0.8 }));
+  const corrCeilMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xdbe2e7, roughness: 0.95 }));
+  const corrDoorMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8fa0ab, roughness: 0.6, metalness: 0.2 }));
+  const corrLightMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+  const corrFloor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 7.6), corrFloorMat);
+  corrFloor.position.set(-84, 0.26, 22.6);
+  corrFloor.receiveShadow = true;
+  scene.add(corrFloor);
+  const corrCeil = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 7.6), corrCeilMat);
+  corrCeil.position.set(-84, 3.34, 22.6);
+  scene.add(corrCeil);
+  // Side walls, built around doorways so the corridor reads as a hospital floor.
+  const corrWall = (d: number, x: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.1, d), corrWallMat);
+    m.position.set(x, 1.8, z);
+    m.castShadow = true;
+    scene.add(m);
+  };
+  [-85.9, -82.1].forEach((wx) => {
+    corrWall(2.0, wx, 20.0);
+    corrWall(1.2, wx, 22.6);
+    corrWall(2.0, wx, 25.0);
+  });
+  // Doors in the west openings. The east opening at the middle of the run is
+  // left open: that is the way out, and it is visible from the ward door.
+  [-85.9].forEach((wx) => {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 0.95), corrDoorMat);
+    door.position.set(wx + 0.12, 1.35, 21.55);
+    scene.add(door);
+  });
+  const doorE = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 0.95), corrDoorMat);
+  doorE.position.set(-82.22, 1.35, 21.55);
+  scene.add(doorE);
+  const doorW = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 0.95), corrDoorMat);
+  doorW.position.set(-85.78, 1.35, 23.65);
+  scene.add(doorW);
+  // North end closed, so the only way out is the lit one.
+  corrWall(3.8, -84, 26.4);
+  // Ceiling strip lights down the corridor.
+  [20.6, 23.2, 25.4].forEach((lz) => {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.28), corrLightMat);
+    strip.position.set(-84, 3.24, lz);
+    scene.add(strip);
+    const lamp = new THREE.PointLight(0xeaf2ff, 26, 9, 2);
+    lamp.position.set(-84, 3.0, lz);
+    scene.add(lamp);
+  });
+  // The way out, lit green and readable from the ward door: an open doorway on
+  // the east side of the run, out to the hospital plaza.
+  const exitSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.0, 0.3),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+  );
+  exitSign.position.set(-82.14, 2.6, 23.65);
+  exitSign.rotation.y = -Math.PI / 2;
+  scene.add(exitSign);
+  const exitHousing = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 1.15), corrDoorMat);
+  exitHousing.position.set(-82.05, 2.6, 23.65);
+  scene.add(exitHousing);
+  const exitGlow = new THREE.PointLight(0x86efac, 18, 7, 2);
+  exitGlow.position.set(-82.4, 2.4, 23.65);
+  scene.add(exitGlow);
+
   // Palm Island Houses + Egyptian Flag + Stunt Ramps
   [-28, 28].forEach((vz, vIdx) => {
     const houseLod = createHouseLOD(textures.houseWall, textures.roofTile, vIdx === 0 ? 0xfef3c7 : 0xd1fae5, true, pool);

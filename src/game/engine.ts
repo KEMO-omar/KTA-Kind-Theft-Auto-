@@ -3816,7 +3816,7 @@ export class KtaGameEngine {
     // Realistic Hospital Recovery Respawn outside City General Hospital!
     this.playerX = -84;
     this.playerY = 0;
-    this.playerZ = 15;
+    this.playerZ = 21.5;
     this.playerVx = 0;
     this.playerVy = 0;
     this.playerVz = 0;
