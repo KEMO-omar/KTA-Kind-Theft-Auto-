@@ -276,6 +276,8 @@ export class KtaGameEngine {
   private hospitalPatient: THREE.Group | null = null;
   private liftCooldown = 0;
   private playerVz = 0;
+  private deathX = Number.NaN;
+  private deathZ = Number.NaN;
   private playerYaw = 0;
   private walkPhase = 0;
   private health = 100;
@@ -3813,27 +3815,52 @@ export class KtaGameEngine {
     this.damageFlashTimer = 0;
     this.detachPlayerFromVehicle();
     this.drivenVehicle = null;
-    // Realistic Hospital Recovery Respawn outside City General Hospital!
-    this.playerX = -84;
+    this.clearPoliceHelicopters();
+    soundEngine.setPoliceSiren(false);
+
+    // Dying on the street puts you back on the street. Coming round inside a
+    // hospital corridor was wrong: nothing but a hospital flow should ever put
+    // the player indoors, and a player who never went in should not be told
+    // they are walking out. The player stands where they fell, pushed clear of
+    // any building, so the camera has open air behind it and the first frame is
+    // not inside a wall.
+    const dx = Number.isFinite(this.deathX) ? this.deathX : this.playerX;
+    const dz = Number.isFinite(this.deathZ) ? this.deathZ : this.playerZ;
+    const clear = this.resolveBuildingCollision(dx, dz, 1.1, 0);
+    let sx = clear.hit ? clear.x : dx;
+    let sz = clear.hit ? clear.z : dz;
+    if (!Number.isFinite(sx) || !Number.isFinite(sz) || (sx === 0 && sz === 0)) {
+      sx = -84;
+      sz = 52;
+    }
+    this.playerX = sx;
     this.playerY = 0;
-    this.playerZ = 21.5;
+    this.playerZ = sz;
     this.playerVx = 0;
     this.playerVy = 0;
     this.playerVz = 0;
-    this.playerYaw = Math.PI;
+    // Face the open side of the street so the follow camera lands in clear air.
+    this.playerYaw = this.clearRespawnYaw(sx, sz);
     this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
     if (this.buddyActive && this.buddyNpc) {
-      this.detachBuddyFromVehicle(this.playerX + 2.2, 0, this.playerZ + 1.8, Math.PI);
+      this.detachBuddyFromVehicle(this.playerX + 2.2, 0, this.playerZ + 1.8, this.playerYaw);
     }
-    this.clearPoliceHelicopters();
-    soundEngine.setPoliceSiren(false);
-    this.speak(
-      this.language === 'ar' ? 'دكتور الطوارئ' : 'ER Doctor',
-      this.language === 'ar' ? 'الحمد لله على السلامة! خرجت من مستشفى المدينة العام بصحة كاملة.' : 'Discharged from City General Hospital — back on your feet!',
-      '#f87171',
-      3.8,
-    );
     this.emitHud();
+  }
+
+  // Pick a heading whose follow-camera anchor (behind the player) is out of
+  // every building footprint, so a respawn never starts with the camera buried.
+  private clearRespawnYaw(x: number, z: number) {
+    const camDist = 4.6;
+    for (let i = 0; i < 8; i++) {
+      const yaw = (i * Math.PI) / 4;
+      // Camera sits behind the player: forward is (sin yaw, cos yaw).
+      const cx = x - Math.sin(yaw) * camDist;
+      const cz = z - Math.cos(yaw) * camDist;
+      const probe = this.resolveBuildingCollision(cx, cz, 0.6, 2.2);
+      if (!probe.hit) return yaw;
+    }
+    return this.playerYaw;
   }
 
   private getPlayerPosX() {
@@ -5786,6 +5813,8 @@ export class KtaGameEngine {
     }
     if (this.health <= 0) {
       this.health = 0;
+      this.deathX = this.getPlayerPosX();
+      this.deathZ = this.getPlayerPosZ();
       this.isWasted = true;
       soundEngine.stopEngine();
       soundEngine.setPoliceSiren(false);

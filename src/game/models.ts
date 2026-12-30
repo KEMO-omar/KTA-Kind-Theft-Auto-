@@ -1886,6 +1886,10 @@ export function createEnterableInteriorBuilding(cfg: {
   signTitleAr: string;
   signSubAr: string;
   accentColor: number;
+  // Trim overrides the accent for the awning and the entrance mat. A hospital
+  // does not have a red awning, and the awning is what the ward corridor looks
+  // up at, so its trim is clinical grey while its sign stays red.
+  trimColor?: number;
   accentHex: string;
   bgHex: string;
   wallColor: number;
@@ -2025,9 +2029,10 @@ export function createEnterableInteriorBuilding(cfg: {
   signBoard.position.set(0, h - 0.55, d / 2 + 0.18);
   g.add(signBoard);
 
+  const trimColor = cfg.trimColor ?? cfg.accentColor;
   const awning = new THREE.Mesh(
     new THREE.BoxGeometry(w * 0.88, 0.16, 1.5),
-    new THREE.MeshStandardMaterial({ color: cfg.accentColor, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.55 }),
   );
   awning.position.set(0, 3.2, d / 2 + 0.72);
   awning.rotation.x = 0.2;
@@ -2062,7 +2067,7 @@ export function createEnterableInteriorBuilding(cfg: {
   // Door Entrance Mat outside
   const matMesh = new THREE.Mesh(
     new THREE.BoxGeometry(2.8, 0.05, 1.2),
-    new THREE.MeshStandardMaterial({ color: cfg.accentColor, roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.8 }),
   );
   matMesh.position.set(0, 0.05, d / 2 + 0.55);
   g.add(matMesh);

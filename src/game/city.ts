@@ -1841,6 +1841,7 @@ export function buildCityWorld(
             signSubAr: 'علاج فوري · إنعاش 100% · دروع طبية',
             accentColor: 0xef4444,
             accentHex: '#f87171',
+            trimColor: 0x9aa7ae,
             bgHex: '#0f172a',
             wallColor: 0xf8fafc,
             floorColor: 0xe2e8f0,
