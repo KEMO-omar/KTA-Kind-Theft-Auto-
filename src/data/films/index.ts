@@ -19,22 +19,21 @@ const FILMS: FilmDefinition[] = [MISSION_09_NAME_IN_FILE_FILM];
 /**
  * Whether a player may cut a film short.
  *
- * OPEN, and Kareem's to answer: he was asked and has not said. `false` draws no
- * skip control anywhere and nothing in the game can call it. Turning it on is
- * this line plus nothing else — the overlay already draws the button, and the
- * runner already has `skip()`.
+ * Decided by Kareem, 30 December 2026: yes. A player who has seen a film twice
+ * should not be held through it a third time. The overlay draws the skip control
+ * and the runner ends the film on it, which fires the same finished event a full
+ * play does — so a skipped film still starts its mission, in the same order.
  */
-export const FILM_CAN_BE_SKIPPED = false;
+export const FILM_CAN_BE_SKIPPED = true;
 
 /**
  * Whether a film plays again when a mission is picked up from a save.
  *
- * OPEN, and Kareem's to answer: what a reload in the middle of a film does.
- * `false` means a reload puts the player back in the mission with no film —
- * the film belongs to the moment a mission starts, and a resume is not a start.
- * `true` would replay the film from the top on every reload. Either way the
- * ordering rule holds: the mission does not start until the film says it is
- * over.
+ * Decided by Kareem, 30 December 2026: no. A reload puts the player back in the
+ * mission with no film — replaying twenty-two seconds on every reload is worse
+ * than skipping it, and the film belongs to the moment a mission starts, not to
+ * a resume. `true` would replay from the top instead. Either way the ordering
+ * rule holds: the mission does not start until the film says it is over.
  */
 export const FILM_ON_RESUME = false;
 

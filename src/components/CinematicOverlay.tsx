@@ -24,8 +24,6 @@ const UI_TEXT = {
   en: { locked: 'Control locked', skip: 'Skip film' },
 } as const;
 
-const DEBUG = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug');
-
 interface CinematicOverlayProps {
   language: Language;
 }
@@ -91,17 +89,6 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
         >
           {text.skip}
         </button>
-      )}
-
-      {/* The film's own clock, for the debug frame and for whoever writes film 2. */}
-      {DEBUG && (
-        <div className="absolute top-[10vh] end-3 pointer-events-none font-mono text-[10px] leading-tight text-white/70 bg-black/50 px-2 py-1 rounded">
-          <div>film {view.filmId}</div>
-          <div>
-            t {view.elapsed.toFixed(2)} / {view.duration.toFixed(2)}
-          </div>
-          <div>lock {view.locked ? 'on' : 'off'}</div>
-        </div>
       )}
 
       {/* How far through the film we are. */}

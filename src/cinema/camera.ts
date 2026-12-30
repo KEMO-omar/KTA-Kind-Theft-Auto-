@@ -253,6 +253,75 @@ export function move(
   return { id, start, duration, keys, shake: options.shake };
 }
 
+/** A point on a person: his hand at 0.9 m, his chest at 1.3, his eyes at 1.62. */
+export function bodyAt(subject: Subject, height: number): Vec3 {
+  return { x: subject.pos.x, y: subject.pos.y + height, z: subject.pos.z };
+}
+
+/** The middle of two people, for a shot that has to hold both of them. */
+export function midpoint(a: Subject, b: Subject): Vec3 {
+  return {
+    x: (a.pos.x + b.pos.x) / 2,
+    y: (a.pos.y + b.pos.y) / 2 + (a.head ?? EYE_HEIGHT) * 0.8,
+    z: (a.pos.z + b.pos.z) / 2,
+  };
+}
+
+export interface ShoulderOptions extends ShotOptions {
+  /** Which shoulder: -1 his left, 1 his right. */
+  side?: -1 | 1;
+  /** How far behind the near person the lens sits. */
+  back?: number;
+  /** How far off his centre line, toward that shoulder. */
+  lateral?: number;
+  height?: number;
+  /** Height on the far person the lens is aimed at. */
+  lookHeight?: number;
+}
+
+/**
+ * Over the shoulder of the near person, onto the far one.
+ *
+ * The camera sits behind `near`, offset to one shoulder, and looks at `far` —
+ * the shot the Chapter 1 openings ask for in mission 3 ("behind Abqarino's
+ * shoulder onto Kimo's face"), and the standard way to put two people in one
+ * frame without either of them being the subject of the other's close-up.
+ */
+export function overShoulder(
+  id: string,
+  start: number,
+  duration: number,
+  near: Subject,
+  far: Subject,
+  options: ShoulderOptions = {},
+): CameraShot {
+  const side = options.side ?? 1;
+  const back = options.back ?? 0.85;
+  const lateral = options.lateral ?? 0.55;
+  const height = options.height ?? (near.head ?? EYE_HEIGHT) + 0.06;
+  const dx = far.pos.x - near.pos.x;
+  const dz = far.pos.z - near.pos.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const forward = { x: dx / length, z: dz / length };
+  const right = { x: forward.z, z: -forward.x };
+  const pos = {
+    x: near.pos.x - forward.x * back + right.x * lateral * side,
+    y: near.pos.y + height,
+    z: near.pos.z - forward.z * back + right.z * lateral * side,
+  };
+  const look = bodyAt(far, options.lookHeight ?? (far.head ?? EYE_HEIGHT));
+  return {
+    id,
+    start,
+    duration,
+    shake: options.shake ?? 0.015,
+    keys: [
+      { pos, look, fov: options.fov ?? 40, ease: options.ease ?? 'linear' },
+      { pos: { x: pos.x - forward.x * 0.25, y: pos.y, z: pos.z - forward.z * 0.25 }, look, fov: options.fov ?? 40 },
+    ],
+  };
+}
+
 export interface PushOptions extends ShotOptions {
   /** Where the camera sits relative to the subject, in radians. */
   angle?: number;
