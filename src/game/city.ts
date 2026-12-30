@@ -113,14 +113,39 @@ export const surfaceTopAt = (x: number, z: number): number => {
   return onBlock ? PAD_TOP : ROAD_SURFACE_Y;
 };
 export const WORLD_LIMIT = 188;
-// [new-city] The western edge now reaches the new district, which stands on the
-// empty ground west of the old town. Nothing that already existed moved.
-export const WORLD_MIN_X = -300;
-export const WORLD_MAX_X = 310;
-// [new-city] The district's street runs north-south the full 900 m the layout
-// authors, so the north-south clamp has to cover it.
-export const WORLD_LIMIT_Z = 450;
+// [plan] The player's box is now the approved plan's whole world, 1231 by 923
+// metres, derived from the sheet in planFrame.ts rather than picked by hand:
+// the plan's land and sea run x -581 to 650, its north and south edges z -425.5
+// and 497.5. The north-south clamp is symmetric, so 497.5 covers both sides.
+//
+// This box is where the PLAYER may go. It is deliberately not the box anything
+// is placed in: see CITY_BOUNDS below.
+export const WORLD_MIN_X = -581;
+export const WORLD_MAX_X = 650;
+export const WORLD_LIMIT_Z = 497.5;
 export const MAINLAND_SHORE_X = 186;
+
+/**
+ * The ground the streets and pavements actually cover, as opposed to the box
+ * the player may walk in.
+ *
+ * Anything that spawns, patrols or drives belongs inside this: police, tanks,
+ * the helicopter, traffic and pedestrians. Reading the player's clamp instead
+ * is what would send a police car 300 m out over empty ground the moment the
+ * world grew, because the clamp is a permission and not a map.
+ *
+ * Today that is the old town plus the new district: the district's seawall at
+ * x -279, the mainland shore at 186, and the district's street running the 900
+ * metres the layout authors. Stage two moves this west as the new city is laid
+ * down; nothing else has to change with it.
+ */
+export const CITY_BOUNDS = {
+  minX: -279,
+  maxX: MAINLAND_SHORE_X,
+  minZ: -450,
+  maxZ: 450,
+};
+
 export const ISLAND_BOUNDS = {
   minX: 244,
   maxX: 308,
@@ -464,22 +489,32 @@ export function buildCityWorld(
   // Base terrain
   // The ground stops at the waterline so the sea is actually visible instead of
   // being covered by a giant green plane.
+  // [plan] The ground, the sand and the sea are sized from the world box, not
+  // from the old town's 640 by 900 patch: the player can now reach x -581 and
+  // z +/-497.5, and a plane that stops short of the clamp is a hole in the map
+  // the player walks into. Depth is 1040 m to cover the clamp with a metre or
+  // two of overlap; the ground still stops at the waterline so the sea shows.
+  const TERRAIN_DEPTH = 1040;
   const baseGround = new THREE.Mesh(
-    pool.trackGeo(new THREE.PlaneGeometry(640, 900)),
+    pool.trackGeo(new THREE.PlaneGeometry(800, TERRAIN_DEPTH)),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x263529, roughness: 0.95 })),
   );
   baseGround.rotation.x = -Math.PI / 2;
-  baseGround.position.set(-170, -0.05, 0);
+  baseGround.position.set(MAINLAND_SHORE_X - 400, -0.05, 0);
   baseGround.receiveShadow = true;
   scene.add(baseGround);
 
   // Mainland Beach & Sea Channel + Open Ocean
+  // Repeats scale with the plane, so the grain stays the same size on the
+  // ground instead of stretching when the plane grows: 2.1 m per repeat in both
+  // axes, which is what 22 by 380 gave over 46 by 800.
+  const SAND_REPEAT_Z = Math.round((TERRAIN_DEPTH / 800) * 380);
   const sandMesh = new THREE.Mesh(
-    pool.trackGeo(new THREE.PlaneGeometry(46, 800)),
+    pool.trackGeo(new THREE.PlaneGeometry(46, TERRAIN_DEPTH)),
     pool.trackMat(
       new THREE.MeshStandardMaterial({
-        map: withRepeat(textures.sand, 22, 380),
-        normalMap: useNormals ? withRepeat(textures.sandNormal, 22, 380) : null,
+        map: withRepeat(textures.sand, 22, SAND_REPEAT_Z),
+        normalMap: useNormals ? withRepeat(textures.sandNormal, 22, SAND_REPEAT_Z) : null,
         normalScale: new THREE.Vector2(0.35, 0.35),
         roughness: 0.94,
       }),
@@ -492,7 +527,16 @@ export function buildCityWorld(
 
   const water = createWaterMaterial(textures);
   water.uniforms.uDisplacement.value = options.displacement ? 1 : 0;
-  const waterGeo = pool.trackGeo(new THREE.PlaneGeometry(600, 900, options.displacement ? 96 : 1, options.displacement ? 128 : 1));
+  // The displacement grid follows the plane too: 128 rows over 900 m was 7 m a
+  // wave; left at 128 over 1040 m the swell would read 1.15 times coarser.
+  const waterGeo = pool.trackGeo(
+    new THREE.PlaneGeometry(
+      600,
+      TERRAIN_DEPTH,
+      options.displacement ? 96 : 1,
+      options.displacement ? Math.round((TERRAIN_DEPTH / 900) * 128) : 1,
+    ),
+  );
   const waterMesh = new THREE.Mesh(waterGeo, water.material);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.set(450, -0.45, 0);
@@ -583,6 +627,11 @@ export function buildCityWorld(
     }
   });
 
+  // [plan] These two suspension bridges become ONE pier, and that is the
+  // approved plan, not a loss: the plan has a single 11 m pier from the
+  // waterline (x 186) to the island's near edge (x 444), on the axis at z 131.5.
+  // The new island starts at z -29.5, so the southern bridge here (z -56) would
+  // end in open water even if the pier did not replace it. Do not restore them.
   // 2 Suspension Bridges connecting Mainland Corniche (x=175) to Palm Island (x=257)
   [
     { cx: 216, cz: -56 },
@@ -1645,6 +1694,12 @@ export function buildCityWorld(
     return mesh;
   };
 
+  // [plan] The easternmost row of blocks (bx 140, spanning x 118 to 162) and the
+  // waterfront road beyond it (162 to 174) are inside the approved plan's new
+  // beach and promenade, which run x 91 to 186. They are replaced when stage two
+  // lays that ground, and the reason is the plan itself: the plan puts land
+  // there, so this row has to go rather than move. It is not a missing feature
+  // to be restored later - the Corniche frontage of the new city is at x 104.
   BLOCK_CENTERS.forEach((bx, ix) => {
     BLOCK_CENTERS.forEach((bz, iz) => {
       const pad = new THREE.Mesh(padGeo, sidewalkMat);
