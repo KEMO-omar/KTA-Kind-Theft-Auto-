@@ -240,6 +240,31 @@ export const GameHud: React.FC<GameHudProps> = ({
                       <span className="text-emerald-400">+${hud.activeMission.rewardCash}</span>
                     )}
                   </div>
+                  {/* The alarm lives in the mission card. The card already sits
+                      clear of both thumbs, so the bar inherits that instead of
+                      hunting its own corner and landing on a control. */}
+                  {hud.alarm && hud.alarm.state !== 'calm' && (
+                    <div className="mt-1.5" data-alarm={hud.alarm.state}>
+                      <div className="flex items-center justify-between text-[10px] font-hud mb-0.5">
+                        <span className={hud.alarm.state === 'ringing' ? 'text-red-400' : 'text-amber-300'}>
+                          {hud.alarm.state === 'ringing'
+                            ? language === 'ar' ? 'الإنذار رن' : 'Alarm'
+                            : language === 'ar' ? 'الإنذار بيعد' : 'Alarm counting'}
+                        </span>
+                        <span dir="ltr" className="text-neutral-400 tabular-nums">
+                          {Math.round(hud.alarm.level * 100)}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-neutral-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            hud.alarm.state === 'ringing' ? 'bg-red-500' : 'bg-amber-400'
+                          }`}
+                          style={{ width: `${Math.round(hud.alarm.level * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -272,11 +297,11 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
 
               {hud.insideBuildingName && !hud.inVehicle && (
-                <div className="px-2.5 py-1.5 rounded-lg bg-neutral-950/95 border border-teal-400/50 text-xs font-bold text-teal-300 flex items-center gap-1.5 max-w-[245px]">
-                  <Home className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
-                    {t.insideLabel} {hud.insideBuildingName[language]}
-                  </span>
+                <div className="px-2 py-1 rounded-lg bg-neutral-950/95 border border-teal-400/50 text-[11px] font-bold text-teal-300 flex items-center gap-1.5 max-w-[210px]">
+                  <Home className="w-3 h-3 shrink-0" />
+                  {/* The name only. With the label in front of it the line ran
+                      out of room and cut the building's name in half. */}
+                  <span className="truncate">{hud.insideBuildingName[language]}</span>
                 </div>
               )}
 
@@ -449,8 +474,15 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <line x1="27" y1="17" x2="32" y2="17" stroke="currentColor" strokeWidth="1.5" />
               </svg>
             </div>
+            {/* The name goes on whichever side of the reticle has room. A
+                target near the top of the screen used to have its label drawn
+                off the top edge, which read as a label belonging to nothing. */}
             {hud.aimTargetName && (
-              <span className="absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40">
+              <span
+                className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40 ${
+                  (hud.aimTargetScreen?.y ?? 0.5) < 0.16 ? 'bottom-full mb-1' : 'top-full mt-1'
+                }`}
+              >
                 {hud.aimTargetName}
               </span>
             )}
