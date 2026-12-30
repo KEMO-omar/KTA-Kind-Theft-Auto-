@@ -1485,7 +1485,12 @@ export function buildCityWorld(
   // give the eye something to read across the width, and the shadow line under
   // the plinth is what stops a cream wall merging with the grey behind it.
   const shopGlassMat = pool.trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x1c2a33, emissive: 0x22333d, emissiveIntensity: 0.35, roughness: 0.18, metalness: 0.25 }),
+    // The glazing sits against a bright fascia, so it needs a little of the sky in
+    // it or it reads as a black slot at distance. Dusk showed it worst.
+    new THREE.MeshStandardMaterial({ color: 0x24404f, emissive: 0x3d5a68, emissiveIntensity: 0.55, roughness: 0.12, metalness: 0.35 }),
+  );
+  const shopLitMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc978, emissiveIntensity: 0.85, roughness: 0.9 }),
   );
   const shopFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.6, metalness: 0.3 }));
   const shopPlinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x5b5750, roughness: 0.94 }));
@@ -1518,6 +1523,12 @@ export function buildCityWorld(
       const off = -width / 2 + bay / 2 + i * bay;
       const glass = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.34, 2.05, 0.1), shopGlassMat);
       place(glass, off, 1.62, 0.16);
+      // Every third bay is a lit interior, which is what makes a shopfront read
+      // as a shop at dusk instead of a dark band under a bright fascia.
+      if (i % 3 === 1) {
+        const lit = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.7, 1.7, 0.06), shopLitMat);
+        place(lit, off, 1.5, -0.15);
+      }
       const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.05, 0.16), shopFrameMat);
       place(mullion, off + bay / 2, 1.62, 0.16);
       const sill = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.2, 0.1, 0.26), shopFrameMat);
