@@ -1,0 +1,258 @@
+{
+  "name": "corniche-v2-shop-house-rose",
+  "version": "1.1.0",
+  "kind": "building",
+  "style": "kta-corniche-lowpoly",
+  "glb": "corniche-v2-shop-house-rose.glb",
+  "units": "metres",
+  "scale": 1.0,
+  "up": "+Y",
+  "front": "+Z",
+  "origin": "horizontally centred on the wall-line footprint (X=0, Z=0); mesh bottom at Y=0. The bounding box is symmetric in X and reaches further in +Z because of the balconies and awning.",
+  "dimensions": {
+    "width": 12.6,
+    "depth": 10.628,
+    "height": 13.52,
+    "note": "measured bounding box of the full-detail mesh, in metres",
+    "wallHeight": 10.65,
+    "roofLevel": 10.1,
+    "parapetTop": 10.65,
+    "heightNote": "walking roof level 10.10 m, top of parapet 10.65 m (the game binds to these two), 10.10 m including rooftop props",
+    "floors": 3,
+    "projections": {
+      "front": 1.33,
+      "rear": 0.3,
+      "left": 0.3,
+      "right": 0.3,
+      "note": "how far the mesh reaches past the wall line: cornice, balconies and awnings"
+    }
+  },
+  "footprint": {
+    "type": "rectangle",
+    "points": [
+      [
+        -6.0,
+        -4.5
+      ],
+      [
+        6.0,
+        -4.5
+      ],
+      [
+        6.0,
+        4.5
+      ],
+      [
+        -6.0,
+        4.5
+      ]
+    ],
+    "area": 108.0
+  },
+  "groundOffset": 0.0,
+  "groundOffsetNote": "no geometry below Y=0; the mesh bottom is the street level",
+  "colliderSpace": "local metres: X right, Z toward the front face, Y up; x/z are box centres, w/d/h are full extents, y is the box bottom",
+  "colliders": [
+    {
+      "id": "mass",
+      "x": 0.0,
+      "z": 0.0,
+      "w": 12.0,
+      "d": 9.0,
+      "h": 10.65,
+      "y": 0.0
+    },
+    {
+      "id": "stair-head",
+      "x": -4.2,
+      "z": -2.8,
+      "w": 2.2,
+      "d": 2.2,
+      "h": 3.5,
+      "y": 10.1
+    },
+    {
+      "id": "tank",
+      "x": 4.0,
+      "z": 2.8,
+      "w": 1.54,
+      "d": 1.54,
+      "h": 2.25,
+      "y": 10.1
+    },
+    {
+      "id": "screen",
+      "x": -3.8,
+      "z": 4.15,
+      "w": 4.0,
+      "d": 0.14,
+      "h": 0.73,
+      "y": 10.1
+    }
+  ],
+  "lod": {
+    "lod0": {
+      "node": "lod0-full",
+      "triangles": 3438,
+      "minDistance": 0.0,
+      "maxDistance": 60.0,
+      "detail": "full"
+    },
+    "lod1": {
+      "node": "lod1-medium",
+      "triangles": 1116,
+      "minDistance": 60.0,
+      "maxDistance": 150.0,
+      "detail": "simplified",
+      "ratioOfLod0": 0.325,
+      "recipe": {
+        "sills": "all",
+        "lintel": false,
+        "bars": 3,
+        "side_bars": 0,
+        "band": true
+      }
+    },
+    "lod2": {
+      "node": "lod2-far",
+      "triangles": 12,
+      "minDistance": 150.0,
+      "maxDistance": null,
+      "detail": "wall-colour box",
+      "footprint": [
+        12.0,
+        9.0
+      ],
+      "height": 10.65
+    }
+  },
+  "grid": {
+    "moduleWidth": 4.0,
+    "floorHeight": 3.05,
+    "groundFloorHeight": 4.0,
+    "bayCount": 3,
+    "shopFront": {
+      "width": 4.0,
+      "height": 3.6,
+      "recess": 0.4
+    },
+    "balcony": {
+      "width": 3.6,
+      "projection": 1.35,
+      "railHeight": 1.05
+    },
+    "parapet": 0.55,
+    "rooftopProps": {
+      "waterTank": 2.8,
+      "stairHead": 3.2,
+      "dish": 1.9,
+      "ac": 0.9
+    }
+  },
+  "glazing": {
+    "naming": "every apartment/office pane is its own node whose name starts with 'window' (window_<face>_l<floor>_<nn>); shop panes start with 'shopglass'",
+    "panes": 26,
+    "windowPanes": 24,
+    "shopglassPanes": 2,
+    "drawCallsAtLod0": 29,
+    "material": "the same shared vertex-colour material as the body (m-vertex-colour); no emissive, no baked lighting",
+    "lod1": "glass is merged into lod1-medium as one primitive (no per-pane nodes at LOD1)",
+    "lod2": "wall-colour box, no glazing"
+  },
+  "collision": "none in the GLB; the boxes above are the whole collision set",
+  "materials": "one flat vertex-colour material for the body; one material per sign quad",
+  "notes": "Low-poly corniche kit building. Vertex colours are linear per glTF 2.0. No textures, no baked lighting, no collision geometry in the GLB.",
+  "variantOf": "corniche-v2-shop-house",
+  "set": "corniche-v2",
+  "roof": {
+    "roofline": "pitched stair head, masonry tank, one dish, raised screen over the shop end",
+    "kit": [
+      "stair_head",
+      "tank_on_base",
+      "edge_dish",
+      "screen"
+    ],
+    "colliders": [
+      {
+        "id": "stair-head",
+        "x": -4.2,
+        "z": -2.8,
+        "w": 2.2,
+        "d": 2.2,
+        "h": 3.5,
+        "y": 10.1
+      },
+      {
+        "id": "tank",
+        "x": 4.0,
+        "z": 2.8,
+        "w": 1.54,
+        "d": 1.54,
+        "h": 2.25,
+        "y": 10.1
+      },
+      {
+        "id": "screen",
+        "x": -3.8,
+        "z": 4.15,
+        "w": 4.0,
+        "d": 0.14,
+        "h": 0.73,
+        "y": 10.1
+      }
+    ]
+  },
+  "palette": {
+    "shutter": [
+      0.14412847085805777,
+      0.10224173308810132,
+      0.07618538148130785
+    ],
+    "door": [
+      0.04970656598412723,
+      0.042311410620809675,
+      0.03433980680868217
+    ],
+    "metal": [
+      0.07618538148130785,
+      0.07818742180518633,
+      0.07227185068231748
+    ],
+    "wall": [
+      0.43415363617474895,
+      0.1946178304415758,
+      0.10702310297826761
+    ],
+    "wall_dark": [
+      0.2704977910130658,
+      0.11443537382697373,
+      0.06301001765316767
+    ],
+    "trim": [
+      0.5840784178911641,
+      0.32314320911295075,
+      0.20863687014525575
+    ],
+    "trim_dark": [
+      0.20507873639031693,
+      0.09305896284668745,
+      0.052860647023180246
+    ],
+    "plinth": [
+      0.1589608350608804,
+      0.09084171118340768,
+      0.0595112381629812
+    ],
+    "name": "rose"
+  },
+  "paletteHex": {
+    "shutter": "#6a5a4e",
+    "door": "#3f3a34",
+    "metal": "#4e4f4c",
+    "wall": "#b07a5c",
+    "wall_dark": "#8e5f47",
+    "trim": "#c99a7e",
+    "trim_dark": "#7d5641",
+    "plinth": "#6f5545"
+  }
+}

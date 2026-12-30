@@ -198,6 +198,10 @@ const VEHICLE_NAMES: Record<VehicleKind, { en: string; ar: string }> = {
   bike: { en: 'Hayabusa R1', ar: 'موتوسيكل هايابوزا' },
   tank: { en: 'M1A2 Battle Tank', ar: 'دبابة قتالية ثقيلة' },
   heli: { en: 'KTA Gunship Helicopter', ar: 'طيارة هليكوبتر قتالية' },
+  hatch: { en: 'Nasr 1100 Hatch', ar: 'نصر ١١٠٠ هاتشباك' },
+  pickup: { en: 'El-Torky Pickup', ar: 'بيك أب التركي' },
+  minibus: { en: 'Cairo Microbus', ar: 'ميكروباص القاهرة' },
+  tuktuk: { en: 'Tuk-Tuk', ar: 'توكتوك' },
 };
 
 const VEHICLE_MASS: Record<VehicleKind, number> = {
@@ -209,6 +213,10 @@ const VEHICLE_MASS: Record<VehicleKind, number> = {
   suv: 1.65,
   heli: 2.6,
   tank: 6.2,
+  hatch: 0.8,
+  pickup: 1.5,
+  minibus: 2.2,
+  tuktuk: 0.34,
 };
 
 const MAX_PARTICLES = 120;
@@ -738,24 +746,36 @@ export class KtaGameEngine {
       });
     } else {
       palette = {
-        zenith: 0x05070f,
-        horizon: 0x141b34,
-        ground: 0x05060a,
+        // A Cairo corniche at night is not black. The city throws a warm haze up
+        // from the street, so the dome runs from a very dark blue overhead to a
+        // dull warm brown-grey at the horizon, and the fog carries the same
+        // colour so the sea meets the sky without a seam.
+        zenith: 0x060a18,
+        // The horizon has to glow: a city of this size throws its own light up,
+        // and that band is what says the lights carry on past the edge of the
+        // frame. At 0x2b2723 it was too dark to read as glow and the sky came
+        // out a flat grey slab behind a lit street.
+        horizon: 0x4c4032,
+        ground: 0x07080c,
         sun: 0xa9bcff,
         sunIntensity: 4.5,
         cloud: 0x2b3452,
-        cloudCoverage: 0.35,
-        haze: 0.28,
+        cloudCoverage: 0.3,
+        haze: 0.46,
         envIntensity: 1,
+        zenithPower: 0.62,
       };
-      fogColor = 0x1a1d23;
-      fogDensity = 0.0034;
+      fogColor = 0x2c2721;
+      fogDensity = 0.0029;
       this.sunOffset.set(-80, 90, -60);
       this.sunLight.color.setHex(0xbfc8e2);
       this.sunLight.intensity = 1.35;
-      this.hemiLight.color.setHex(0x585f6b);
+      // Neutral, not blue: at 0x585f6b the unlit road came back (25.5, 28.9, 42.7),
+      // a blue surface rather than dark asphalt with a cool cast.
+      this.hemiLight.color.setHex(0x60605c);
       this.hemiLight.groundColor.setHex(0x26251f);
-      this.hemiLight.intensity = 0.92;
+      this.hemiLight.intensity = 1.06; // 0.92 * 1.15: a person in a lamp gap has to read
+
       this.setGrade({
         exposure: 1.72,
         bloom: 0.34,
@@ -1075,6 +1095,10 @@ export class KtaGameEngine {
       bike: { maxSpeed: 34, accel: 14.5, hp: 75 },
       tank: { maxSpeed: 18, accel: 8.5, hp: 360 },
       heli: { maxSpeed: 34, accel: 15.0, hp: 220 },
+      hatch: { maxSpeed: 21, accel: 8.0, hp: 75 },
+      pickup: { maxSpeed: 22, accel: 7.5, hp: 120 },
+      minibus: { maxSpeed: 19, accel: 6.0, hp: 150 },
+      tuktuk: { maxSpeed: 14, accel: 6.5, hp: 45 },
     }[kind];
 
     const finalHp = extra?.hp ?? spec.hp;
@@ -1151,7 +1175,25 @@ export class KtaGameEngine {
     this.createVehicle('island-tank', 'tank', 0x3f4e2d, 276, 36, 0, false, 0, 0, { y: 0.16 });
 
     const palette = [0xef4444, 0x3b82f6, 0x10b981, 0xeab308, 0xa855f7, 0xf8fafc, 0x64748b];
-    const kinds: VehicleKind[] = ['taxi', 'suv', 'muscle', 'sports', 'bike'];
+    // The street should look like a Cairo street, not a car show: mostly small
+    // hatchbacks and minibuses, a pickup or two, tuk-tuks weaving through, and
+    // only the odd sports car.
+    const kinds: VehicleKind[] = [
+      'hatch',
+      'minibus',
+      'hatch',
+      'tuktuk',
+      'pickup',
+      'hatch',
+      'minibus',
+      'taxi',
+      'tuktuk',
+      'suv',
+      'hatch',
+      'pickup',
+      'muscle',
+      'sports',
+    ];
     for (let i = 0; i < 14; i++) {
       const roadVal = ROAD_CENTERS[i % ROAD_CENTERS.length];
       const along = -152 + ((i * 43) % 304);
@@ -1873,6 +1915,18 @@ export class KtaGameEngine {
         break;
       case 'spawnheli':
         this.spawnCheatVehicle('heli', 0x0f172a);
+        break;
+      case 'spawnhatch':
+        this.spawnCheatVehicle('hatch', 0xd6d3ca);
+        break;
+      case 'spawnpickup':
+        this.spawnCheatVehicle('pickup', 0x6b7f8f);
+        break;
+      case 'spawnminibus':
+        this.spawnCheatVehicle('minibus', 0xf4f1e8);
+        break;
+      case 'spawntuktuk':
+        this.spawnCheatVehicle('tuktuk', 0x1f7a5c);
         break;
       case 'fixcar': {
         let target = this.drivenVehicle;

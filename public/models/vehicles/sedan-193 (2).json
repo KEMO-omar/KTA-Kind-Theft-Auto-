@@ -1,0 +1,168 @@
+{
+  "version": "1.9.3",
+  "name": "sedan-1978",
+  "units": "meters",
+  "scale": 1.0,
+  "footprint": {
+    "width": 1.832,
+    "depth": 4.26,
+    "height": 1.418,
+    "note": "width is the full mesh extent including door mirrors; the body shell is 1.730 m wide at the arches (tyre outer faces 1.460 across)"
+  },
+  "axis": {
+    "front": "+Z",
+    "up": "+Y",
+    "right": "+X"
+  },
+  "colliders": [
+    {
+      "x": 0.0,
+      "z": 0.0,
+      "w": 1.73,
+      "d": 4.26,
+      "h": 0.92
+    },
+    {
+      "x": 0.0,
+      "z": -0.23,
+      "w": 1.55,
+      "d": 2.31,
+      "h": 1.42
+    }
+  ],
+  "colliderNote": "axis-aligned boxes in the model origin: x/z are box centres, w/d/h are full extents, every box starts at y=0 and grows upward",
+  "doors": [
+    {
+      "node": "door_fl",
+      "hinge": [
+        -0.832,
+        0.6,
+        1.005
+      ],
+      "axis": "local Y",
+      "openDeg": 62.0,
+      "triangles": 88
+    },
+    {
+      "node": "door_fr",
+      "hinge": [
+        0.832,
+        0.6,
+        1.005
+      ],
+      "axis": "local Y",
+      "openDeg": -62.0,
+      "triangles": 88
+    },
+    {
+      "node": "door_rl",
+      "hinge": [
+        -0.803,
+        0.6,
+        -0.01
+      ],
+      "axis": "local Y",
+      "openDeg": 62.0,
+      "triangles": 58
+    },
+    {
+      "node": "door_rr",
+      "hinge": [
+        0.803,
+        0.6,
+        -0.01
+      ],
+      "axis": "local Y",
+      "openDeg": -62.0,
+      "triangles": 58
+    }
+  ],
+  "doorNote": "each door node origin is on its hinge axis; the slab runs along the node's local +X and opens by rotating the node about its local Y; openDeg is the signed local-Y angle that swings the door outward; the door's side glass and its seals belong to the door node, so they swing with it and the quarter light behind the rear door stays on the body",
+  "seats": [
+    {
+      "node": "seat_driver",
+      "position": [
+        -0.36,
+        0.511,
+        0.14
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_fr",
+      "position": [
+        0.36,
+        0.511,
+        0.14
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_rl",
+      "position": [
+        -0.36,
+        0.511,
+        -0.45
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_rr",
+      "position": [
+        0.36,
+        0.511,
+        -0.45
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "seatNote": "seat nodes are empties: translation is the seat base centre and the occupant faces the node's local +Z, which is the car's forward",
+  "interior": {
+    "seatTopHeight": 0.511,
+    "rearSeatTopHeight": 0.511,
+    "steeringWheelCentre": [
+      -0.36,
+      0.751,
+      0.56
+    ],
+    "steeringWheelRadius": 0.17,
+    "wheelForwardOfHip": 0.42,
+    "pedalTopHeight": 0.351,
+    "floorHeight": 0.33,
+    "note": "metres above the model origin, which sits at wheel contact. The hip points are the seat anchors; seatTopHeight is the cushion top, i.e. the y of every seat anchor"
+  },
+  "groundOffset": 0.0,
+  "triangles": 2752,
+  "materials": 1,
+  "lod": [
+    {
+      "level": 0,
+      "file": "sedan-1978.glb",
+      "triangles": 2752
+    }
+  ]
+}

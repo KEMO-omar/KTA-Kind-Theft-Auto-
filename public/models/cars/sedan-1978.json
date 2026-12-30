@@ -1,0 +1,44 @@
+{
+  "version": "1.0.0",
+  "name": "sedan-1978",
+  "units": "meters",
+  "scale": 1.0,
+  "footprint": {
+    "width": 1.768,
+    "depth": 4.272,
+    "height": 1.42,
+    "note": "width is the full mesh extent including door mirrors; the body shell is 1.630 m wide"
+  },
+  "axis": {
+    "front": "+Z",
+    "up": "+Y",
+    "right": "+X"
+  },
+  "colliders": [
+    {
+      "x": 0.0,
+      "z": 0.0,
+      "w": 1.63,
+      "d": 4.27,
+      "h": 0.92
+    },
+    {
+      "x": 0.0,
+      "z": -0.11,
+      "w": 1.53,
+      "d": 1.82,
+      "h": 1.42
+    }
+  ],
+  "colliderNote": "axis-aligned boxes in the model origin: x/z are box centres, w/d/h are full extents, every box starts at y=0 and grows upward",
+  "groundOffset": 0.0,
+  "triangles": 1708,
+  "materials": 1,
+  "lod": [
+    {
+      "level": 0,
+      "file": "sedan-1978.glb",
+      "triangles": 1708
+    }
+  ]
+}

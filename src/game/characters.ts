@@ -230,18 +230,36 @@ export interface CharacterProps {
 }
 
 export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
+  // The player. Broad and heavy with a full beard, per the corrected sheets.
+  // This is a stand-in built from stock parts until Kimo's own GLB lands: the
+  // build numbers and the beard are what make him read as Kimo at a distance,
+  // not the face, which is stock.
   kimo: {
+    modelId: 'ped_casual',
+    height: 1.82,
+    build: [1.3, 0.97, 1.27],
+    tints: {
+      Red_Dark: 0x2f3238,
+      LightBlue: 0x3a4048,
+      White: 0xdcd8cd,
+      Black: 0x141414,
+      Hair: 0x1a1512,
+      Skin: 0xbe8757,
+      Skin_Darker: 0xb37f52,
+      Eyebrows: 0x17120f,
+      LightBrown: 0x2a2e34,
+    },
+    props: { beard: 0x1c1712, eyes: 0x17120f },
+  },
+  // Abqarino: slim, glasses, olive hoodie. This look used to be attached to the
+  // player under the name kimo; the corrected sheets put it here, where it
+  // belongs, and the player's own look is above.
+  abqarino: {
     modelId: 'ped_hoodie',
     height: 1.78,
     tints: { Purple: 0x96976c, LightBlue: 0x2f5fa8, White: 0xe2e0d8, Black: 0x1a1a1a },
     build: [1.1, 0.97, 1.1],
     glasses: true,
-  },
-  abqarino: {
-    modelId: 'ped_casual',
-    height: 1.85,
-    tints: { Red_Dark: 0x8a8a8c, LightBrown: 0x2c2c2c, White: 0xd5d5d5 },
-    build: [0.92, 1.03, 0.92],
   },
   aseela: { modelId: 'asila', height: 1.8 },
   tarek: { modelId: 'char_bouncer', height: 1.82 },
@@ -331,11 +349,33 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
   },
 };
 
+/**
+ * Find a bone by any of several names.
+ *
+ * Two rigs are in play: ours (Quaternius, "Head", "WristR", "Chest") and the
+ * character rigs arriving from the other side ("head", "hand_r", "spine_03").
+ * getObjectByName is case sensitive and there is no shared naming convention,
+ * so every lookup tries a list. Nothing about a rig's bone count is enforced
+ * anywhere - only these names matter, and a missing one is skipped, not fatal.
+ */
+function findBone(root: THREE.Object3D, ...names: string[]): THREE.Object3D | null {
+  for (const n of names) {
+    const hit = root.getObjectByName(n);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const HEAD_BONES = ['Head', 'head', 'Head_end', 'head_end'] as const;
+const HEAD_END_BONES = ['Head_end', 'head_end', 'head'] as const;
+const WRIST_R_BONES = ['WristR', 'RightHand', 'RightHand_End', 'hand_r', 'wrist_r'] as const;
+const CHEST_BONES = ['Chest', 'Spine', 'spine_03', 'spine_02', 'chest'] as const;
+
 const GLASSES_RIM = 0x4a4e57;
 
 /** Round metal glasses, parented to the head bone so they survive a head turn. */
 function addGlasses(root: THREE.Object3D, radiusMetres: number) {
-  const head = root.getObjectByName('Head');
+  const head = findBone(root, ...HEAD_BONES);
   if (!head) return false;
   root.updateMatrixWorld(true);
   const boneScale = head.getWorldScale(new THREE.Vector3()).x || 1;
@@ -345,7 +385,7 @@ function addGlasses(root: THREE.Object3D, radiusMetres: number) {
   let r = radiusMetres / boneScale;
   let upMetres = 0.075;
   let forwardMetres = 0.05;
-  const headEnd = root.getObjectByName('Head_end');
+  const headEnd = findBone(root, ...HEAD_END_BONES);
   if (headEnd) {
     const base = head.getWorldPosition(new THREE.Vector3());
     const top = headEnd.getWorldPosition(new THREE.Vector3());
@@ -465,7 +505,7 @@ function boneScaleOf(bone: THREE.Object3D): number {
 
 /** Facial hair and worn pieces, sized in metres and divided by the bone scale. */
 function addProps(root: THREE.Object3D, props: CharacterProps) {
-  const head = root.getObjectByName('Head');
+  const head = findBone(root, ...HEAD_BONES);
   if (!head) return;
   root.updateMatrixWorld(true);
   const hs = boneScaleOf(head);
@@ -566,10 +606,7 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
   }
 
   if (props.watch !== undefined) {
-    const wrist =
-      root.getObjectByName('WristR') ??
-      root.getObjectByName('RightHand') ??
-      root.getObjectByName('RightHand_End');
+    const wrist = findBone(root, ...WRIST_R_BONES);
     if (wrist) {
       const ws = boneScaleOf(wrist);
       // Low metalness on purpose: this scene has no environment map, so a
@@ -594,7 +631,7 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
   }
 
   if (props.shmagh !== undefined) {
-    const chest = root.getObjectByName('Chest') ?? root.getObjectByName('Spine');
+    const chest = findBone(root, ...CHEST_BONES);
     if (chest) {
       const cs = boneScaleOf(chest);
       const mat = new THREE.MeshStandardMaterial({

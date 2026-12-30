@@ -27,6 +27,10 @@ export type CheatId =
   | 'spawnsports'
   | 'spawnbike'
   | 'spawntank'
+  | 'spawnhatch'
+  | 'spawnpickup'
+  | 'spawnminibus'
+  | 'spawntuktuk'
   | 'fixcar'
   | 'turbocar'
   | 'toggleweather'
@@ -263,6 +267,38 @@ export const CHEAT_CODES: CheatDefinition[] = [
     category: 'vehicles',
     title: { ar: 'تنزيل دبابة قتالية (أركب واضرب)', en: 'Spawn Battle Tank' },
     desc: { ar: 'ينزل دبابة مدرعة بمدفع دوار تقدر تركبها وتفجر بيها الطيارات والعربيات', en: 'Spawns a heavy Battle Tank with rotatable cannon' },
+  },
+  {
+    id: 'spawnhatch',
+    code: 'HATCHBACK',
+    dialNumber: '406',
+    category: 'vehicles',
+    title: { ar: 'تنزيل هاتشباك صغيرة', en: 'Spawn Small Hatchback' },
+    desc: { ar: 'ينزل هاتشباك صغيرة زي اللي في الشوارع، سهلة في الزحمة', en: 'Spawns a small street hatchback' },
+  },
+  {
+    id: 'spawnpickup',
+    code: 'PICKUP',
+    dialNumber: '407',
+    category: 'vehicles',
+    title: { ar: 'تنزيل بيك أب بحوض', en: 'Spawn Pickup Truck' },
+    desc: { ar: 'ينزل بيك أب بحوض مفتوح ورا ينفع تحط فيه حاجة', en: 'Spawns a pickup truck with an open load bed' },
+  },
+  {
+    id: 'spawnminibus',
+    code: 'MICROBUS',
+    dialNumber: '408',
+    category: 'vehicles',
+    title: { ar: 'تنزيل ميكروباص', en: 'Spawn Microbus' },
+    desc: { ar: 'ينزل ميكروباص طويل بعرض الطريق، بياخد الحارة كلها', en: 'Spawns a long minibus that fills a lane' },
+  },
+  {
+    id: 'spawntuktuk',
+    code: 'TUKTUK',
+    dialNumber: '409',
+    category: 'vehicles',
+    title: { ar: 'تنزيل توكتوك', en: 'Spawn Tuk-Tuk' },
+    desc: { ar: 'ينزل توكتوك بثلاث عجلات، أسرع حاجة في الأزقة', en: 'Spawns a three-wheeled tuk-tuk' },
   },
   {
     id: 'fixcar',
