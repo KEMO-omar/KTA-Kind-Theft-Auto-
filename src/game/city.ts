@@ -1176,7 +1176,14 @@ export function buildCityWorld(
   // Side and back walls.
   shellWall(0.4, hospH, 24, -92, hospH / 2 + 0.2, 24);
   shellWall(0.4, hospH, 24, -76, hospH / 2 + 0.2, 24);
-  shellWall(16.4, hospH, 0.4, -84, hospH / 2 + 0.2, 36);
+  // The shell's back wall, cut for the same service gate the interior has, so
+  // the way out reads from the street instead of a wall with a seam in it.
+  const hospGateW = 2.5;
+  const hospBackSeg = (16.4 - hospGateW) / 2;
+  shellWall(hospBackSeg, hospH, 0.4, -84 - (hospGateW / 2 + hospBackSeg / 2), hospH / 2 + 0.2, 36);
+  shellWall(hospBackSeg, hospH, 0.4, -84 + (hospGateW / 2 + hospBackSeg / 2), hospH / 2 + 0.2, 36);
+  // Lintel over the gate, so the opening is a doorway and not a missing panel.
+  shellWall(hospGateW + 1.0, 0.6, 0.4, -84, hospH - 0.3 + 0.2, 36, hospTrimMat);
   // Roof, and a parapet so the edge reads as a building and not a cut plane.
   const hospRoof = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.3, 24.4), hospTrimMat);
   hospRoof.position.set(-84, hospH + 0.2, 24);
