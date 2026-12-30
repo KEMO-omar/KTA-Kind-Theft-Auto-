@@ -271,18 +271,32 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   }
   // The landing at the top: it bridges the gap in the west wall and overlaps
   // the roof deck, so the last step and the roof are one continuous surface.
+  // Wide enough to reach the stringer on its west, so the only way off the
+  // stair head is back down the treads: a landing that stops short leaves open
+  // air a player drifts into on his first walk up.
   const landingTop = roofY;
-  addSlab(outX + 1.2, stairTopZ, 3.4, 3.0, landingTop, 0.25, steelMat);
-  rooftops.push({ x: outX + 1.2, z: stairTopZ, w: 3.4, d: 3.0, y: landingTop });
+  addSlab(outX + 0.9, stairTopZ, 4.2, 3.0, landingTop, 0.25, steelMat);
+  rooftops.push({ x: outX + 0.9, z: stairTopZ, w: 4.2, d: 3.0, y: landingTop });
 
   // Its stringer and handrail: a wall the player cannot fall through, low
   // enough to see over from the street.
   const stringerTop = roofY;
-  const stringerLen = outSteps * stepRun;
+  const stringerLen = outSteps * stepRun + 1.2;
   const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.12, stringerTop - groundY, stringerLen), steelMat);
   stringer.position.set(outX - 1.06, (stringerTop + groundY) / 2, cz + outer / 2 - 1.2 - stringerLen / 2);
   stringer.rotation.z = 0;
   group.add(stringer);
+  // It is a wall from the pavement to the roof, so it gets a wall's collider.
+  // Drawn and not collided it was the trap: you could see it and walk through
+  // it, and the next thing was 8.6 m of air.
+  colliders.push({ x: outX - 1.06, z: cz + outer / 2 - 1.2 - stringerLen / 2, w: 0.12, d: stringerLen, h: roofY });
+
+  // The stair head's north edge is open air over the pavement too. A guard wall
+  // from the pavement to parapet height, with a collider, closes it: the landing
+  // then has exactly two ways out, east onto the roof and south down the treads.
+  const guardH = roofY + parapet - groundY;
+  const guardW = (outX + 0.9 + 2.1) - (outX - 1.12);
+  addWall(outX - 1.12 + guardW / 2, stairTopZ - 1.5, guardW, 0.24, guardH);
 
   // --- the roof ----------------------------------------------------------
   addSlab(cx, cz, outer, outer, roofY, 0.3, roofMat);
