@@ -3707,7 +3707,9 @@ export class KtaGameEngine {
     if (!run || !this.activeMission || this.paused) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
-    const frame = run.update(dt, { x: px, z: pz }, this.city.buildings);
+    // The cones lie on the floor the player is standing on: passing 0 put them
+    // under the HQ's raised floor, where nobody could see what a guard could see.
+    const frame = run.update(dt, { x: px, z: pz }, this.city.buildings, this.playerY);
     for (const g of this.stealthGuards) {
       const guard = g.guard.guard;
       g.ped.x = guard.x;
