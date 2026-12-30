@@ -170,6 +170,13 @@ export function buildPolicePlan(ctx: PoliceFitOutCtx): void {
   const corridorLight = new THREE.PointLight(0xffe7bd, 26, 16, 2);
   corridorLight.position.set(bdC, C.h - 0.5, -5.4);
   ctx.group.add(corridorLight);
+  // Exit sign over the staff doorway back into the lobby.
+  const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.2), new THREE.MeshBasicMaterial({ map: makePlateTexture('مخرج', undefined, true) }));
+  exitSign.position.set(-2.0, 2.55, C.z1 - 0.02);
+  exitSign.rotation.y = Math.PI;
+  ctx.group.add(exitSign);
+  b.box(steelMat, 0.62, 0.26, 0.03, -2.0, 2.55, C.z1 - 0.005);
+
   // Room signage over each doorway, so the corridor says where it goes.
   const signs: { x: number; z: number; text: string; flip: boolean }[] = [
     { x: C.x0, z: -3.0, text: 'الزنازين', flip: false },
@@ -607,6 +614,11 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   b.box(brassMat, 0.26, 0.05, 0.34, lx + 0.24, 1.32, 2.6);
   ctx.collider(lx + 0.24, 2.6, 0.4, 0.46, 1.35);
 
+  // Fire alarm call point and a bin, both on the left wall.
+  b.box(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 }), 0.09, 0.2, 0.16, lx + 0.05, 1.35, 1.9);
+  b.cyl(new THREE.MeshStandardMaterial({ color: 0xf3f4f2, roughness: 0.7 }), 0.05, 0.05, 0.04, 10, lx + 0.1, 1.35, 1.9, { z: Math.PI / 2 });
+  b.cyl(darkSteel, 0.19, 0.16, 0.5, 14, lx + 0.42, 0.25, 2.1);
+
   // Water cooler.
   b.box(whiteMat, 0.42, 1.0, 0.4, lx + 0.26, 0.5, 5.7);
   b.cyl(glassMat, 0.17, 0.17, 0.44, 14, lx + 0.26, 1.22, 5.7);
@@ -927,6 +939,10 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   const armSign = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.32), new THREE.MeshBasicMaterial({ map: makePlateTexture('التسليح') }));
   armSign.position.set(4.2, 2.6, -1.5);
   ctx.group.add(armSign);
+  // First-aid box on the corridor-side wall of the armory.
+  b.box(new THREE.MeshStandardMaterial({ color: 0xece9e2, roughness: 0.8 }), 0.14, 0.32, 0.34, ax0 + 0.08, 1.6, -3.5);
+  b.box(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 }), 0.02, 0.2, 0.07, ax0 + 0.16, 1.6, -3.5);
+  b.box(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 }), 0.02, 0.07, 0.2, ax0 + 0.16, 1.6, -3.5);
 
   // Duty board in the cells room, on the corridor-side wall.
   const duty = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), new THREE.MeshBasicMaterial({ map: makeNoticeBoardTexture() }));
@@ -934,6 +950,11 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   duty.rotation.y = -Math.PI / 2;
   ctx.group.add(duty);
   b.box(woodMat, 0.03, 0.98, 1.48, cx1 - 0.015, 2.05, -1.7);
+
+  const wingClock = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), new THREE.MeshBasicMaterial({ map: makeClockTexture() }));
+  wingClock.position.set(cx1 - 0.03, 2.95, -2.7);
+  wingClock.rotation.y = -Math.PI / 2;
+  ctx.group.add(wingClock);
 
   // Weapon issue board in the armory, with its key row.
   const issue = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.8), new THREE.MeshBasicMaterial({ map: makeNoticeBoardTexture() }));
