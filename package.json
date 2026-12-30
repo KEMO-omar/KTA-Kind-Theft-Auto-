@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "tsc --noEmit",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
-    "dialogue:check": "esbuild src/dialogue/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/dialogue-check.mjs --log-level=warning && node node_modules/.cache/dialogue-check.mjs"
+    "dialogue:check": "esbuild src/dialogue/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/dialogue-check.mjs --log-level=warning && node node_modules/.cache/dialogue-check.mjs",
+    "cinema:check": "esbuild src/cinema/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/cinema-check.mjs --log-level=warning && node node_modules/.cache/cinema-check.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

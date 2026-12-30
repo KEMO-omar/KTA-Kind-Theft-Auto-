@@ -146,6 +146,10 @@ import {
 import { campaignMissionInfo, type CampaignGameplay, type CampaignMission } from '../data/campaignMission';
 import { dialogueForMission, missionIsUnlocked, resolveMissionGameplay } from '../dialogue/missions';
 import { openDialogue, type DialogueResult } from '../dialogue/bridge';
+import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
+import { buildFilm, type StageMap } from '../cinema/timeline';
+import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
+import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '../data/films';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
@@ -495,6 +499,13 @@ export class KtaGameEngine {
   private autoSaveTimer = 0;
   private lodUpdateTimer = 0;
   private paused = false;
+  // [cinema] The film in front of the current mission, if one is registered for
+  // it. While this is set the world is paused and the film owns the camera.
+  private film: BeforeMissionFilm | null = null;
+  /** The mission whose film just ended: its start is let through without a film. */
+  private filmBypass: string | null = null;
+  private filmUiClock = 0;
+  private filmLodClock = 0;
   private airTime = 0;
   private activeCheats = new Set<CheatId>();
   private chaosTimer = 0;
@@ -1653,6 +1664,9 @@ export class KtaGameEngine {
     this.keys.add(code);
 
     if (code === 'Escape' || code === 'KeyP') {
+      // A film owns the screen: the pause menu would hand the controls back
+      // half way through it.
+      if (this.film) return;
       this.onPauseRequest();
       return;
     }
@@ -2049,7 +2063,9 @@ export class KtaGameEngine {
     if (this.completedMissionIds.includes(missionId)) return;
     const spotId = this.missionStartSpotId(missionId);
     if (!spotId) return;
-    this.startMission(spotId);
+    // A resume is not a start: whether the film plays again here is the open
+    // question in `data/films/index.ts`, and this is the one place it is read.
+    this.startMission(spotId, { replayFilm: FILM_ON_RESUME });
     // The mission is back; put its clock and its checkpoints where the save left
     // them, so a reload costs the walk back, not the progress.
     const mission = this.activeMission as MissionInfo | null;
@@ -3811,6 +3827,181 @@ export class KtaGameEngine {
     }
   }
 
+  /**
+   * [cinema] The film in front of a mission.
+   *
+   * Returns true when a film exists for this mission and has taken over the
+   * screen. The mission is not started here and is not scheduled here: the film
+   * calls back when its own clock reaches the end of its last lane, and that
+   * finished event is what starts the mission. Nothing in this path counts down
+   * to a mission, which is the sequencing mistake the spec is blunt about.
+   *
+   * The film's cast is put in the world first, through the same
+   * `spawnStoryActor` a campaign scene uses, and through the same
+   * `campaignCastSpawned` set — so the mission that follows does not spawn a
+   * second Counsellor on the same square metre.
+   */
+  private startBeforeMissionFilm(missionId: string, allowFilm: boolean): boolean {
+    if (this.filmBypass === missionId) {
+      this.filmBypass = null;
+      return false;
+    }
+    if (!allowFilm || this.film) return false;
+    const definition = filmDefinitionForMission(missionId, this.storyChapter);
+    if (!definition) return false;
+
+    const stage: StageMap = {
+      // The player is a subject like any of the cast: a film can open on him
+      // wherever he stepped onto the ring.
+      player: {
+        pos: { x: this.getPlayerPosX(), y: this.playerY, z: this.getPlayerPosZ() },
+        yaw: this.playerYaw,
+      },
+    };
+    for (const actor of definition.cast) {
+      const spot = `${actor.key}@${actor.x},${actor.z}`;
+      if (!this.campaignCastSpawned.has(spot)) {
+        this.campaignCastSpawned.add(spot);
+        this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw);
+      }
+      stage[actor.key] = { pos: { x: actor.x, y: 0, z: actor.z }, yaw: actor.yaw };
+    }
+
+    const film = buildFilm(definition, stage);
+    const runner = new BeforeMissionFilm(film, this.filmHost(), (result) => {
+      this.film = null;
+      this.filmBypass = missionId;
+      closeCinema();
+      console.log(
+        '[cinema] finished',
+        JSON.stringify({ ...result, at: new Date().toISOString() }),
+      );
+      // The finished event is the only thing that starts the mission.
+      this.startMission(missionId);
+    });
+    this.film = runner;
+    this.filmUiClock = 0;
+    this.filmLodClock = 0;
+    // Whatever the game was saying a moment ago - the welcome line, a tip - is
+    // not part of the film, and the HUD steps out of the frame entirely.
+    this.subtitle = null;
+    this.subtitleTimer = 0;
+    this.bannerMessage = null;
+    this.bannerTimer = 0;
+    this.emitHud();
+    openCinema(
+      {
+        filmId: film.id,
+        missionId,
+        title: film.title,
+        locked: true,
+        line: null,
+        progress: 0,
+        canSkip: FILM_CAN_BE_SKIPPED,
+        elapsed: 0,
+        duration: Math.round(runner.duration * 100) / 100,
+      },
+      () => this.skipMissionFilm(),
+    );
+    runner.start();
+    console.log(
+      '[cinema] started',
+      JSON.stringify({ filmId: film.id, missionId, plannedSeconds: Math.round(runner.duration * 100) / 100 }),
+    );
+    return true;
+  }
+
+  /** One frame of the film: its clock, its camera, and the city drawn from it. */
+  private tickFilm(dt: number) {
+    const film = this.film;
+    if (!film) return;
+    film.tick(dt);
+    // The finished event may have run inside that tick, and the mission with it.
+    if (this.film !== film) return;
+
+    this.filmUiClock += dt;
+    if (this.filmUiClock >= 0.1) {
+      this.filmUiClock = 0;
+      patchCinema({
+        progress: film.progress,
+        elapsed: Math.round(film.elapsed * 100) / 100,
+        duration: Math.round(film.duration * 100) / 100,
+      });
+    }
+    // Nothing else is moving the LODs while the world is paused, and the film
+    // camera is now the eye the city is drawn from.
+    this.filmLodClock += dt;
+    if (this.filmLodClock >= 0.12) {
+      this.filmLodClock = 0;
+      this.updateLodAndFrustumCulling();
+    }
+  }
+
+  /**
+   * What the film needs from the game, and all it gets. Reuses what was already
+   * here: `setPaused` stops the world and takes the keys away, `VoicePlayer`
+   * plays the takes, and the camera is the game's own perspective camera.
+   */
+  private filmHost(): FilmHost {
+    return {
+      lock: () => this.setPaused(true),
+      unlock: () => this.setPaused(false),
+      setCamera: (sample) => {
+        if (!sample) return;
+        this.camera.position.set(sample.pos.x, sample.pos.y, sample.pos.z);
+        this.camera.lookAt(sample.look.x, sample.look.y, sample.look.z);
+        if (Math.abs(this.camera.fov - sample.fov) > 0.01) {
+          this.camera.fov = sample.fov;
+          this.camera.updateProjectionMatrix();
+        }
+      },
+      setLine: (line) => patchCinema({ line }),
+      playVoice: (voice) => this.voices.play(voice.character, voice.line),
+      stopVoice: () => this.voices.stop(),
+      music: (cue) => {
+        // The only instrument the game has today. A film's own music comes in
+        // through this same cue when there is any.
+        if (cue.kind === 'swell') soundEngine.playIntroTheme();
+      },
+      log: (event) => {
+        console.log('[cinema]', event.event, JSON.stringify({ at: event.at, ...event.detail }));
+      },
+    };
+  }
+
+  /**
+   * Cut the current film short.
+   *
+   * Whether a player may do this is Kareem's decision and is still open, so
+   * nothing calls this unless `FILM_CAN_BE_SKIPPED` is turned on in the film
+   * registry — at which point the overlay's skip control is already drawn and
+   * wired to this method.
+   */
+  public skipMissionFilm() {
+    this.film?.skip();
+  }
+
+  /** What the film is doing right now. For the debug frame and for tests. */
+  public get cinematic(): {
+    filmId: string;
+    elapsed: number;
+    duration: number;
+    progress: number;
+    locked: boolean;
+    line: string | null;
+  } | null {
+    const film = this.film;
+    if (!film) return null;
+    return {
+      filmId: film.film.id,
+      elapsed: Math.round(film.elapsed * 100) / 100,
+      duration: Math.round(film.duration * 100) / 100,
+      progress: film.progress,
+      locked: this.paused,
+      line: film.line?.text ?? null,
+    };
+  }
+
   /** Put one of the story cast in the world, wearing his own clothes. */
   private spawnStoryActor(key: string, x: number, z: number, yaw: number) {
     const look = CHARACTER_LOOKS[key];
@@ -4188,7 +4379,7 @@ export class KtaGameEngine {
     }
   }
 
-  private startMission(id: string) {
+  private startMission(id: string, options: { replayFilm?: boolean } = {}) {
     // Whatever the game was saying when it loaded - the welcome line, a tip -
     // comes down here. On a phone that bubble sits over the movement stick, and
     // a player who starts a mission straight after loading would be steering
@@ -4204,6 +4395,11 @@ export class KtaGameEngine {
       this.emitHud();
       return;
     }
+    // [cinema] The film in front of this mission, when one is registered. It
+    // returns true when it took over: the mission then waits for the film's own
+    // finished event, which calls back into this method with the film bypassed.
+    if (this.startBeforeMissionFilm(id, options.replayFilm !== false)) return;
+
     this.clearMissionMarkers();
     const partnerName = this.getPartnerName();
     const buddyName = this.getBuddyName();
@@ -4867,7 +5063,14 @@ export class KtaGameEngine {
   private startLoop() {
     const tick = () => {
       if (this.disposed) return;
-      const dt = Math.min(0.05, this.clock.getDelta());
+      const rawDt = this.clock.getDelta();
+      const dt = Math.min(0.05, rawDt);
+      // [cinema] A film runs on its own clock, which is why it is ticked outside
+      // the pause: the world is frozen for it, not with it. It follows the wall
+      // clock rather than the 1/20 s physics step, so a slow device plays the
+      // film slowly instead of stretching it to twice its length. The half-second
+      // cap is the floor: a stalled tab must not eat the film in one frame.
+      if (this.film) this.tickFilm(Math.min(1, rawDt));
       if (!this.paused) {
         this.update(dt);
       }
@@ -7065,12 +7268,17 @@ export class KtaGameEngine {
       blips,
       buildingsForMap: this.city.buildings,
       isWasted: this.isWasted,
+      cinematic: this.film !== null,
       stats: { ...this.stats },
     });
   }
 
   public dispose() {
     this.disposed = true;
+    // A film that is on screen when the view goes away must not leave the
+    // overlay up or a voice playing.
+    this.film = null;
+    closeCinema();
     this.triggerAutoSave();
     cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
