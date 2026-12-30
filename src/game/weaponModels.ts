@@ -37,6 +37,28 @@ export interface WeaponAnimator {
   current: string;
 }
 
+/**
+ * The weapon GLBs each ship one animation track whose target property is literally
+ * "undefined", an exporter artefact: three.js warns on every bind, 407 console
+ * errors on load across the eight files. A track is kept only when it names a
+ * property that really exists on the object it targets, so this covers any weapon
+ * added later without touching the assets.
+ *
+ * A clip that loses tracks is kept, minus the bad ones, rather than dropped: its
+ * action then never binds, and the weapon still reports the clip by name.
+ */
+function sanitizeClip(clip: THREE.AnimationClip, root: THREE.Object3D): THREE.AnimationClip {
+  const tracks = clip.tracks.filter((track) => {
+    const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+    if (!parsed.propertyName || parsed.propertyName === 'undefined') return false;
+    const node = parsed.nodeName ? THREE.PropertyBinding.findNode(root, parsed.nodeName) : root;
+    if (!node) return false;
+    return parsed.propertyName in node;
+  });
+  if (tracks.length === clip.tracks.length) return clip;
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
 const cache = new Map<WeaponModelId, Promise<LoadedWeapon>>();
 const loader = new GLTFLoader();
 const animators = new Set<WeaponAnimator>();
@@ -62,7 +84,8 @@ function loadWeapon(id: WeaponModelId): Promise<LoadedWeapon> {
             mat.envMapIntensity = 0.9;
           }
         });
-        resolve({ scene, clips: gltf.animations ?? [] });
+        const clips = (gltf.animations ?? []).map((clip) => sanitizeClip(clip, scene));
+        resolve({ scene, clips });
       },
       undefined,
       (err) => reject(err),
