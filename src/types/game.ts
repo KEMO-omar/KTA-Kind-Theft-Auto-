@@ -183,6 +183,8 @@ export interface HudSnapshot {
   blips: MinimapBlip[];
   buildingsForMap: Array<{ x: number; z: number; w: number; d: number; isHouse?: boolean }>;
   isWasted: boolean;
+  /** True while a mission film is on screen: the game HUD steps out of it. */
+  cinematic: boolean;
   stats: {
     missionsDone: number;
     carsDriven: number;

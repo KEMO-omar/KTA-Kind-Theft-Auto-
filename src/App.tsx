@@ -6,6 +6,7 @@ import { GameHud } from './components/GameHud';
 import { PauseMenu } from './components/PauseMenu';
 import { CheatModal } from './components/CheatModal';
 import { DialogueOverlay } from './components/DialogueOverlay';
+import { CinematicOverlay } from './components/CinematicOverlay';
 import { KtaGameEngine } from './game/engine';
 import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
 
@@ -189,6 +190,9 @@ export function App() {
 
       {/* Mission dialogue: plays over the paused game, owns its own input. */}
       <DialogueOverlay language={language} />
+
+      {/* The film in front of a mission: bars, the line, and the control lock. */}
+      <CinematicOverlay language={language} />
 
       {paused && hud && (
         <PauseMenu

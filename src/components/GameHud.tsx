@@ -139,6 +139,9 @@ export const GameHud: React.FC<GameHudProps> = ({
     return { x: aimScreenX, y: below, above: false };
   })();
 
+  // A film owns the screen: no health bar, no stick, no mission prompt.
+  if (hud.cinematic) return null;
+
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5">
       {/* The radar, on the physical left edge in both directions: under the
