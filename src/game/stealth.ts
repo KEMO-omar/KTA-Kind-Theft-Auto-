@@ -244,7 +244,7 @@ export function createConeMesh(vision: VisionConfig, color = 0xfbbf24): THREE.Me
   const mat = new THREE.MeshBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.3,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -260,7 +260,9 @@ export function updateConeMesh(mesh: THREE.Mesh, guard: GuardSight, groundY: num
   mesh.rotation.z = -guard.yaw + Math.PI;
   const mat = mesh.material as THREE.MeshBasicMaterial;
   const level = guard.detection;
-  mat.opacity = 0.14 + level * 0.4;
+  // Bright enough to read on a dark floor: at 0.14 the cone was there and
+  // invisible, which is the same as not telegraphing anything.
+  mat.opacity = 0.3 + level * 0.4;
   mat.color.setHex(level > 0.85 ? 0xef4444 : level > 0.35 ? 0xf97316 : 0xfbbf24);
 }
 
