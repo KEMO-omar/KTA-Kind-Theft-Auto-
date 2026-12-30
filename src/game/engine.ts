@@ -192,6 +192,8 @@ import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
 import { MISSION_02 } from '../data/mission02PrintWorksCameras';
 import { MISSION_05 } from '../data/mission05ClearTheNeighbourhood';
 import { MISSION_06 } from '../data/mission06PrintWorksDoor';
+import { MISSION_07 } from '../data/mission07BigBilal';
+import { MISSION_08 } from '../data/mission08TheirMoney';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
@@ -2338,8 +2340,10 @@ export class KtaGameEngine {
   /**
    * Which marker starts a mission, given the id the mission runs under.
    *
-   * The two are not the same thing: a story chapter runs as 'story-1', 'sweep'
-   * or 'story-3', and every one of them is started from the story marker. This
+   * The two are not the same thing: a story chapter runs as 'story-1',
+   * 'story-2' or 'story-3', and every one of them is started from the story
+   * marker. Chapter 2 used to run as 'sweep', which is also a ring's id, so
+   * finishing the chapter marked the ring done. This
    * used to be assumed identical, which is why a reload silently dropped the
    * mission: the lookup found no marker with the mission's id and gave up.
    */
@@ -2348,7 +2352,7 @@ export class KtaGameEngine {
     // happens to be nearest: the rings carry their own unlock rules, and one of
     // them (the old town's return marker) is locked until chapter 1 is done.
     // Resuming through it would refuse the mission the player was already in.
-    if (missionId === 'story-1' || missionId === 'story-3' || missionId === 'sweep') return 'story';
+    if (missionId === 'story-1' || missionId === 'story-2' || missionId === 'story-3') return 'story';
     const spots = this.city?.missionSpots ?? [];
     return spots.some((m) => m.id === missionId) ? missionId : null;
   }
@@ -3734,12 +3738,15 @@ export class KtaGameEngine {
       });
 
       const mission = this.activeMission;
-      const countsForSweep = Boolean(mission && (mission.id === 'sweep' || mission.id === 'coop-hack') && ped.isHostile);
+      const countsForSweep = Boolean(
+        mission && (mission.id === 'sweep' || mission.id === 'story-2' || mission.id === 'coop-hack') && ped.isHostile,
+      );
       const countsForCampaign = this.campaignFightActive && ped.isHostile && this.campaignGuards.has(ped);
       if (mission && (countsForSweep || countsForCampaign)) {
         mission.progress += 1;
         if (mission.progress >= mission.total) {
-          this.completeMission();
+          if (countsForCampaign) this.finishCampaignStage();
+          else this.completeMission();
         }
       }
     } else {
@@ -4126,6 +4133,9 @@ export class KtaGameEngine {
     const pz = this.getPlayerPosZ();
     for (const m of this.city.missionSpots) {
       if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+      // A ring drawn on a roof is only offered at roof height: standing in the
+      // room eight metres under it is not standing on it.
+      if (m.y !== undefined && Math.abs(m.y - this.playerY) > 3) continue;
       if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
         this.startMission(m.id);
         return;
@@ -4313,7 +4323,7 @@ export class KtaGameEngine {
   }
 
   /** Put one of the story cast in the world, wearing his own clothes. */
-  private spawnStoryActor(key: string, x: number, z: number, yaw: number) {
+  private spawnStoryActor(key: string, x: number, z: number, yaw: number, y = 0) {
     const look = CHARACTER_LOOKS[key];
     if (!look) return;
     const rig = createCharacterMesh({
@@ -4325,7 +4335,9 @@ export class KtaGameEngine {
       sunglasses: false,
       castShadow: true,
     });
-    rig.group.position.set(x, 0, z);
+    // The height is the scene's: a story actor on a roof stands on the roof,
+    // and every actor before this one is on the street at 0.
+    rig.group.position.set(x, y, z);
     rig.group.rotation.y = yaw;
     this.scene.add(rig.group);
     this.attachNpcModel(rig, look.modelId, look.height, undefined, look);
@@ -4403,7 +4415,7 @@ export class KtaGameEngine {
       const spot = `${actor.key}@${actor.x},${actor.z}`;
       if (this.campaignCastSpawned.has(spot)) return;
       this.campaignCastSpawned.add(spot);
-      this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw);
+      this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw, actor.y);
     });
     const ctx = { characterId: this.character.id };
     const lines = mission.lines(ctx);
@@ -4495,6 +4507,10 @@ export class KtaGameEngine {
         isHostile: true,
         nearX: fight.hostiles.x + (Math.random() - 0.5) * fight.hostiles.spread,
         nearZ: fight.hostiles.z + (Math.random() - 0.5) * fight.hostiles.spread,
+        // A roof fight spawns on the deck; a street fight leaves the height at
+        // the pavement, which is what every mission before this one did.
+        ...(fight.hostiles.y === undefined ? {} : { nearY: fight.hostiles.y }),
+        ...(fight.hostiles.stationed ? { stationed: true } : {}),
       });
       this.campaignGuards.add(guard);
     }
@@ -4625,6 +4641,102 @@ export class KtaGameEngine {
       this.emitHud();
     }, 800);
     return true;
+  }
+
+  /**
+   * A campaign stage is done: play the next stage's scene and start its play, or
+   * end the mission when the mission has no next stage.
+   *
+   * A mission written as scene, fight, scene, run, scene is one mission, and the
+   * document's 07 and 08 are written exactly that way. Nothing here invents a
+   * new mission type: the next stage is the same `CampaignGameplay` the first one
+   * was, started by the same `beginCampaignFight`.
+   */
+  private finishCampaignStage() {
+    const next = this.activeCampaignGameplay?.then;
+    if (!this.activeCampaign || !next) {
+      this.completeMission();
+      return;
+    }
+    // The stage's world goes with it: its guards, its markers, its clock.
+    this.campaignFightActive = false;
+    this.campaignHold = null;
+    this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignWitnesses = null;
+    this.campaignDeliveryVehicle = null;
+    this.campaignGuards.clear();
+    this.clearMissionMarkers();
+    this.missionCheckpointsDone = 0;
+    this.missionCheckpointsTotal = 0;
+    this.activeCampaignGameplay = next.play ?? null;
+    // Mission 8: the three stars arrive the moment the bag leaves the ground,
+    // which is the line the scene is written around.
+    if (next.wantedStars) this.addWanted(next.wantedStars);
+    if (next.scene?.length) {
+      this.playCampaignStageScene(next.scene);
+      return;
+    }
+    this.continueCampaignStage();
+  }
+
+  /** How many mid-mission scenes this run has opened, for their script ids. */
+  private campaignStageSceneCount = 0;
+
+  /**
+   * A scene in the middle of a mission. It plays over a paused world exactly like
+   * the opening scene, and when it ends the next stage starts.
+   */
+  private playCampaignStageScene(lines: ScriptLine[]) {
+    const mission = this.activeCampaign;
+    if (!mission) {
+      this.completeMission();
+      return;
+    }
+    this.campaignStageSceneCount += 1;
+    const script = scriptFromLines(`${mission.id}-stage-${this.campaignStageSceneCount}`, mission, lines);
+    if (!script) {
+      this.continueCampaignStage();
+      return;
+    }
+    registerDialogueScript(script);
+    this.setPaused(true);
+    const openedId = script.id;
+    let continued = false;
+    openDialogue(
+      { scriptId: openedId, missionId: mission.id, context: { player: this.character.id } },
+      () => {
+        if (continued) return;
+        continued = true;
+        this.setPaused(false);
+        this.continueCampaignStage();
+      },
+    );
+    this.emitHud();
+    // Same guard as the opening scene: a paused world with nothing to read is
+    // worse than subtitles, so the flat path takes over if the overlay is blind.
+    window.setTimeout(() => {
+      if (continued || this.disposed) return;
+      if (currentDialogue()?.scriptId !== openedId) return;
+      if (dialogueIsMounted(openedId)) return;
+      console.warn('[dialogue] stage overlay did not draw', openedId, '- falling back to subtitles');
+      discardDialogue();
+      continued = true;
+      this.setPaused(false);
+      // The flat scene ends by starting the next stage's fight, or the mission.
+      this.startStoryScene([...lines]);
+      this.emitHud();
+    }, 800);
+  }
+
+  /** After a stage's scene: the next stage's play, or the end of the mission. */
+  private continueCampaignStage() {
+    if (!this.activeMission) return;
+    if (this.activeCampaignGameplay) {
+      this.beginCampaignFight(this.activeCampaignGameplay);
+      return;
+    }
+    this.completeMission();
   }
 
   /** [dialogue-hook] The player is done reading: run the fight the choices chose. */
@@ -4951,7 +5063,9 @@ export class KtaGameEngine {
           });
         }
         this.activeMission = {
-          id: 'sweep',
+          // Its own id, not 'sweep': that string is the Neighborhood Sweep
+          // ring's, and a chapter that runs under it marks the ring done.
+          id: 'story-2',
           isStory: true,
           title: { en: `Chapter 2: Protect ${partnerName}`, ar: `القصة 2: احمي ${partnerName}` },
           objective: { en: 'Defeat the 5 rival gang ambushers!', ar: 'خلّص على الـ 5 بلطجية اللي محاصرين الكافيه!' },
@@ -5018,6 +5132,16 @@ export class KtaGameEngine {
 
     if (id === MISSION_06.id) {
       this.startCampaignMission(MISSION_06);
+      return;
+    }
+
+    if (id === MISSION_07.id) {
+      this.startCampaignMission(MISSION_07);
+      return;
+    }
+
+    if (id === MISSION_08.id) {
+      this.startCampaignMission(MISSION_08);
       return;
     }
 
@@ -7116,7 +7240,12 @@ export class KtaGameEngine {
         ((ped.isPolice && this.wantedStars > 0 && dToPlayer < 34) ||
           (ped.isHostile &&
             dToPlayer < 24 &&
-            (this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack' || this.wantedStars > 0))) &&
+            (this.activeMission?.id === 'sweep' ||
+              this.activeMission?.id === 'story-2' ||
+              this.activeMission?.id === 'coop-hack' ||
+              // Opt-in: a campaign stage whose hostiles are written to shoot.
+              Boolean(this.campaignFightActive && this.activeCampaignGameplay?.hostiles?.fire) ||
+              this.wantedStars > 0))) &&
         this.hasClearShot(ped.x, ped.y + 1.32, ped.z, px, py + 1.1, pz);
 
       // Stand down out of the gun pose once the ped stops shooting.
@@ -7439,7 +7568,7 @@ export class KtaGameEngine {
         const r = this.campaignReach;
         const dy = Math.abs(this.playerY - (r.y ?? 0));
         if (Math.hypot(px - r.x, pz - r.z) < (r.radius ?? 5) && dy < 3.5) {
-          this.completeMission();
+          this.finishCampaignStage();
           return;
         }
       }
@@ -7461,7 +7590,7 @@ export class KtaGameEngine {
         if (Math.hypot(px - h.x, pz - h.z) < h.radius) {
           this.activeMission.timeLeft -= dt;
           if (this.activeMission.timeLeft <= 0) {
-            this.completeMission();
+            this.finishCampaignStage();
             return;
           }
         } else if (this.activeMission.timeLeft < h.seconds) {
@@ -7509,7 +7638,7 @@ export class KtaGameEngine {
             this.triggerAutoSave();
             soundEngine.playAction('pickup');
             if (this.missionCheckpointsDone >= this.missionCheckpointsTotal) {
-              this.completeMission();
+              this.finishCampaignStage();
             } else {
               this.missionTargets[this.missionCheckpointsDone].marker.visible = true;
             }
@@ -7569,7 +7698,7 @@ export class KtaGameEngine {
     mission.progress += 1;
     soundEngine.playAction('pickup');
     this.triggerAutoSave();
-    if (mission.progress >= mission.total) this.completeMission();
+    if (mission.progress >= mission.total) this.finishCampaignStage();
   }
 
   private updateWantedSystem(dt: number) {

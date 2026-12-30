@@ -57,10 +57,12 @@ export const MISSION_PREREQUISITE: Record<string, string> = {
   'who-heard-what': 'fast-delivery',
   'neighbourhood-clear': 'who-heard-what',
   'print-works-door': 'neighbourhood-clear',
-  // 09 closes behind 06, so the campaign is one chain end to end rather than a
-  // set of rings: prelude -> 01 -> 02 -> 03 -> 04 -> 05 -> 06 -> 09 -> 10 ->
-  // 11 -> 12. Missions 07 and 08 are not in the build, so 09 follows 06.
-  'name-in-file': 'print-works-door',
+  // 07 and 08 stand between 06 and 09 now that they are in the build, so the
+  // chain is one run end to end: prelude -> 01 -> 02 -> 03 -> 04 -> 05 -> 06 ->
+  // 07 -> 08 -> 09 -> 10 -> 11 -> 12.
+  'big-bilal': 'print-works-door',
+  'their-money': 'big-bilal',
+  'name-in-file': 'their-money',
   'tower-keeper': 'name-in-file',
   'haj-selim': 'tower-keeper',
   'second-pulse': 'haj-selim',

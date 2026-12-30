@@ -13,6 +13,8 @@ import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
 import { MISSION_02 } from '../data/mission02PrintWorksCameras';
 import { MISSION_05 } from '../data/mission05ClearTheNeighbourhood';
 import { MISSION_06 } from '../data/mission06PrintWorksDoor';
+import { MISSION_07 } from '../data/mission07BigBilal';
+import { MISSION_08 } from '../data/mission08TheirMoney';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
@@ -282,6 +284,8 @@ export interface MissionSpot {
   description: { en: string; ar: string };
   x: number;
   z: number;
+  /** Ring height, for a mission whose ring stands on a roof. Ground by default. */
+  y?: number;
   reward: number;
   color: number;
   isStory?: boolean;
@@ -3616,6 +3620,8 @@ export async function buildCityWorld(
     // prerequisite is in MISSION_PREREQUISITE, not here.
     MISSION_05.spot,
     MISSION_06.spot,
+    MISSION_07.spot,
+    MISSION_08.spot,
     MISSION_10.spot,
     MISSION_11.spot,
     MISSION_12.spot,
@@ -3637,7 +3643,9 @@ export async function buildCityWorld(
     );
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
     ringMesh.rotation.x = -Math.PI / 2;
-    ringMesh.position.set(mc.x, 0.14, mc.z);
+    // A roof ring is drawn on its roof: the height travels with the spot, and
+    // the engine only offers the mission at that height.
+    ringMesh.position.set(mc.x, (mc.y ?? 0) + 0.14, mc.z);
     scene.add(ringMesh);
     missionSpots.push({ ...mc, ringMesh });
   });

@@ -38,8 +38,25 @@ export interface CampaignMission {
 export interface CampaignGameplay {
   /** Shown as the objective once the scene ends. */
   objective: { en: string; ar: string };
-  /** Armed hostiles to take down, placed around a point in the world. */
-  hostiles?: { count: number; x: number; z: number; spread: number };
+  /**
+   * Armed hostiles to take down, placed around a point in the world.
+   *
+   * `y` is the height they stand at: a roof fight has to spawn on the deck, not
+   * on the pavement eight metres under it, and the walker settles a spawn on the
+   * surface it is given. `stationed` keeps them where the mission put them, so a
+   * crew on a roof does not wander off the edge. `fire` makes them shoot back;
+   * campaign guards have never fired, so it is opt-in per mission rather than a
+   * change to every fight already in the campaign.
+   */
+  hostiles?: {
+    count: number;
+    x: number;
+    z: number;
+    spread: number;
+    y?: number;
+    stationed?: boolean;
+    fire?: boolean;
+  };
   /** Or: a place the player has to get to before the clock runs out. */
   reach?: { x: number; z: number; y?: number; radius?: number };
   /**
@@ -79,6 +96,16 @@ export interface CampaignGameplay {
   timeLimit?: number;
   /** Said on the banner when the fight starts. */
   startBanner?: { en: string; ar: string };
+  /**
+   * What happens when this stage is done, instead of the mission ending.
+   *
+   * A mission written as scene, fight, scene, run, scene is one mission, not
+   * three: `then` is the next stage. Its `scene` plays first, then `play` starts,
+   * and a stage with no `play` ends the mission after its scene. `wantedStars`
+   * is put on the player at the moment the stage ends - mission 8's three stars
+   * arrive when the bag is lifted, which is exactly where the escape begins.
+   */
+  then?: { scene?: ScriptLine[]; play?: CampaignGameplay; wantedStars?: number };
 }
 
 /** One place in a run's checkpoint sequence. */
@@ -133,6 +160,12 @@ export interface CampaignSpot {
   description: { en: string; ar: string };
   x: number;
   z: number;
+  /**
+   * Height of the ring, for a mission that starts on a roof. The ring is drawn
+   * here, and the mission only starts when the player is at this height too:
+   * without that, a ring on a roof starts from the room eight metres under it.
+   */
+  y?: number;
   reward: number;
   color: number;
 }
@@ -142,6 +175,8 @@ export interface CampaignCast {
   key: string;
   x: number;
   z: number;
+  /** Height he stands at, for a scene that plays on a roof. Ground by default. */
+  y?: number;
   yaw: number;
 }
 
