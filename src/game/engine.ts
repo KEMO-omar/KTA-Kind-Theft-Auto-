@@ -3467,7 +3467,7 @@ export class KtaGameEngine {
           id: 'sweep',
           isStory: true,
           title: { en: `Chapter 2: Protect ${partnerName}`, ar: `القصة 2: احمي ${partnerName}` },
-          objective: { en: 'Defeat the 5 rival gang ambushers!', ar: 'اتعامل مع الـ 5 بلطجية اللي محاصرين الكافيه!' },
+          objective: { en: 'Defeat the 5 rival gang ambushers!', ar: 'خلّص على الـ 5 بلطجية اللي محاصرين الكافيه!' },
           progress: 0,
           total: 5,
           timeLeft: 95,
@@ -3623,7 +3623,7 @@ export class KtaGameEngine {
       this.activeMission = {
         id,
         title: { en: 'Neighborhood Sweep', ar: 'تطهير الحارة' },
-        objective: { en: 'Take out 5 armed gang troublemakers', ar: 'اتعامل مع 5 من العصابة المسلحة' },
+        objective: { en: 'Take out 5 armed gang troublemakers', ar: 'خلّص على 5 من العصابة المسلحة' },
         progress: 0,
         total: 5,
         timeLeft: 85,

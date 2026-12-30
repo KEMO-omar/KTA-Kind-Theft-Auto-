@@ -129,7 +129,7 @@ export const MISSION_10: CampaignMission = {
   gameplay: {
     objective: {
       en: 'Take down the six guards holding the tower gate',
-      ar: 'اتعامل مع الستة حرس اللي واقفين على بوابة البرج',
+      ar: 'خلّص على الستة حرس اللي واقفين على بوابة البرج',
     },
     hostiles: { count: 6, x: 279, z: -84, spread: 20 },
     timeLimit: 120,

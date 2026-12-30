@@ -842,6 +842,79 @@ export function buildCityWorld(
   exitGlow.position.set(-82.4, 2.4, 23.65);
   scene.add(exitGlow);
 
+  // The hospital itself. The ward and the corridor were surfaces with nothing
+  // around them, so from the street there was no building and from the ward
+  // there was no inside. This is the shell: a south facade on the street with
+  // the ward's own window in it, side and back walls, and a roof, so the ward
+  // and the corridor are rooms in a hospital and not a platform in the sky.
+  const hospWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xdfe6e2, roughness: 0.88 }));
+  const hospTrimMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.8 }));
+  const hospGlassMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xbcd6de, emissive: 0x8fb8c4, emissiveIntensity: 0.18, roughness: 0.25, metalness: 0.1 }),
+  );
+  const hospSignMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const hospH = 8.6;
+  const shellWall = (w: number, h: number, d: number, x: number, y: number, z: number, mat = hospWallMat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  };
+  // South facade on the street, in two runs either side of the ward's window.
+  shellWall(5.5, hospH, 0.4, -89.25, hospH / 2 + 0.2, 12.0);
+  shellWall(5.5, hospH, 0.4, -78.75, hospH / 2 + 0.2, 12.0);
+  shellWall(5.0, hospH, 0.4, -84, hospH / 2 + 0.2, 12.0); // behind the ward, closes the gap above it
+  // Side and back walls.
+  shellWall(0.4, hospH, 24, -92, hospH / 2 + 0.2, 24);
+  shellWall(0.4, hospH, 24, -76, hospH / 2 + 0.2, 24);
+  shellWall(16.4, hospH, 0.4, -84, hospH / 2 + 0.2, 36);
+  // Roof, and a parapet so the edge reads as a building and not a cut plane.
+  const hospRoof = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.3, 24.4), hospTrimMat);
+  hospRoof.position.set(-84, hospH + 0.2, 24);
+  hospRoof.castShadow = true;
+  scene.add(hospRoof);
+  shellWall(16.6, 0.5, 0.3, -84, hospH + 0.55, 12.1, hospTrimMat);
+  shellWall(16.6, 0.5, 0.3, -84, hospH + 0.55, 35.9, hospTrimMat);
+  // Window bands on the street facade, clear of the ward's own window.
+  [-89.3, -78.7].forEach((wx) => {
+    [2.2, 4.4, 6.6].forEach((wy) => {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.1), hospGlassMat);
+      win.position.set(wx, wy, 11.78);
+      win.rotation.y = Math.PI;
+      scene.add(win);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.12, 0.16), hospTrimMat);
+      sill.position.set(wx, wy - 0.62, 11.8);
+      scene.add(sill);
+    });
+  });
+  // The entrance: doors, canopy and a lit sign, on the street side.
+  const doorMat2 = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2b3644, roughness: 0.4, metalness: 0.3 }));
+  [-80.9, -79.5].forEach((dx) => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 0.12), hospGlassMat);
+    leaf.position.set(dx, 1.5, 11.76);
+    scene.add(leaf);
+  });
+  const doorJambs = new THREE.Mesh(new THREE.BoxGeometry(4.0, 3.2, 0.2), doorMat2);
+  doorJambs.position.set(-80.2, 1.6, 11.72);
+  scene.add(doorJambs);
+  const canopy2 = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.22, 2.6), hospTrimMat);
+  canopy2.position.set(-80.2, 3.5, 10.6);
+  canopy2.castShadow = true;
+  scene.add(canopy2);
+  const hospSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.6), hospSignMat);
+  hospSign.position.set(-80.2, 3.05, 11.7);
+  hospSign.rotation.y = Math.PI;
+  scene.add(hospSign);
+  const hospSignLight = new THREE.PointLight(0xffe4e6, 60, 12, 2);
+  hospSignLight.position.set(-80.2, 3.2, 10.2);
+  scene.add(hospSignLight);
+  // An ambulance bay stripe and a ramp so the doors read as a way in.
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 2.2), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.9 })));
+  ramp.position.set(-80.2, 0.28, 10.9);
+  scene.add(ramp);
+
   // Palm Island Houses + Egyptian Flag + Stunt Ramps
   [-28, 28].forEach((vz, vIdx) => {
     const houseLod = createHouseLOD(textures.houseWall, textures.roofTile, vIdx === 0 ? 0xfef3c7 : 0xd1fae5, true, pool);
@@ -2363,7 +2436,7 @@ export function buildCityWorld(
     {
       id: 'sweep',
       title: { en: 'Neighborhood Sweep', ar: 'تطهير الحارة' },
-      description: { en: 'Take out 5 armed gang troublemakers in the city!', ar: 'اتعامل مع 5 من بلطجية الشوارع المسلحين!' },
+      description: { en: 'Take out 5 armed gang troublemakers in the city!', ar: 'خلّص على 5 من بلطجية الشوارع المسلحين!' },
       x: -28,
       z: -12,
       reward: 1100,
