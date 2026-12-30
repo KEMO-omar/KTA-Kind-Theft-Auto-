@@ -320,6 +320,23 @@ interface PooledShockwave {
   maxRadius: number;
 }
 
+/**
+ * DEV-only input-latency probe.
+ *
+ * `pendingAt` is stamped in the pointer handler that turns a drag into
+ * cameraOrbitYaw, and cleared on the first frame that draws after it, so the
+ * recorded number is the game's own touch-to-visible delay rather than a
+ * harness polling the page from outside. `import.meta.env.DEV` is a literal
+ * false in a production build, so the whole object and every branch that reads
+ * it are folded out of the shipped bundle; verify with
+ * `grep -c __ktaTouchLatency dist/assets/*.js`, which must be 0.
+ */
+const devTouchProbe: { pendingAt: number | null; latencies: number[] } | null =
+  import.meta.env.DEV ? { pendingAt: null, latencies: [] } : null;
+if (devTouchProbe) {
+  (window as unknown as { __ktaTouchLatency: typeof devTouchProbe }).__ktaTouchLatency = devTouchProbe;
+}
+
 const VEHICLE_NAMES: Record<VehicleKind, { en: string; ar: string }> = {
   sports: { en: 'Veloce GT', ar: 'سبورت فيلوتشي GT' },
   muscle: { en: 'Dominator V8', ar: 'دومينيتور V8' },
@@ -2047,6 +2064,7 @@ export class KtaGameEngine {
     } else {
       const sens = this.isAimActive() ? 0.0052 : 0.0082;
       this.cameraOrbitYaw -= dx * sens;
+      if (devTouchProbe) devTouchProbe.pendingAt = performance.now();
       this.onFootCamOverride = 1.6;
       this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * (sens * 0.55), -0.95, 0.95);
     }
@@ -6321,6 +6339,11 @@ export class KtaGameEngine {
 
   private updateLodAndFrustumCulling() {
     this.camera.updateMatrixWorld();
+    if (devTouchProbe && devTouchProbe.pendingAt !== null) {
+      devTouchProbe.latencies.push(Math.round(performance.now() - devTouchProbe.pendingAt));
+      if (devTouchProbe.latencies.length > 240) devTouchProbe.latencies.shift();
+      devTouchProbe.pendingAt = null;
+    }
     _projScreenMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_projScreenMatrix);
 
