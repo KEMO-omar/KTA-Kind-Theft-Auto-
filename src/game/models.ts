@@ -657,6 +657,363 @@ export function createVehicleMesh(
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // Street traffic that is not a sports car. Cairo's streets are mostly small
+  // hatchbacks, pickups with a load in the bed, minibuses packed with people and
+  // tuk-tuks weaving between them, so those are the shapes the city was missing.
+  // ---------------------------------------------------------------------------
+  if (kind === 'hatch') {
+    const bodyW = 1.76;
+    const bodyL = 3.66;
+    const bodyH = 0.6;
+    const chassisY = 0.54;
+
+    const chassis = new THREE.Mesh(
+      taperBox(new THREE.BoxGeometry(bodyW, bodyH, bodyL), { topX: 0.95, topZ: 0.95, bottomX: 0.9 }),
+      bodyMat,
+    );
+    chassis.position.y = chassisY;
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    group.add(chassis);
+
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.99, bodyH * 0.3, bodyL * 0.95), sillMat);
+    sill.position.set(0, chassisY - bodyH * 0.42, 0);
+    group.add(sill);
+
+    // One tall box for the cabin, chopped at the back: that silhouette is what
+    // makes a hatchback read as a hatchback and not as a short saloon.
+    const cabin = new THREE.Mesh(
+      taperBox(new THREE.BoxGeometry(bodyW * 0.9, 0.76, bodyL * 0.58), {
+        topX: 0.9,
+        topZ: 0.8,
+        topShiftZ: -0.08,
+      }),
+      bodyMat,
+    );
+    cabin.position.set(0, chassisY + bodyH * 0.5 + 0.36, -bodyL * 0.06);
+    cabin.castShadow = true;
+    group.add(cabin);
+
+    const glassBand = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.93, 0.36, bodyL * 0.56), glassMat);
+    glassBand.position.set(0, chassisY + bodyH * 0.5 + 0.42, -bodyL * 0.06);
+    group.add(glassBand);
+
+    const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.96, 0.24, 0.2), sillMat);
+    frontBumper.position.set(0, chassisY - bodyH * 0.28, bodyL * 0.5 - 0.02);
+    const rearBumper = frontBumper.clone();
+    rearBumper.position.z = -bodyL * 0.5 + 0.02;
+    group.add(frontBumper, rearBumper);
+
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.1), headlights);
+    hl.position.set(bodyW * 0.3, chassisY + 0.04, bodyL * 0.5 - 0.03);
+    const hl2 = hl.clone();
+    hl2.position.x = -bodyW * 0.3;
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.08), taillights);
+    tl.position.set(bodyW * 0.34, chassisY + 0.16, -bodyL * 0.5 + 0.01);
+    const tl2 = tl.clone();
+    tl2.position.x = -bodyW * 0.34;
+    group.add(hl, hl2, tl, tl2);
+
+    const wheelR = 0.31;
+    const wheels: THREE.Group[] = [];
+    const frontSteerPivots: THREE.Group[] = [];
+    [
+      { x: -bodyW * 0.52, z: bodyL * 0.31, front: true },
+      { x: bodyW * 0.52, z: bodyL * 0.31, front: true },
+      { x: -bodyW * 0.52, z: -bodyL * 0.31, front: false },
+      { x: bodyW * 0.52, z: -bodyL * 0.31, front: false },
+    ].forEach((pos) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(pos.x, wheelR, pos.z);
+      const w = makeWheel(wheelR, 0.22, pool);
+      pivot.add(w);
+      group.add(pivot);
+      wheels.push(w);
+      if (pos.front) frontSteerPivots.push(pivot);
+    });
+
+    const driverMount = new THREE.Group();
+    driverMount.position.set(bodyW * 0.24, chassisY - 0.5, cabin.position.z + 0.05);
+    const passengerMount = new THREE.Group();
+    passengerMount.position.set(-bodyW * 0.24, chassisY - 0.5, cabin.position.z + 0.05);
+    group.add(driverMount, passengerMount);
+    group.add(createContactShadow(bodyW * 0.62, bodyL * 0.55, pool));
+
+    return {
+      group,
+      wheels,
+      frontSteerPivots,
+      headlights,
+      taillights,
+      bodyMat,
+      driverMount,
+      passengerMount,
+    };
+  }
+
+  if (kind === 'pickup') {
+    const bodyW = 2.08;
+    const bodyL = 5.24;
+    const bodyH = 0.66;
+    const chassisY = 0.72;
+
+    const chassis = new THREE.Mesh(
+      taperBox(new THREE.BoxGeometry(bodyW, bodyH, bodyL), { topX: 0.96, topZ: 0.98, bottomX: 0.9 }),
+      bodyMat,
+    );
+    chassis.position.y = chassisY;
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    group.add(chassis);
+
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.99, bodyH * 0.34, bodyL * 0.94), sillMat);
+    sill.position.set(0, chassisY - bodyH * 0.44, 0);
+    group.add(sill);
+
+    // Cab forward, bed behind: the load bed is open, with three walls and a
+    // floor, so a pickup reads from above as well as from the side.
+    const cab = new THREE.Mesh(
+      taperBox(new THREE.BoxGeometry(bodyW * 0.94, 0.8, bodyL * 0.3), { topX: 0.92, topZ: 0.86 }),
+      bodyMat,
+    );
+    cab.position.set(0, chassisY + bodyH * 0.5 + 0.38, bodyL * 0.16);
+    cab.castShadow = true;
+    group.add(cab);
+
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.9, 0.36, bodyL * 0.28), glassMat);
+    cabGlass.position.set(0, chassisY + bodyH * 0.5 + 0.44, bodyL * 0.16);
+    group.add(cabGlass);
+
+    const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.9, 0.08, bodyL * 0.42), sillMat);
+    bedFloor.position.set(0, chassisY + bodyH * 0.5 + 0.06, -bodyL * 0.24);
+    group.add(bedFloor);
+    [-1, 1].forEach((sx) => {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, bodyL * 0.42), bodyMat);
+      wall.position.set(sx * bodyW * 0.45, chassisY + bodyH * 0.5 + 0.27, -bodyL * 0.24);
+      group.add(wall);
+    });
+    const tailgate = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.9, 0.42, 0.08), bodyMat);
+    tailgate.position.set(0, chassisY + bodyH * 0.5 + 0.27, -bodyL * 0.45);
+    group.add(tailgate);
+
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.18, 0.1), headlights);
+    hl.position.set(bodyW * 0.32, chassisY + 0.06, bodyL * 0.5 - 0.02);
+    const hl2 = hl.clone();
+    hl2.position.x = -bodyW * 0.32;
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.08), taillights);
+    tl.position.set(bodyW * 0.36, chassisY + 0.2, -bodyL * 0.5 + 0.01);
+    const tl2 = tl.clone();
+    tl2.position.x = -bodyW * 0.36;
+    group.add(hl, hl2, tl, tl2);
+
+    const wheelR = 0.42;
+    const wheels: THREE.Group[] = [];
+    const frontSteerPivots: THREE.Group[] = [];
+    [
+      { x: -bodyW * 0.52, z: bodyL * 0.31, front: true },
+      { x: bodyW * 0.52, z: bodyL * 0.31, front: true },
+      { x: -bodyW * 0.52, z: -bodyL * 0.3, front: false },
+      { x: bodyW * 0.52, z: -bodyL * 0.3, front: false },
+    ].forEach((pos) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(pos.x, wheelR, pos.z);
+      const w = makeWheel(wheelR, 0.3, pool);
+      pivot.add(w);
+      group.add(pivot);
+      wheels.push(w);
+      if (pos.front) frontSteerPivots.push(pivot);
+    });
+
+    const driverMount = new THREE.Group();
+    driverMount.position.set(bodyW * 0.24, chassisY - 0.44, cab.position.z + 0.05);
+    const passengerMount = new THREE.Group();
+    passengerMount.position.set(-bodyW * 0.24, chassisY - 0.44, cab.position.z + 0.05);
+    group.add(driverMount, passengerMount);
+    group.add(createContactShadow(bodyW * 0.66, bodyL * 0.55, pool));
+
+    return {
+      group,
+      wheels,
+      frontSteerPivots,
+      headlights,
+      taillights,
+      bodyMat,
+      driverMount,
+      passengerMount,
+    };
+  }
+
+  if (kind === 'minibus') {
+    // The Egyptian microbus: a tall white box with a window band, a painted
+    // stripe along the side and a roof rack. Long, so it fills a lane.
+    const bodyW = 2.16;
+    const bodyL = 5.96;
+    const bodyH = 1.5;
+    const chassisY = 1.02;
+
+    const shell = new THREE.Mesh(
+      taperBox(new THREE.BoxGeometry(bodyW, bodyH, bodyL), { topX: 0.97, topZ: 0.97, bottomX: 0.94 }),
+      bodyMat,
+    );
+    shell.position.y = chassisY;
+    shell.castShadow = true;
+    shell.receiveShadow = true;
+    group.add(shell);
+
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.99, 0.3, bodyL * 0.97), sillMat);
+    sill.position.set(0, chassisY - bodyH * 0.52, 0);
+    group.add(sill);
+
+    const windowBand = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 1.005, 0.56, bodyL * 0.86), glassMat);
+    windowBand.position.set(0, chassisY + bodyH * 0.2, -bodyL * 0.02);
+    group.add(windowBand);
+
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.5, metalness: 0.2 });
+    [-1, 1].forEach((sx) => {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, bodyL * 0.94), stripeMat);
+      stripe.position.set(sx * bodyW * 0.503, chassisY - 0.28, 0);
+      group.add(stripe);
+    });
+
+    const roofRack = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.8, 0.1, bodyL * 0.6), secondaryMat);
+    roofRack.position.set(0, chassisY + bodyH * 0.5 + 0.06, -bodyL * 0.06);
+    group.add(roofRack);
+
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.1), headlights);
+    hl.position.set(bodyW * 0.32, chassisY - 0.34, bodyL * 0.5 - 0.02);
+    const hl2 = hl.clone();
+    hl2.position.x = -bodyW * 0.32;
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.4, 0.08), taillights);
+    tl.position.set(bodyW * 0.4, chassisY - 0.2, -bodyL * 0.5 + 0.01);
+    const tl2 = tl.clone();
+    tl2.position.x = -bodyW * 0.4;
+    group.add(hl, hl2, tl, tl2);
+
+    const wheelR = 0.4;
+    const wheels: THREE.Group[] = [];
+    const frontSteerPivots: THREE.Group[] = [];
+    [
+      { x: -bodyW * 0.5, z: bodyL * 0.32, front: true },
+      { x: bodyW * 0.5, z: bodyL * 0.32, front: true },
+      { x: -bodyW * 0.5, z: -bodyL * 0.3, front: false },
+      { x: bodyW * 0.5, z: -bodyL * 0.3, front: false },
+    ].forEach((pos) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(pos.x, wheelR, pos.z);
+      const w = makeWheel(wheelR, 0.26, pool);
+      pivot.add(w);
+      group.add(pivot);
+      wheels.push(w);
+      if (pos.front) frontSteerPivots.push(pivot);
+    });
+
+    const driverMount = new THREE.Group();
+    driverMount.position.set(bodyW * 0.26, chassisY - 0.34, bodyL * 0.34);
+    const passengerMount = new THREE.Group();
+    passengerMount.position.set(-bodyW * 0.26, chassisY - 0.34, bodyL * 0.34);
+    group.add(driverMount, passengerMount);
+    group.add(createContactShadow(bodyW * 0.7, bodyL * 0.58, pool));
+
+    return {
+      group,
+      wheels,
+      frontSteerPivots,
+      headlights,
+      taillights,
+      bodyMat,
+      driverMount,
+      passengerMount,
+    };
+  }
+
+  if (kind === 'tuktuk') {
+    // Three wheels, a scooter front end and a canvas canopy over a bench.
+    const wheelR = 0.26;
+    const frameW = 1.28;
+    const bodyL = 2.62;
+
+    const floorPan = new THREE.Mesh(new THREE.BoxGeometry(frameW * 0.86, 0.14, bodyL * 0.62), sillMat);
+    floorPan.position.set(0, 0.42, -bodyL * 0.14);
+    group.add(floorPan);
+
+    const nose = new THREE.Mesh(
+      taperBox(new THREE.BoxGeometry(frameW * 0.62, 0.66, bodyL * 0.34), { topX: 0.8, topZ: 0.7 }),
+      bodyMat,
+    );
+    nose.position.set(0, 0.72, bodyL * 0.34);
+    nose.castShadow = true;
+    group.add(nose);
+
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(frameW * 0.56, 0.42, 0.06), glassMat);
+    screen.position.set(0, 1.12, bodyL * 0.22);
+    screen.rotation.x = -0.16;
+    group.add(screen);
+
+    // Bench and back panel.
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(frameW * 0.82, 0.18, bodyL * 0.34), secondaryMat);
+    bench.position.set(0, 0.66, -bodyL * 0.2);
+    group.add(bench);
+    const backPanel = new THREE.Mesh(new THREE.BoxGeometry(frameW * 0.86, 0.72, 0.1), bodyMat);
+    backPanel.position.set(0, 0.98, -bodyL * 0.44);
+    group.add(backPanel);
+
+    // Canopy on four thin posts: open sides are what make it read as a tuk-tuk.
+    [-1, 1].forEach((sx) => {
+      [-1, 1].forEach((sz) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 5), chromeMat);
+        post.position.set(sx * frameW * 0.44, 1.32, sz * bodyL * 0.34);
+        group.add(post);
+      });
+    });
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(frameW * 0.98, 0.08, bodyL * 0.76), secondaryMat);
+    canopy.position.set(0, 1.84, -bodyL * 0.02);
+    canopy.castShadow = true;
+    group.add(canopy);
+
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.08), headlights);
+    hl.position.set(0, 0.86, bodyL * 0.5);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.06), taillights);
+    tl.position.set(0, 0.8, -bodyL * 0.5);
+    group.add(hl, tl);
+
+    const wheels: THREE.Group[] = [];
+    const frontSteerPivots: THREE.Group[] = [];
+    const frontPivot = new THREE.Group();
+    frontPivot.position.set(0, wheelR, bodyL * 0.42);
+    const fw = makeWheel(wheelR, 0.14, pool);
+    frontPivot.add(fw);
+    group.add(frontPivot);
+    wheels.push(fw);
+    frontSteerPivots.push(frontPivot);
+    [-1, 1].forEach((sx) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(sx * frameW * 0.52, wheelR, -bodyL * 0.28);
+      const w = makeWheel(wheelR, 0.16, pool);
+      pivot.add(w);
+      group.add(pivot);
+      wheels.push(w);
+    });
+
+    const driverMount = new THREE.Group();
+    driverMount.position.set(frameW * 0.2, 0.5, bodyL * 0.16);
+    const passengerMount = new THREE.Group();
+    passengerMount.position.set(-frameW * 0.2, 0.56, -bodyL * 0.18);
+    group.add(driverMount, passengerMount);
+    group.add(createContactShadow(frameW * 0.6, bodyL * 0.5, pool));
+
+    return {
+      group,
+      wheels,
+      frontSteerPivots,
+      headlights,
+      taillights,
+      bodyMat,
+      driverMount,
+      passengerMount,
+    };
+  }
+
   const isSuv = kind === 'suv';
   const isSports = kind === 'sports';
   const isMuscle = kind === 'muscle';
@@ -1862,17 +2219,6 @@ export function createBreakableProp(kind: 'hydrant' | 'trash' | 'cone' | 'bench'
 
 export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital';
 
-// The police lobby is the one enterable interior whose walkable floor is not the
-// whole building: two partitions at x = +-5.4 box the hall in. The layout and the
-// reception counter both read these, so the desk cannot drift into the side rooms.
-export const POLICE_PARTITION_X = 5.4;
-export const POLICE_PARTITION_THICK = 0.35;
-/** Clear floor between the police partitions' inner faces. */
-export const POLICE_LOBBY_CLEAR_W = POLICE_PARTITION_X * 2 - POLICE_PARTITION_THICK;
-
-// Walkable gap kept between each end of a counter and whatever bounds the room.
-const COUNTER_END_GAP = 1.0;
-
 export interface EnterableInteriorResult {
   id: string;
   kind: InteriorKind;
@@ -1909,13 +2255,6 @@ export function createEnterableInteriorBuilding(cfg: {
   wallColor: number;
   floorColor: number;
   options: ShopOption[];
-  /**
-   * Clear width of the open floor the counter stands on, in metres, when fixed
-   * partitions narrow the room. Omit for a one-room interior: the counter then
-   * takes 0.58 of the building width. Where it is given, the counter is capped
-   * to it (minus a walkway at each end) so it can never run through a partition.
-   */
-  lobbyClearWidth?: number;
   logoSlot?: BrandAssetSlot;
   interiorPosterSlot?: BrandAssetSlot;
   pool?: ModelAssetPool;
@@ -1938,12 +2277,12 @@ export function createEnterableInteriorBuilding(cfg: {
 
   const wallMat = new THREE.MeshStandardMaterial({ color: cfg.wallColor, roughness: 0.75 });
   const innerWallMat = new THREE.MeshStandardMaterial({
-    color: cfg.kind === 'house' ? 0xf5efe6 : cfg.kind === 'hospital' ? 0xf8fafc : 0xe2e8f0,
+    color: cfg.kind === 'house' ? 0xf5efe6 : cfg.kind === 'hospital' ? 0xf8fafc : cfg.kind === 'police' ? 0xcfc4ad : 0xe2e8f0,
     roughness: 0.8,
   });
   const floorMat = new THREE.MeshStandardMaterial({ color: cfg.floorColor, roughness: 0.55 });
   const roofMat = new THREE.MeshStandardMaterial({
-    color: cfg.kind === 'house' ? 0x9a3412 : cfg.kind === 'hospital' ? 0xf1f5f9 : 0x1e293b,
+    color: cfg.kind === 'house' ? 0x9a3412 : cfg.kind === 'hospital' ? 0xf1f5f9 : cfg.kind === 'police' ? 0x3a332a : 0x1e293b,
     roughness: 0.7,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
@@ -2162,12 +2501,7 @@ export function createEnterableInteriorBuilding(cfg: {
     g.add(stashCabinet, stashGlow);
   } else {
     // Counter Desk + Salesperson / Officer / Doctor NPC behind counter!
-    // Size the desk from the floor it actually stands on: 0.58 of the room for a
-    // one-room shop, capped to the clear lobby width with a walkway at each end
-    // where partitions narrow it, so it never runs through a wall.
-    const counterW = cfg.lobbyClearWidth === undefined
-      ? w * 0.58
-      : Math.min(w * 0.58, cfg.lobbyClearWidth - COUNTER_END_GAP * 2);
+    const counterW = w * 0.58;
     const counterD = 1.15;
     const counterZ = -1.7;
     const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW, 1.08, counterD), innerWallMat);
@@ -2242,14 +2576,14 @@ export function createEnterableInteriorBuilding(cfg: {
       };
 
       // Left Partition Wall (splits Captain's Office & Armory from Central Hall, leaving 2 wide doorways!)
-      addRoomDivider(-POLICE_PARTITION_X, 6.2, POLICE_PARTITION_THICK, 8.8);
-      addRoomDivider(-POLICE_PARTITION_X, -5.8, POLICE_PARTITION_THICK, 8.8);
+      addRoomDivider(-5.4, 6.2, 0.35, 8.8);
+      addRoomDivider(-5.4, -5.8, 0.35, 8.8);
       // Cross Wall between Captain's Office (front-left) & Armory Vault (back-left)
       addRoomDivider(-9.2, 0.2, 7.6, 0.35);
 
       // Right Partition Wall (splits Holding Cells & Interrogation Room from Central Hall, leaving 2 doorways!)
-      addRoomDivider(POLICE_PARTITION_X, 6.2, POLICE_PARTITION_THICK, 8.8);
-      addRoomDivider(POLICE_PARTITION_X, -5.8, POLICE_PARTITION_THICK, 8.8);
+      addRoomDivider(5.4, 6.2, 0.35, 8.8);
+      addRoomDivider(5.4, -5.8, 0.35, 8.8);
       // Cross Wall between Holding Cells (front-right) & Interrogation Room (back-right)
       addRoomDivider(9.2, 0.2, 7.6, 0.35);
 
@@ -2754,7 +3088,8 @@ export function createCityOverpass(
   if (axis === 'z') g.rotation.y = Math.PI / 2;
 
   const asphaltMat = pool?.tireMat ?? new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.78 });
+  // Warm concrete, not the old blue-grey: the piers were catching sky and reading blue.
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x8f8b83, roughness: 0.82 });
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   // Dark steel, not neon. At 0x38bdf8 with an emissive the guard rails read as a
   // pale blue slab dropped into the street from a low camera.
@@ -2775,7 +3110,9 @@ export function createCityOverpass(
 
   // Soffit: the underside of the deck. Without it the deck read as a slab with a
   // face that caught sky colour on the wrong side.
-  const soffitMat = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.92, emissive: 0x4a525a, emissiveIntensity: 0.55 });
+  // The underside is in shadow all day, so it needs its own light: a shade-lit
+  // concrete tone rather than black. At 0.55 emissive it still read as a hole.
+  const soffitMat = new THREE.MeshStandardMaterial({ color: 0xb3ada1, roughness: 0.95, emissive: 0x4c473f, emissiveIntensity: 0.55 });
   const soffit = new THREE.Mesh(new THREE.BoxGeometry(flatLen - 0.4, 0.1, width - 0.25), soffitMat);
   soffit.position.set(0, deckY - 0.66, 0);
   g.add(soffit);
@@ -2788,7 +3125,25 @@ export function createCityOverpass(
     const rail = new THREE.Mesh(new THREE.BoxGeometry(flatLen, 0.72, 0.32), railMat);
     rail.position.set(0, deckY + 0.36, rz);
     g.add(rail);
+    // Solid parapet edge under the rail, so the deck has a drawn edge instead of
+    // a slab that stops.
+    // Covers the whole side of the deck slab, which was bare asphalt and read
+    // as a black stripe along the top of the bridge.
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(flatLen, 0.95, 0.24), soffitMat);
+    edge.position.set(0, deckY - 0.18, rz);
+    g.add(edge);
+    // Beam line: the girder the deck sits on. This is what makes it read as a
+    // bridge from underneath rather than a floating slab.
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(flatLen, 0.46, 0.5), soffitMat);
+    beam.position.set(0, deckY - 0.83, rz * 0.92);
+    g.add(beam);
   });
+  // Cross beams at a rhythm, so the soffit has structure when a car drives under.
+  for (let bx = -halfFlat + 3; bx <= halfFlat - 3; bx += 6) {
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, width - 0.4), soffitMat);
+    cross.position.set(bx, deckY - 0.8, 0);
+    g.add(cross);
+  }
 
   // Support Pillars positioned outside the 12m crossroad (clear of traffic underneath!)
   [-halfFlat * 0.78, halfFlat * 0.78].forEach((px) => {
@@ -2796,6 +3151,11 @@ export function createCityOverpass(
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.58, deckY - 0.3, 8), concreteMat);
       col.position.set(px, (deckY - 0.3) / 2, pz);
       g.add(col);
+      // Capital: a wider head on each pier, so the piers have a rhythm rather
+      // than reading as bare sticks holding a slab.
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 1.5), soffitMat);
+      cap.position.set(px, deckY - 0.5, pz);
+      g.add(cap);
     });
   });
 
@@ -2817,6 +3177,14 @@ export function createCityOverpass(
     const rSoffit = new THREE.Mesh(new THREE.BoxGeometry(rampHyp - 1.0, 0.1, width - 0.8), soffitMat);
     rSoffit.position.set(0, -0.33, 0);
     rampGroup.add(rSoffit);
+
+    // Fascia along the ramp edges: without it the ramp's side is bare asphalt and
+    // reads as a black stripe running up the bridge.
+    [-width / 2 + 0.14, width / 2 - 0.14].forEach((rz) => {
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(rampHyp, 0.62, 0.2), soffitMat);
+      fascia.position.set(0, -0.06, rz);
+      rampGroup.add(fascia);
+    });
 
     g.add(rampGroup);
 

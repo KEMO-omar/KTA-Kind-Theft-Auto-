@@ -67,7 +67,7 @@ import {
   type ScriptLine,
 } from '../data/voiceLines';
 import { campaignMissionInfo, type CampaignGameplay, type CampaignMission } from '../data/campaignMission';
-import { dialogueForMission, missionIsUnlocked, resolveMissionGameplay } from '../dialogue/missions';
+import { dialogueForMission, resolveMissionGameplay } from '../dialogue/missions';
 import { openDialogue, type DialogueResult } from '../dialogue/bridge';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
@@ -198,6 +198,10 @@ const VEHICLE_NAMES: Record<VehicleKind, { en: string; ar: string }> = {
   bike: { en: 'Hayabusa R1', ar: 'موتوسيكل هايابوزا' },
   tank: { en: 'M1A2 Battle Tank', ar: 'دبابة قتالية ثقيلة' },
   heli: { en: 'KTA Gunship Helicopter', ar: 'طيارة هليكوبتر قتالية' },
+  hatch: { en: 'Nasr 1100 Hatch', ar: 'نصر ١١٠٠ هاتشباك' },
+  pickup: { en: 'El-Torky Pickup', ar: 'بيك أب التركي' },
+  minibus: { en: 'Cairo Microbus', ar: 'ميكروباص القاهرة' },
+  tuktuk: { en: 'Tuk-Tuk', ar: 'توكتوك' },
 };
 
 const VEHICLE_MASS: Record<VehicleKind, number> = {
@@ -209,6 +213,10 @@ const VEHICLE_MASS: Record<VehicleKind, number> = {
   suv: 1.65,
   heli: 2.6,
   tank: 6.2,
+  hatch: 0.8,
+  pickup: 1.5,
+  minibus: 2.2,
+  tuktuk: 0.34,
 };
 
 const MAX_PARTICLES = 120;
@@ -252,13 +260,6 @@ export class KtaGameEngine {
 
   private character: CharacterProfile;
   private language: Language;
-  /**
-   * True when the only pointer is a finger. The HUD already decides this the
-   * same way to show its touch controls, so a hint and the control it points at
-   * cannot disagree about what the player has.
-   */
-  private readonly touchOnly =
-    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onPauseRequest: () => void;
   private onAutoSave?: (state: SavedGameState) => void;
@@ -374,9 +375,6 @@ export class KtaGameEngine {
   private missionStuntStartCount = 0;
 
   private bannerMessage: HudSnapshot['bannerMessage'] = null;
-  /** What the interact control shows, and how long it lingers after the target goes. */
-  private lastInteract: HudSnapshot['interact'] = null;
-  private interactHoldTimer = 0;
   private bannerTimer = 0;
   private subtitle: DialogueSubtitle | null = null;
   private voices = new VoicePlayer();
@@ -738,24 +736,36 @@ export class KtaGameEngine {
       });
     } else {
       palette = {
-        zenith: 0x05070f,
-        horizon: 0x141b34,
-        ground: 0x05060a,
+        // A Cairo corniche at night is not black. The city throws a warm haze up
+        // from the street, so the dome runs from a very dark blue overhead to a
+        // dull warm brown-grey at the horizon, and the fog carries the same
+        // colour so the sea meets the sky without a seam.
+        zenith: 0x060a18,
+        // The horizon has to glow: a city of this size throws its own light up,
+        // and that band is what says the lights carry on past the edge of the
+        // frame. At 0x2b2723 it was too dark to read as glow and the sky came
+        // out a flat grey slab behind a lit street.
+        horizon: 0x4c4032,
+        ground: 0x07080c,
         sun: 0xa9bcff,
         sunIntensity: 4.5,
         cloud: 0x2b3452,
-        cloudCoverage: 0.35,
-        haze: 0.28,
+        cloudCoverage: 0.3,
+        haze: 0.46,
         envIntensity: 1,
+        zenithPower: 0.62,
       };
-      fogColor = 0x1a1d23;
-      fogDensity = 0.0034;
+      fogColor = 0x2c2721;
+      fogDensity = 0.0029;
       this.sunOffset.set(-80, 90, -60);
       this.sunLight.color.setHex(0xbfc8e2);
       this.sunLight.intensity = 1.35;
-      this.hemiLight.color.setHex(0x585f6b);
+      // Neutral, not blue: at 0x585f6b the unlit road came back (25.5, 28.9, 42.7),
+      // a blue surface rather than dark asphalt with a cool cast.
+      this.hemiLight.color.setHex(0x60605c);
       this.hemiLight.groundColor.setHex(0x26251f);
-      this.hemiLight.intensity = 0.92;
+      this.hemiLight.intensity = 1.06; // 0.92 * 1.15: a person in a lamp gap has to read
+
       this.setGrade({
         exposure: 1.72,
         bloom: 0.34,
@@ -1075,6 +1085,10 @@ export class KtaGameEngine {
       bike: { maxSpeed: 34, accel: 14.5, hp: 75 },
       tank: { maxSpeed: 18, accel: 8.5, hp: 360 },
       heli: { maxSpeed: 34, accel: 15.0, hp: 220 },
+      hatch: { maxSpeed: 21, accel: 8.0, hp: 75 },
+      pickup: { maxSpeed: 22, accel: 7.5, hp: 120 },
+      minibus: { maxSpeed: 19, accel: 6.0, hp: 150 },
+      tuktuk: { maxSpeed: 14, accel: 6.5, hp: 45 },
     }[kind];
 
     const finalHp = extra?.hp ?? spec.hp;
@@ -1151,7 +1165,25 @@ export class KtaGameEngine {
     this.createVehicle('island-tank', 'tank', 0x3f4e2d, 276, 36, 0, false, 0, 0, { y: 0.16 });
 
     const palette = [0xef4444, 0x3b82f6, 0x10b981, 0xeab308, 0xa855f7, 0xf8fafc, 0x64748b];
-    const kinds: VehicleKind[] = ['taxi', 'suv', 'muscle', 'sports', 'bike'];
+    // The street should look like a Cairo street, not a car show: mostly small
+    // hatchbacks and minibuses, a pickup or two, tuk-tuks weaving through, and
+    // only the odd sports car.
+    const kinds: VehicleKind[] = [
+      'hatch',
+      'minibus',
+      'hatch',
+      'tuktuk',
+      'pickup',
+      'hatch',
+      'minibus',
+      'taxi',
+      'tuktuk',
+      'suv',
+      'hatch',
+      'pickup',
+      'muscle',
+      'sports',
+    ];
     for (let i = 0; i < 14; i++) {
       const roadVal = ROAD_CENTERS[i % ROAD_CENTERS.length];
       const along = -152 + ((i * 43) % 304);
@@ -1164,27 +1196,6 @@ export class KtaGameEngine {
       const kind = kinds[i % kinds.length];
       this.createVehicle(`traffic-${i}`, kind, palette[i % palette.length], x, z, yaw, true, dir, i);
     }
-  }
-
-  /**
-   * The nearest clear spot to a spawn point.
-   *
-   * Uses the same building resolver the player and the buddy use, then walks a
-   * ring outwards so a spawn in the middle of a block lands beside it instead
-   * of inside it.
-   */
-  private settleSpawn(x: number, z: number, y = 0): { x: number; z: number } {
-    const first = this.resolveBuildingCollision(x, z, 0.75, y);
-    if (!first.hit) return { x, z };
-    for (const radius of [2.5, 5, 7.5, 10, 13]) {
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const cx = x + Math.cos(angle) * radius;
-        const cz = z + Math.sin(angle) * radius;
-        if (!this.resolveBuildingCollision(cx, cz, 0.75, y).hit) return { x: cx, z: cz };
-      }
-    }
-    return { x: first.x, z: first.z };
   }
 
   private spawnSingleNpc(
@@ -1228,15 +1239,6 @@ export class KtaGameEngine {
       }
     }
     const y = options?.nearY ?? 0;
-
-    // A ped dropped on a building's footprint stays inside it: nothing in the
-    // walker resolves collision against the building it was born in, so a guard
-    // spawned in the tower is stuck there until the clock runs out. Put every
-    // spawn clear of the geometry, trying a ring around the spot before giving
-    // up on it.
-    const settled = this.settleSpawn(x, z, y);
-    x = settled.x;
-    z = settled.z;
 
     let jacket = streetJackets[idx % streetJackets.length];
     let shirt = 0xf8fafc;
@@ -1874,6 +1876,18 @@ export class KtaGameEngine {
       case 'spawnheli':
         this.spawnCheatVehicle('heli', 0x0f172a);
         break;
+      case 'spawnhatch':
+        this.spawnCheatVehicle('hatch', 0xd6d3ca);
+        break;
+      case 'spawnpickup':
+        this.spawnCheatVehicle('pickup', 0x6b7f8f);
+        break;
+      case 'spawnminibus':
+        this.spawnCheatVehicle('minibus', 0xf4f1e8);
+        break;
+      case 'spawntuktuk':
+        this.spawnCheatVehicle('tuktuk', 0x1f7a5c);
+        break;
       case 'fixcar': {
         let target = this.drivenVehicle;
         if (!target) {
@@ -2296,16 +2310,8 @@ export class KtaGameEngine {
     if (this.liftCooldown > 0) return;
     const key = this.liftZone();
     if (key !== this.liftPromptKey && key !== 0) {
-      // On a phone there is no E, and this hint used to sit right next to the
-      // lift button telling the player to press one.
       this.showBanner(
-        this.touchOnly
-          ? this.language === 'ar'
-            ? 'المصعد قدامك — دوس الزرار'
-            : 'The lift is here — tap the button'
-          : this.language === 'ar'
-            ? 'اضغط E للمصعد'
-            : 'Press E for the service lift',
+        this.language === 'ar' ? 'اضغط E للمصعد' : 'Press E for the service lift',
         'info',
         2.0,
       );
@@ -3322,7 +3328,6 @@ export class KtaGameEngine {
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
     for (const m of this.city.missionSpots) {
-      if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
       if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
         this.startMission(m.id);
         return;
@@ -3535,15 +3540,6 @@ export class KtaGameEngine {
   }
 
   private startMission(id: string) {
-    if (!missionIsUnlocked(id, this.completedMissionIds)) {
-      this.showBanner(
-        this.language === 'ar' ? 'المهمة دي لسه مش وقته. خلّص اللي قبلها.' : 'Not yet. Finish the one before this.',
-        'info',
-        2.4,
-      );
-      this.emitHud();
-      return;
-    }
     this.clearMissionMarkers();
     const partnerName = this.getPartnerName();
     const buddyName = this.getBuddyName();
@@ -3804,29 +3800,22 @@ export class KtaGameEngine {
     const wasCoop = Boolean(this.activeMission.isCoop);
     const missionId = this.activeMission.id;
     const reward = Math.round(this.activeMission.rewardCash * this.character.stats.cashBonus);
-    // A mission pays once. Replaying one is allowed - the player may want the
-    // scene again - but it does not pay the reward a second time.
-    const alreadyDone = this.completedMissionIds.includes(missionId);
-    if (!alreadyDone) {
-      this.cash += reward;
-      this.addRespect(180);
-      this.stats.missionsDone += 1;
+    this.cash += reward;
+    this.addRespect(180);
+    this.stats.missionsDone += 1;
+    if (!this.completedMissionIds.includes(missionId)) {
       this.completedMissionIds.push(missionId);
     }
 
     soundEngine.playAction('mission');
     this.showBanner(
-      alreadyDone
+      reward > 0
         ? this.language === 'ar'
-          ? 'عاش يا بطل! المهمة تمت (اتاخدت قبل كده)'
-          : 'Mission Passed! (reward already collected)'
-        : reward > 0
-          ? this.language === 'ar'
-            ? `عاش يا بطل! المهمة تمت +$${reward}`
-            : `Mission Passed! +$${reward}`
-          : this.language === 'ar'
-            ? 'عاش يا بطل! المهمة تمت'
-            : 'Mission Passed!',
+          ? `عاش يا بطل! المهمة تمت +$${reward}`
+          : `Mission Passed! +$${reward}`
+        : this.language === 'ar'
+          ? 'عاش يا بطل! المهمة تمت'
+          : 'Mission Passed!',
       'success',
       4,
     );
@@ -3844,9 +3833,7 @@ export class KtaGameEngine {
           4.5,
         );
       } else {
-        // The campaign ends at chapter 3. It used to drop back to 1 here, so
-        // finishing the last chapter rewound the whole story and started
-        // paying chapter 1 again on the next play.
+        this.storyChapter = 1;
         this.speak(
           partnerName,
           this.language === 'ar'
@@ -3874,22 +3861,12 @@ export class KtaGameEngine {
     this.emitHud();
   }
 
-  /**
-   * Drop the running mission. Used by a failure and by a death: a mission that
-   * outlives the player comes back with the player, on a clock that stopped
-   * where they fell.
-   */
-  private clearMissionState() {
+  private failMission(reason: string) {
     this.activeMission = null;
     this.activeCampaign = null;
     this.campaignFightActive = false;
     this.campaignGuards.clear();
-    this.campaignReach = null;
     this.clearMissionMarkers();
-  }
-
-  private failMission(reason: string) {
-    this.clearMissionState();
     this.showBanner(reason, 'alert', 3.5);
     this.emitHud();
   }
@@ -4286,7 +4263,6 @@ export class KtaGameEngine {
 
   private update(dt: number) {
     if (this.actionCooldown > 0) this.actionCooldown -= dt;
-    if (this.interactHoldTimer > 0) this.interactHoldTimer = Math.max(0, this.interactHoldTimer - dt);
     if (this.buddyCalloutCooldown > 0) this.buddyCalloutCooldown -= dt;
     if (this.speedBumpCooldown > 0) this.speedBumpCooldown -= dt;
     if (this.damageFlashTimer > 0) this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
@@ -5845,7 +5821,7 @@ export class KtaGameEngine {
 
     const pulse = 1 + Math.sin(this.clock.elapsedTime * 3.5) * 0.08;
     this.city.missionSpots.forEach((m) => {
-      m.ringMesh.visible = !this.activeMission && missionIsUnlocked(m.id, this.completedMissionIds);
+      m.ringMesh.visible = !this.activeMission;
       m.ringMesh.scale.set(pulse, pulse, 1);
     });
 
@@ -5953,8 +5929,6 @@ export class KtaGameEngine {
       this.isWasted = true;
       soundEngine.stopEngine();
       soundEngine.setPoliceSiren(false);
-      // Dying ends the run, not the mission: the mission ends with it.
-      this.clearMissionState();
       this.emitHud();
     }
   }
@@ -6125,32 +6099,6 @@ export class KtaGameEngine {
     this.applyCameraShakeOffset();
   }
 
-  /**
-   * What pressing interact would do, in the same order handleInteractKey tries
-   * it. This is what the touch button shows; the key and the button run the
-   * same method, so they cannot drift apart.
-   */
-  private currentInteract(
-    interiorPrompt: HudSnapshot['interiorPrompt'],
-    restaurantPrompt: HudSnapshot['nearbyRestaurantPrompt'],
-    missionPrompt: HudSnapshot['availableMissionPrompt'],
-  ): HudSnapshot['interact'] {
-    if (this.drivenVehicle) return null;
-    if (this.liftZone() !== 0) {
-      return { kind: 'lift', label: { en: 'Service lift', ar: 'المصعد' } };
-    }
-    if (interiorPrompt && interiorPrompt.options.length > 0) {
-      return { kind: 'shop', label: { en: 'Enter', ar: 'ادخل' } };
-    }
-    if (restaurantPrompt) {
-      return { kind: 'food', label: { en: 'Eat', ar: 'كل' } };
-    }
-    if (missionPrompt && !this.activeMission) {
-      return { kind: 'mission', label: { en: 'Start mission', ar: 'ابدأ المهمة' } };
-    }
-    return null;
-  }
-
   private emitHud() {
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
@@ -6264,13 +6212,6 @@ export class KtaGameEngine {
       blips.push({ x: t.x, z: t.z, type: 'target' });
     }
 
-    const interactNow = this.currentInteract(interiorPrompt, nearbyRestaurantPrompt, availableMissionPrompt);
-    if (interactNow) {
-      this.lastInteract = interactNow;
-      this.interactHoldTimer = 0.8;
-    }
-    const interact = interactNow ?? (this.interactHoldTimer > 0 ? this.lastInteract : null);
-
     this.onHudUpdate({
       health: Math.round(this.health),
       maxHealth: this.maxHealth,
@@ -6294,7 +6235,6 @@ export class KtaGameEngine {
       activeMission: this.activeMission ? { ...this.activeMission } : null,
       availableMissionPrompt,
       nearbyRestaurantPrompt,
-      interact,
       nearbyVehiclePrompt,
       insideBuildingName: this.currentInterior?.name ?? null,
       interiorPrompt,

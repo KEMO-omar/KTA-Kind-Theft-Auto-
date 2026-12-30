@@ -4,6 +4,7 @@ import { DISTRICTS, districtAt, DISTRICT_HEIGHT_SCALE, MIN_BUILDING_HEIGHT, type
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
+import { buildingMaterial, buildLowPolyBuilding, buildSittableChair } from './lowPolyBuildings';
 import { makeRng } from './noise';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
@@ -19,7 +20,6 @@ import {
   createCityOverpass,
   createEgyptFlagPole,
   createEnterableInteriorBuilding,
-  POLICE_LOBBY_CLEAR_W,
   createHouseLOD,
   createPalmTreeLOD,
   createParkTreeLOD,
@@ -42,6 +42,7 @@ import {
   EnterableInteriorResult,
   ModelAssetPool,
 } from './models';
+import { applyGlbBuildings } from './glbBuildingTable';
 
 /**
  * Mission 11's climb: the service lift door on the Palm Tower's west face, the
@@ -235,6 +236,10 @@ export interface AtmSpot {
 
 export interface BuiltCity {
   buildings: BuildingCollider[];
+  /** Place the external GLB buildings listed in glbBuildingTable.ts. */
+  applyGlbBuildings: () => Promise<
+    Array<{ name: string; url: string; width: number; depth: number; height: number; triangles: number; meshes: number }>
+  >;
   rooftops: RooftopSurface[];
   bridges: BridgeDeckCollider[];
   ramps: RampCollider[];
@@ -407,6 +412,39 @@ export function buildCityWorld(
   }
   buildingMats.push(...buildingVariants);
 
+  // One material for every generated building in the city: flat shaded, vertex
+  // coloured, one draw call per building.
+  const generatedBuildingMat = buildingMaterial();
+  // One generated building, placed on a footprint. Used by the special-case
+  // blocks so they are built in the same language as the generic ones.
+  const placeGenerated = (
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    z: number,
+    seed: number,
+    tone: 'wallSand' | 'wallOchre' | 'wallClay' | 'wallBone' = 'wallSand',
+    style: 'shops' | 'apartments' | 'offices' = 'shops',
+  ): THREE.Mesh => {
+    const built = buildLowPolyBuilding({
+      bays: Math.max(2, Math.round(w / 3.2)),
+      depth: Math.max(2, Math.round(d / 3.2)),
+      floors: Math.max(2, Math.round(h / 3.05)),
+      seed,
+      front: 'south',
+      tone,
+      style,
+    });
+    const mesh = new THREE.Mesh(built.geometry, generatedBuildingMat);
+    mesh.position.set(x, 0.2, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+
+
   // Base terrain
   // The ground stops at the waterline so the sea is actually visible instead of
   // being covered by a giant green plane.
@@ -558,16 +596,16 @@ export function buildCityWorld(
     // The deck is high enough to walk and drive under in daylight: at 6.2 m its
     // underside sat just above head height and read as a black ceiling across
     // the road in front of the hospital.
-    const overpass = createCityOverpass(ov.cx, ov.cz, ov.axis, 36, 28, 11, 8.6, pool);
+    const overpass = createCityOverpass(ov.cx, ov.cz, ov.axis, 36, 31, 11, 10.6, pool);
     scene.add(overpass);
     bridges.push({
       centerX: ov.cx,
       centerZ: ov.cz,
       axis: ov.axis,
       flatLen: 36,
-      rampLen: 28,
+      rampLen: 31,
       width: 11,
-      deckY: 8.6,
+      deckY: 10.6,
       kind: 'overpass',
     });
   });
@@ -1011,17 +1049,17 @@ export function buildCityWorld(
   // there was no inside. This is the shell: a south facade on the street with
   // the ward's own window in it, side and back walls, and a roof, so the ward
   // and the corridor are rooms in a hospital and not a platform in the sky.
-  const hospWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xdfe6e2, roughness: 0.88 }));
-  const hospTrimMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.8 }));
+  const hospWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xd5c9ae, roughness: 0.9 }));
+  const hospTrimMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x9a9184, roughness: 0.86 }));
   const hospGlassMat = pool.trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xbcd6de, emissive: 0x8fb8c4, emissiveIntensity: 0.18, roughness: 0.25, metalness: 0.1 }),
+    new THREE.MeshStandardMaterial({ color: 0x6d838a, emissive: 0x39525a, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.1 }),
   );
-  const revealMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x151b22, roughness: 0.95 }));
-  const hospFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2a333d, roughness: 0.45, metalness: 0.5 }));
+  const revealMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x241f19, roughness: 0.95 }));
+  const hospFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 0.5, metalness: 0.45 }));
   const doorGlassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x8fb6c2,
-      emissive: 0x33474e,
+      color: 0x94a8a2,
+      emissive: 0x2b3a36,
       emissiveIntensity: 0.3,
       roughness: 0.16,
       metalness: 0.2,
@@ -1115,7 +1153,7 @@ export function buildCityWorld(
   canopySoffit.rotation.x = Math.PI / 2;
   scene.add(canopySoffit);
   // A plinth across the base, so the facade is not one pale slab top to bottom.
-  const plinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8e979e, roughness: 0.9 }));
+  const plinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b8172, roughness: 0.92 }));
   // The plinth runs either side of the ward, not across it: the ward's window
   // sill is at 1.15 and a full-width band covered the bottom of the glass.
   shellWall(5.4, 1.1, 0.5, -89.3, 0.75, 11.95, plinthMat);
@@ -1126,7 +1164,7 @@ export function buildCityWorld(
   nameCanvas.height = 160;
   const nctx = nameCanvas.getContext('2d');
   if (nctx) {
-    nctx.fillStyle = '#0f172a';
+    nctx.fillStyle = '#221d16';
     nctx.fillRect(0, 0, 1024, 160);
     nctx.fillStyle = '#f8fafc';
     nctx.font = 'bold 96px "Cairo", "Tajawal", "Arial", sans-serif';
@@ -1143,7 +1181,7 @@ export function buildCityWorld(
   // A fascia for the board to sit on, rather than a plane floating on the wall.
   const nameFascia = new THREE.Mesh(
     new THREE.BoxGeometry(6.9, 1.34, 0.3),
-    pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x1c2833, roughness: 0.68 })),
+    pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x241f19, roughness: 0.7 })),
   );
   nameFascia.position.set(-80.2, 4.45, 11.9);
   nameFascia.castShadow = true;
@@ -1577,6 +1615,20 @@ export function buildCityWorld(
     props.push({ kind, x, z, mesh, broken: false, vx: 0, vy: 0, vz: 0, life: 5 });
   };
 
+  // Sittable chairs. The geometry is built once and shared, so a chair anywhere
+  // in the city is one draw call. Seat surface is 0.460 m by construction, which
+  // is the height the sit clip's contact point was measured at.
+  const chairBuilt = buildSittableChair();
+  const addChair = (x: number, z: number, ry = 0) => {
+    const mesh = new THREE.Mesh(chairBuilt.geometry, generatedBuildingMat);
+    mesh.position.set(x, groundTopAt(x, z), z);
+    mesh.rotation.y = ry;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+
   BLOCK_CENTERS.forEach((bx, ix) => {
     BLOCK_CENTERS.forEach((bz, iz) => {
       const pad = new THREE.Mesh(padGeo, sidewalkMat);
@@ -1677,6 +1729,8 @@ export function buildCityWorld(
 
         addProp('bench', bx - 9, bz - 5, 0);
         addProp('bench', bx + 9, bz + 5, Math.PI);
+        addChair(bx - 6.4, bz - 5.0, Math.PI * 0.5);
+        addChair(bx - 6.4, bz - 6.4, Math.PI * 0.5);
         return;
       }
 
@@ -1687,7 +1741,7 @@ export function buildCityWorld(
         yard.receiveShadow = true;
         scene.add(yard);
 
-        const schoolWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.72 }));
+        const schoolWallMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6c6a2, roughness: 0.82 }));
         const schoolMain = new THREE.Mesh(new THREE.BoxGeometry(26, 9, 12), schoolWallMat);
         schoolMain.position.set(bx, 4.7, bz - 8);
         schoolMain.castShadow = true;
@@ -1706,9 +1760,9 @@ export function buildCityWorld(
         // through, piers at intervals, and a gate: that is what makes the street
         // read as a street instead of a hoarding.
         const fenceZ = bz + 17.5;
-        const pierMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcfcac2, roughness: 0.86 }));
-        const railMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4a5563, roughness: 0.55, metalness: 0.35 }));
-        const gateMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.5, metalness: 0.45 }));
+        const pierMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xa89d8b, roughness: 0.88 }));
+        const railMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x4a4136, roughness: 0.58, metalness: 0.3 }));
+        const gateMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2a241d, roughness: 0.52, metalness: 0.4 }));
         const fenceHalf = 17;
         const pierCount = 9;
         const pierStep = (fenceHalf * 2) / (pierCount - 1);
@@ -2120,11 +2174,7 @@ export function buildCityWorld(
           ringMesh: ring,
         });
 
-        const mesh = new THREE.Mesh(makeWallBox(16, 26, 20, 0), wallMats[0]);
-        mesh.position.set(bx + 10, 0.2 + 13, bz + 4);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        scene.add(mesh);
+        placeGenerated(16, 26, 20, bx + 10, bz + 4, bx * 7 + bz * 3 + 1, 'wallSand', 'shops');
         addBuilding({ x: bx + 10, z: bz + 4, w: 16, d: 20, h: 26, roofY: 26.8 });
 
         const ogFacade = createAspectTexturedPlane(textures.brandAssets.ogBanner, 5.2, { polygonOffset: true });
@@ -2161,11 +2211,7 @@ export function buildCityWorld(
           ringMesh: ring,
         });
 
-        const mesh = new THREE.Mesh(makeWallBox(15, 22, 24, 2), wallMats[2]);
-        mesh.position.set(bx - 10, 0.2 + 11, bz + 3);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        scene.add(mesh);
+        placeGenerated(15, 22, 24, bx - 10, bz + 3, bx * 5 + bz * 11 + 2, 'wallOchre', 'shops');
         addBuilding({ x: bx - 10, z: bz + 3, w: 15, d: 24, h: 22, roofY: 22.8 });
 
         // Festive Banner + Poster 2 on Tower Wall
@@ -2253,11 +2299,7 @@ export function buildCityWorld(
           }),
         );
 
-        const tower = new THREE.Mesh(makeWallBox(30, 28, 15, 1), wallMats[1]);
-        tower.position.set(bx, 0.2 + 14, bz + 9);
-        tower.castShadow = true;
-        tower.receiveShadow = true;
-        scene.add(tower);
+        placeGenerated(30, 28, 15, bx, bz + 9, bx * 3 + bz * 13 + 3, 'wallClay', 'apartments');
         addBuilding({ x: bx, z: bz + 9, w: 30, d: 15, h: 28, roofY: 28.8 });
 
         const mallAlarabiya = createWallBanner(textures.brandAssets.alarabiyaAd, 4.4, false);
@@ -2330,6 +2372,12 @@ export function buildCityWorld(
         lods.push(hospPalm);
         addProp('bench', bx - 12, bz - 5, 0);
         addProp('cone', bx + 11, bz - 14, 0);
+        // A pair of chairs against the facade beside the hospital entrance,
+        // facing out across the plaza.
+        // The shell occupies z 12 to 36, so the frontage is the street side of
+        // it: the chairs go under the canopy's outer edge, clear of the doors.
+        addChair(bx + 8.2, bz - 19.0, Math.PI);
+        addChair(bx + 9.7, bz - 19.0, Math.PI);
         return;
       }
 
@@ -2337,7 +2385,7 @@ export function buildCityWorld(
       if (bx === -28 && bz === 84) {
         const plaza = new THREE.Mesh(
           new THREE.BoxGeometry(42, 0.08, 42),
-          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 }),
+          new THREE.MeshStandardMaterial({ color: 0x6f6659, roughness: 0.82 }),
         );
         plaza.position.set(bx, 0.22, bz);
         plaza.receiveShadow = true;
@@ -2347,9 +2395,6 @@ export function buildCityWorld(
           createEnterableInteriorBuilding({
             id: 'police-station',
             kind: 'police',
-            // The lobby is boxed in by the two partitions, so the counter is
-            // sized from the clear floor between them, not from the 26 m shell.
-            lobbyClearWidth: POLICE_LOBBY_CLEAR_W,
             cx: bx,
             cz: bz + 6,
             facing: 'north',
@@ -2357,11 +2402,11 @@ export function buildCityWorld(
             roleTitle: { en: '5-Room HQ: Lobby, Cells, Interrogation, Armory & Captain Office', ar: 'مقر ضخم: مكتب الضابط، الزنازين، التحقيق، مخزن السلاح، ومكتب المأمور' },
             signTitleAr: 'مقر قيادة شرطة المدينة المركزي',
             signSubAr: 'استقبال · زنازين · غرفة تحقيق · تسليح · كفالة',
-            accentColor: 0x3b82f6,
-            accentHex: '#60a5fa',
-            bgHex: '#0f172a',
-            wallColor: 0x475569,
-            floorColor: 0x1e293b,
+            accentColor: 0x2f6d8c,
+            accentHex: '#5d9dba',
+            bgHex: '#221d16',
+            wallColor: 0x8f8b83,
+            floorColor: 0x2b2620,
             logoSlot: textures.brandAssets.logoA,
             interiorPosterSlot: textures.brandAssets.sisiPortrait,
             pool,
@@ -2431,6 +2476,34 @@ export function buildCityWorld(
       ];
 
       subLayouts.forEach((b, bIdx) => {
+        // Generated low-poly buildings replace the old box primitives in place.
+        // The footprint comes from the same layout table, so nothing on the map
+        // moves: no checkpoint, road or pavement shifts under a player.
+        {
+          const genDistrict = districtAt(bx + b.dx, bz + b.dz);
+          const genH = Math.max(MIN_BUILDING_HEIGHT, b.h * DISTRICT_HEIGHT_SCALE[genDistrict]);
+          const bays = Math.max(2, Math.round(b.w / 3.2));
+          const depthBays = Math.max(2, Math.round(b.d / 3.2));
+          const floors = Math.max(2, Math.round(genH / 3.05));
+          const genSeed = ix * 31 + iz * 17 + bIdx * 7 + 3;
+          const tones = ['wallSand', 'wallOchre', 'wallClay', 'wallBone'] as const;
+          const styles = ['shops', 'apartments', 'offices'] as const;
+          const built = buildLowPolyBuilding({
+            bays,
+            depth: depthBays,
+            floors,
+            seed: genSeed,
+            front: 'south',
+            tone: tones[Math.abs(genSeed) % tones.length],
+            style: styles[Math.abs(genSeed) % styles.length],
+          });
+          const genMesh = new THREE.Mesh(built.geometry, generatedBuildingMat);
+          genMesh.position.set(bx + b.dx, 0.2, bz + b.dz);
+          genMesh.castShadow = true;
+          genMesh.receiveShadow = true;
+          scene.add(genMesh);
+          return;
+        }
         // District height: the same layout built in the residential streets comes
         // out as a two-storey house, downtown as a mid-rise, on the island as a
         // tower. One multiplier, so nothing else about the block changes.
@@ -3564,5 +3637,8 @@ export function buildCityWorld(
     waterUniforms: water.uniforms,
     glowMeshes,
     pool,
+    // External GLB buildings are placed after the city exists, from the table in
+    // glbBuildingTable.ts. Empty table today, so this resolves to an empty list.
+    applyGlbBuildings: () => applyGlbBuildings(scene, (c) => addBuilding(c)),
   };
 }
