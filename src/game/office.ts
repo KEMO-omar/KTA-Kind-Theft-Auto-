@@ -126,6 +126,14 @@ export function buildOfficerOffice(scene: THREE.Scene): OfficerOffice {
   box(0.98, 0.08, 3.5, -34.05, floor + 0.98, 93.95, counterMat);
   box(0.98, 0.06, 0.1, -34.05, floor + 0.9, 95.66, steelMat, false);
   colliders.push({ x: -34.05, z: 93.95, w: 1.0, d: 3.5, h: 1.0 });
+  // The bridge: the station counter was clamped to its clear lobby width, so it
+  // now stops at x -32.23 and this run's south end is at -33.56. This piece
+  // joins the two, on the counter's own line, so the run still turns a corner
+  // out of the hall instead of stopping short of the door.
+  box(2.3, 0.96, 1.15, -33.35, floor + 0.48, 91.7, darkWood);
+  box(2.36, 0.08, 1.21, -33.35, floor + 0.98, 91.7, counterMat);
+  box(2.36, 0.06, 0.1, -33.35, floor + 0.9, 92.28, steelMat, false);
+  colliders.push({ x: -33.35, z: 91.7, w: 2.4, d: 1.2, h: 1.0 });
 
   // The doorway from the hall: a real frame, jambs and a header, in dark wood
   // against the grey partition so the opening reads as a door and not a gap.
