@@ -1,15 +1,15 @@
 /**
  * Recorded dialogue for the story cast.
  *
- * Voice clips are plain mp3s under /audio/voices, named <character>_L<line>.mp3.
- * Existing lines use the established cast recordings. Abqarino lines are wired
- * only where the take mapping is settled; Kimo remains unwired pending validation.
+ * Existing cast clips are plain mp3s under /audio/voices, named
+ * <character>_L<line>.mp3. Kimo's takes stay staged as /audio/voices/takes/kimo_###.mp3.
+ * Abqarino lines are wired only where the take mapping is settled.
  */
 
 // GitHub Pages serves the app from /<repo>/, so the clip path carries the build base.
 const BASE = import.meta.env.BASE_URL || '/';
 
-export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal' | 'aseela' | 'abqarino';
+export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal' | 'aseela' | 'abqarino' | 'kimo';
 
 /** How many recorded lines each character has. */
 export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
@@ -20,9 +20,13 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
   bilal: 7,
   aseela: 12,
   abqarino: 206,
+  kimo: 122,
 };
 
 export function voiceClipUrl(character: VoiceCharacterId, line: number): string {
+  if (character === 'kimo') {
+    return `${BASE}audio/voices/takes/kimo_${String(line).padStart(3, '0')}.mp3`;
+  }
   const width = character === 'aseela' || character === 'abqarino' ? 3 : 2;
   return `${BASE}audio/voices/${character}_L${String(line).padStart(width, '0')}.mp3`;
 }

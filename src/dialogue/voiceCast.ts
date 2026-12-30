@@ -15,6 +15,7 @@ export const VOICE_CHARACTER_BY_SPEAKER: Partial<Record<SpeakerId, VoiceCharacte
   bilal: 'bilal',
   aseela: 'aseela',
   abqarino: 'abqarino',
+  kimo: 'kimo',
 };
 
 /** How many recorded lines each character has; a script may not exceed it. */
@@ -26,4 +27,5 @@ export const VOICE_TAKE_COUNTS: Partial<Record<SpeakerId, number>> = {
   bilal: 7,
   aseela: 12,
   abqarino: 206,
+  kimo: 122,
 };

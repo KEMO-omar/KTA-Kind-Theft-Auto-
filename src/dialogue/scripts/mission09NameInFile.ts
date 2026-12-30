@@ -22,16 +22,16 @@ export const MISSION_9_DIALOGUE: DialogueScript = {
       ar: 'مكتب المأمور نوره نصه مطفّي. الدرج مفتوح، والملف في إيد كيمو. لمبة الإنذار في السقف بتعد بالسنت.',
     },
     { who: 'abqarino', ar: 'الدورية رجعت تلف. عندك دقيقتين.', via: 'radio', voice: 129 },
-    { who: 'kimo', ar: 'الملف في إيدي.' },
+    { who: 'kimo', ar: 'الملف في إيدي.', voice: 88 },
     { who: 'abqarino', ar: 'والإنذار اللي في السقف؟', via: 'radio', voice: 130 },
-    { who: 'kimo', ar: 'بيعد. مش بيرن.' },
+    { who: 'kimo', ar: 'بيعد. مش بيرن.', voice: 89 },
     { who: 'abqarino', ar: 'لسه. الفرق ثانية.', via: 'radio', voice: 131 },
 
     { who: 'scene', ar: 'الباب بيتفتح من غير ما يخبط. المأمور واقف في النور، ومش باصص على الدرج.' },
     { who: 'tamer', ar: 'إنت اللي فتحت الدرج؟', voice: 1 },
-    { who: 'kimo', ar: 'أنا.' },
+    { who: 'kimo', ar: 'أنا.', voice: 90 },
     { who: 'tamer', ar: 'الدرج ده مش بتاعي.', voice: 2 },
-    { who: 'kimo', ar: 'طب بتاع مين؟' },
+    { who: 'kimo', ar: 'طب بتاع مين؟', voice: 91 },
     { who: 'tamer', ar: 'بتاع اللي دفع تمنه.', voice: 3 },
     {
       who: 'kimo',
@@ -42,6 +42,7 @@ export const MISSION_9_DIALOGUE: DialogueScript = {
         { id: 'quiet', ar: 'أسكت وأقفل الدرج وأنا باصصله.', set: { officer: 'quiet' }, goTo: 'quiet' },
         { id: 'cover', ar: 'أنا اللي دخلت. متسألنيش أنا ليه.', set: { officer: 'covered' }, goTo: 'cover' },
       ],
+      voice: 92,
     },
 
     {
@@ -68,12 +69,12 @@ export const MISSION_9_DIALOGUE: DialogueScript = {
     { who: 'kimo', ar: 'أنا بدافع عن الوقت اللي فاضل.', next: 'officer-four' },
 
     { id: 'officer-four', who: 'tamer', ar: 'قعد تلات سنين في الدرج. أنا مش زعلان إنه مشي.', voice: 4 },
-    { who: 'kimo', ar: 'ولو حد سألك؟' },
+    { who: 'kimo', ar: 'ولو حد سألك؟', voice: 93 },
     { who: 'tamer', ar: 'هقول مفيش حاجة حصلت. ده اللي بقوله كل ليلة.', voice: 5 },
-    { who: 'kimo', ar: 'وأنا؟' },
+    { who: 'kimo', ar: 'وأنا؟', voice: 94 },
     { who: 'tamer', ar: 'إنت مش هنا.', voice: 6 },
     { who: 'tamer', ar: 'أنا مش سايبك. أنا مش شايفك. اقفل الدرج وراك.', voice: 7 },
-    { who: 'kimo', ar: 'ليه سايبني أطلع؟' },
+    { who: 'kimo', ar: 'ليه سايبني أطلع؟', voice: 95 },
 
     // New: the drive, and the number in the file.
     {
