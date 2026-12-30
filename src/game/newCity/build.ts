@@ -6,6 +6,7 @@ import { buildStreetLife } from './streetLife';
 import { buildParkedCars } from './parkedCars';
 import { cornicheSlots, cornicheTerminusSlots, CORNICHE } from './layout';
 import { loadBuildingManifest, placeGlbBuilding, prefetchGlbBuilding, type GlbCollider } from '../glbBuildings';
+import { maybeYield } from '../cooperative';
 
 /**
  * The new city, assembled.
@@ -221,6 +222,15 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
       console.error(`[new-city] building failed, plot left empty: ${placement.file} at ${placement.x},${placement.z}`, err);
       continue;
     }
+    // Placing one building is hundreds of milliseconds of synchronous work:
+    // cloning the scene, lighting its windows, detaching its LOD levels and
+    // registering its colliders. With the downloads now fired together they all
+    // arrive at once, so without this the whole district was placed in one
+    // uninterrupted run and the loading screen stopped moving for ten seconds.
+    // maybeYield hands the thread back once the slice budget is spent, which
+    // keeps every task well under a second while the build continues.
+    await maybeYield();
+
     placed.push({ x: placement.x, z: placement.z, width: result.width, height: result.height, frontZ: placement.z + result.depth / 2 });
     options.onBuilding?.({
       url: placement.file,

@@ -1114,9 +1114,21 @@ export class KtaGameEngine {
       // scene children at a time and hand the thread back between batches.
       // compileAsync after that only waits: every program it would build has
       // already been built here.
-      const roots = [...this.scene.children];
-      for (let i = 0; i < roots.length; i += 4) {
-        for (const root of roots.slice(i, i + 4)) this.renderer.compile(root, this.camera);
+      // Batching by scene child assumed each child is a small group. In the
+      // integrated world one child is the whole district: thousands of meshes
+      // sharing a handful of programs, and compiling it was a single 4.7 s task
+      // even with a yield after every four children. So a child with many
+      // children is compiled one level down, which gives the thread back every
+      // few hundred milliseconds instead of every few seconds. Program caching
+      // makes the extra passes cheap: a unit whose programs are already built
+      // costs a material walk, not a compile.
+      const units: THREE.Object3D[] = [];
+      for (const root of this.scene.children) {
+        if (root.children.length > 8) units.push(...root.children);
+        else units.push(root);
+      }
+      for (const unit of units) {
+        this.renderer.compile(unit, this.camera);
         await maybeYield();
         if (this.disposed) return;
       }
