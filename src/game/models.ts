@@ -4,6 +4,7 @@ import { ShopOption, VehicleKind, WeaponId } from '../types/game';
 import { BrandAssetSlot, makeShopSignTexture } from './textures';
 import { applyEdgeWear } from './materials';
 import { buildPolicePlan, buildPoliceRooms, fitOutPoliceLobby } from './interiors/police';
+import { fitOutCafe } from './interiors/cafe';
 
 /** Geometry detail multiplier: 1 on phones, 2 on strong devices ("high poly"). */
 let MODEL_DETAIL = 1;
@@ -2638,6 +2639,16 @@ export function createEnterableInteriorBuilding(cfg: {
       const displayStandR = displayStandL.clone();
       displayStandR.position.x = w / 2 - 1.5;
       g.add(screenWall, displayStandL, displayStandR);
+    } else if (cfg.kind === 'cafe') {
+      // Aseela's café: back bar, espresso machine, pastry case, stools, tables
+      // and pendant lamps, all lined up with the shared counter.
+      fitOutCafe({
+        group: g,
+        collider: pushLocalCollider,
+        dims: { w, d, h, wallThick },
+        counter: { w: counterW, z: counterZ, d: counterD, x: counterX },
+        mats: { innerWall: innerWallMat, glass: glassMat, wood: woodMat, dark: darkMat, accent: accentMat },
+      });
     } else if (cfg.kind === 'police') {
       // Police HQ, built to the concept: the lobby at concept scale, then a lit
       // back-of-house corridor with the cells, armory, interrogation room and the

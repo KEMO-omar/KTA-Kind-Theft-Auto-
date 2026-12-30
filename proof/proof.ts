@@ -25,18 +25,26 @@ const sun = new THREE.DirectionalLight(0xffd7a3, 1.85);
 sun.position.set(40, 70, 30);
 scene.add(sun);
 
+const kind = (params.get('kind') ?? 'police') as 'police' | 'cafe';
+
 const interior = createEnterableInteriorBuilding({
-  id: 'police-station',
-  kind: 'police',
-  lobbyClearWidth: POLICE_LOBBY_CLEAR_W,
-  counterZ: POLICE_COUNTER.z,
-  counterWidth: POLICE_COUNTER.w,
-  counterX: POLICE_COUNTER.x,
-  vendorOffsetX: -1.9,
+  id: kind === 'cafe' ? 'aseela-cafe' : 'police-station',
+  kind,
+  ...(kind === 'police'
+    ? {
+        lobbyClearWidth: POLICE_LOBBY_CLEAR_W,
+        counterZ: POLICE_COUNTER.z,
+        counterWidth: POLICE_COUNTER.w,
+        counterX: POLICE_COUNTER.x,
+        vendorOffsetX: -1.9,
+      }
+    : {}),
   cx: 0,
   cz: 0,
   facing: 'south',
-  name: { en: 'Metro Police Headquarters', ar: 'مقر قيادة شرطة المدينة المركزي' },
+  name: kind === 'cafe'
+    ? { en: "Aseela's Corniche Café", ar: 'كافيه ومطعم أصيلة على الكورنيش' }
+    : { en: 'Metro Police Headquarters', ar: 'مقر قيادة شرطة المدينة المركزي' },
   roleTitle: { en: '5-Room HQ', ar: 'مقر ضخم' },
   signTitleAr: 'مقر قيادة شرطة المدينة المركزي',
   signSubAr: 'استقبال · زنازين · غرفة تحقيق · تسليح · كفالة',
@@ -80,7 +88,16 @@ const views: Record<string, { pos: [number, number, number]; look: [number, numb
   interro4: { pos: [-5.0, 1.6, -6.2], look: [-9.9, 1.6, -5.9] },
   plan: { pos: [0.01, 20.5, 0.01], look: [0, 0, 0] },
 };
-const v = views[view] ?? views.door;
+const cafeViews: Record<string, { pos: [number, number, number]; look: [number, number, number]; fov?: number }> = {
+  door: { pos: [0, 1.75, 4.2], look: [0, 1.3, -2.4] },
+  counter: { pos: [0, 1.6, 0.6], look: [0, 1.5, -3.6] },
+  wide: { pos: [3.6, 2.6, 3.8], look: [-1.6, 1.0, -1.6] },
+  wide2: { pos: [-3.6, 2.6, 3.8], look: [1.6, 1.0, -1.6] },
+  bar: { pos: [2.2, 1.5, -0.4], look: [-2.4, 1.5, -3.4] },
+  tables: { pos: [0.2, 1.6, 3.9], look: [-3.2, 0.9, 1.2] },
+  mural: { pos: [0.6, 1.8, 2.4], look: [-5.2, 1.6, 1.4] },
+};
+const v = (kind === 'cafe' ? cafeViews : views)[view] ?? views.door;
 camera.fov = v.fov ?? 58;
 camera.updateProjectionMatrix();
 camera.position.set(...v.pos);
