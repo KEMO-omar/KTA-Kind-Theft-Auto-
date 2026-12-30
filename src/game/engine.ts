@@ -2463,6 +2463,16 @@ export class KtaGameEngine {
       mount.add(this.playerRig.group);
       const seatScale = v.kind === 'tank' ? 0.85 : v.kind === 'heli' ? 0.82 : 0.84;
       this.poseRigSeated(this.playerRig, v.kind, seatScale);
+      // A model with its own driving clip is already folded and at real size, so
+      // the 0.84 that compensates for a folded standing body is not applied to it.
+      const clipped = this.heroCharacter?.setSeated(v.kind !== 'bike') ?? false;
+      if (clipped) {
+        this.playerRig.group.scale.setScalar(1);
+        // No vehicle in this game has an interior: the seated body would be drawn
+        // inside a solid shell. The pose still runs underneath, so a cockpit or
+        // cutscene camera later only has to make this body visible again.
+        this.heroCharacter!.root.visible = false;
+      }
     } else {
       this.playerRig.group.visible = false;
     }
@@ -2474,6 +2484,10 @@ export class KtaGameEngine {
       v.rig.passengerMount.add(this.buddyNpc.rig.group);
       const seatScale = v.kind === 'tank' ? 0.85 : v.kind === 'heli' ? 0.82 : 0.84;
       this.poseRigSeated(this.buddyNpc.rig, v.kind, seatScale);
+      const buddyModel = this.npcModels.find((entry) => entry.rig === this.buddyNpc?.rig);
+      if (buddyModel && buddyModel.instance.setSeated(v.kind !== 'bike')) {
+        this.buddyNpc.rig.group.scale.setScalar(1);
+      }
       if (v.kind === 'bike') {
         this.buddyNpc.rig.leftArm.rotation.set(-0.92, 0, 0.14);
         this.buddyNpc.rig.rightArm.rotation.set(-0.92, 0, -0.14);
@@ -2492,6 +2506,7 @@ export class KtaGameEngine {
       this.scene.add(this.buddyNpc.rig.group);
     }
     this.resetRigPose(this.buddyNpc.rig);
+    this.npcModels.find((entry) => entry.rig === this.buddyNpc?.rig)?.instance.setSeated(false);
     this.buddyNpc.rig.weaponMeshes.smg.visible = true;
     const col = this.resolveBuildingCollision(
       refX + Math.cos(refYaw) * 2.2,
@@ -2513,6 +2528,8 @@ export class KtaGameEngine {
       this.scene.add(this.playerRig.group);
     }
     this.resetRigPose(this.playerRig);
+    this.heroCharacter?.setSeated(false);
+    if (this.heroCharacter) this.heroCharacter.root.visible = true;
     this.playerRig.group.visible = true;
     this.playerRig.group.rotation.set(0, this.playerYaw, 0);
     this.syncEquippedWeaponMesh();
@@ -5013,6 +5030,9 @@ export class KtaGameEngine {
 
   private updateDrivenVehicle(dt: number) {
     const v = this.drivenVehicle!;
+    // The on-foot loop is the one that advances the hero's mixer, so a mounted
+    // driver would freeze on frame 0 of its driving clip without this.
+    this.heroCharacter?.update(dt, 0);
 
     // Flyable Armed Gunship Helicopter Flight Physics
     if (v.kind === 'heli') {
@@ -5280,6 +5300,7 @@ export class KtaGameEngine {
 
     v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.8));
     v.rig.frontSteerPivots.forEach((p) => (p.rotation.y = steer * 0.42));
+    if (v.rig.steeringSpin) v.rig.steeringSpin.rotation.z = steer * 0.55;
 
     this.playerX = v.x;
     this.playerY = v.y;
