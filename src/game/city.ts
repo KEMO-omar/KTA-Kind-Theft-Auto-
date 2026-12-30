@@ -486,10 +486,15 @@ export function buildCityWorld(
 
   // 2 Elevated City Overpasses ("كباري علوية") drivable on top AND open underneath
   [
-    { cx: -56, cz: 0, axis: 'x' as const },
+    // Shifted east off the hospital block: its west ramp used to cross the
+    // hospital's whole frontage, so the doors sat under a deck.
+    { cx: -20, cz: 0, axis: 'x' as const },
     { cx: 56, cz: -56, axis: 'z' as const },
   ].forEach((ov) => {
-    const overpass = createCityOverpass(ov.cx, ov.cz, ov.axis, 36, 28, 11, 6.2, pool);
+    // The deck is high enough to walk and drive under in daylight: at 6.2 m its
+    // underside sat just above head height and read as a black ceiling across
+    // the road in front of the hospital.
+    const overpass = createCityOverpass(ov.cx, ov.cz, ov.axis, 36, 28, 11, 8.6, pool);
     scene.add(overpass);
     bridges.push({
       centerX: ov.cx,
@@ -498,7 +503,7 @@ export function buildCityWorld(
       flatLen: 36,
       rampLen: 28,
       width: 11,
-      deckY: 6.2,
+      deckY: 8.6,
       kind: 'overpass',
     });
   });
@@ -2176,6 +2181,9 @@ export function buildCityWorld(
   {
     const LANDMARK_BLOCKS = new Set([
       '-28,-28', '-28,-84', '-84,84', '-84,-28',
+      // The hospital block: its own frontage has to stand on the street, so no
+      // decorative shop row is generated across the front of it.
+      '-84,28',
       '28,84', '84,-28', '28,-28', '-28,28',
     ]);
     const MOD_W = 6.6;
