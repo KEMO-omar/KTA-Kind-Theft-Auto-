@@ -120,6 +120,11 @@ export function buildPlanBuildings(
   let skipped = 0;
 
   PLAN_BLOCKS.forEach(([px, pz, wPlan, dPlan], index) => {
+    // Blocks 87 and 95 carry the plan's own mission interiors (section 10):
+    // mission 9's lobby and corridor and mission 12's room. A block building
+    // here would bury them, which is exactly what it did to block 95 until the
+    // player was stopped 0.9 m inside its door.
+    if (index + 1 === 87 || index + 1 === 95) { skipped += 1; return; }
     const area = wPlan * dPlan;
     const height = heightFor(index + 1, area);
     const { x, z } = planToWorld(px, pz);
