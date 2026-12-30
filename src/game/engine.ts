@@ -15,7 +15,7 @@ import {
   WeaponId,
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
-import { buildOfficerOffice, OfficerOffice } from './office';
+import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import {
@@ -3590,6 +3590,20 @@ export class KtaGameEngine {
       timeLeft: 0,
       rewardCash: 1600,
     };
+    // The city spawns a police officer inside the HQ, and one of them stands in
+    // this room: he ends up inside the follow camera, a head in the near plane.
+    // The room is the mission's, so the mission moves him out to the hall.
+    for (const ped of this.peds) {
+      if (
+        ped.x > OFFICE_ROOM.minX && ped.x < OFFICE_ROOM.maxX &&
+        ped.z > OFFICE_ROOM.minZ && ped.z < OFFICE_ROOM.maxZ
+      ) {
+        ped.x = -28.5;
+        ped.z = 86.5;
+        ped.rig.group.position.set(ped.x, 0.02, ped.z);
+      }
+    }
+
     const run = new StealthRun();
     this.stealthGuards = [];
     MISSION_09.guards.forEach((spec, i) => {
