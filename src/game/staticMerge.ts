@@ -38,6 +38,7 @@ export interface StaticMergeResult {
 
 const ATTRS = ['position', 'normal', 'uv', 'color'] as const;
 
+
 function lookKey(material: THREE.Material): string {
   const m = material as THREE.MeshStandardMaterial;
   const parts = [
@@ -85,6 +86,12 @@ export function mergeStaticGeometry(scene: THREE.Scene): StaticMergeResult {
     if (material.transparent || material.depthWrite === false) return;
     if (!mesh.geometry || !mesh.geometry.getAttribute('position')) return;
     if (underNamedRoot(mesh)) return;
+    // Global by material look, measured against a celled version and kept
+    // because it wins on draw calls at both fixed cameras. Celling at 32 m
+    // gives smaller merged meshes and 120k to 160k fewer submitted triangles,
+    // but it fragments the buckets: 1,339 merged draws instead of 265, and the
+    // plate camera goes 1,024 calls to 2,066, the street camera 887 to 1,022.
+    // Draw calls are what the phone pays for here, so the merge stays global.
     const key = `${lookKey(material)}#${attrKey(mesh.geometry)}`;
     const bucket = buckets.get(key) ?? { material, meshes: [] };
     bucket.meshes.push(mesh);

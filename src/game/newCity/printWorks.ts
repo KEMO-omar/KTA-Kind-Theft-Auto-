@@ -280,7 +280,10 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
 
   // Its stringer and handrail: a wall the player cannot fall through, low
   // enough to see over from the street.
-  const stringerTop = roofY;
+  // A collider whose top is exactly the deck height does not stop a player
+  // standing on the deck: his feet are level with it and he walks over the top.
+  // The stringer therefore rises a handrail above the roof, mesh and collider.
+  const stringerTop = roofY + 1.1;
   const stringerLen = outSteps * stepRun + 1.2;
   const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.12, stringerTop - groundY, stringerLen), steelMat);
   stringer.position.set(outX - 1.06, (stringerTop + groundY) / 2, cz + outer / 2 - 1.2 - stringerLen / 2);
@@ -289,7 +292,7 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   // It is a wall from the pavement to the roof, so it gets a wall's collider.
   // Drawn and not collided it was the trap: you could see it and walk through
   // it, and the next thing was 8.6 m of air.
-  colliders.push({ x: outX - 1.06, z: cz + outer / 2 - 1.2 - stringerLen / 2, w: 0.12, d: stringerLen, h: roofY });
+  colliders.push({ x: outX - 1.06, z: cz + outer / 2 - 1.2 - stringerLen / 2, w: 0.12, d: stringerLen, h: stringerTop });
 
   // The stair head's north edge is open air over the pavement too. A guard wall
   // from the pavement to parapet height, with a collider, closes it: the landing
