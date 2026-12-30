@@ -102,7 +102,71 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
   });
   group.add(strip.group);
 
-  const slots = cornicheSlots();
+  // [new-city] The cross street: road, kerbs and pavements from the Corniche
+  // road line out to the old town's west edge (new-frame z -110 is world x
+  // -150). Same surface heights as the Corniche strip, so it reads as the same
+  // street rather than a strip of tarmac laid on grass.
+  {
+    const roadMatC = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.95 });
+    const paveMatC = new THREE.MeshStandardMaterial({ color: 0x8d8f93, roughness: 0.92 });
+    const kerbMatC = new THREE.MeshStandardMaterial({ color: 0xb9b6ad, roughness: 0.85 });
+    // New asphalt stops at new-frame z -86 = world x -174, where the old
+    // town's own carriageway begins, so the two roads meet without either one
+    // being laid over the other.
+    const fromZ = -86;
+    const toZ = -6;
+    const len = toZ - fromZ;
+    const midZ = (fromZ + toZ) / 2;
+    const road = new THREE.Mesh(new THREE.BoxGeometry(14, 0.1, len), roadMatC);
+    road.position.set(0, 0.05, midZ);
+    road.receiveShadow = true;
+    group.add(road);
+    [-1, 1].forEach((side) => {
+      const pave = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, len), paveMatC);
+      pave.position.set(side * 8.7, 0.1, midZ);
+      pave.receiveShadow = true;
+      group.add(pave);
+      const kerb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, len), kerbMatC);
+      kerb.position.set(side * 7.0, 0.11, midZ);
+      group.add(kerb);
+    });
+  }
+
+  // [new-city] The street has to end in something the player can see. The
+  // seawall runs the whole water side, and both ends of the run get a wall, so
+  // nobody reaches the edge of the ground and looks off it. All three are
+  // registered as colliders through the same path the buildings use.
+  options.registerCollider?.({
+    x: 0,
+    z: CORNICHE.roadCentreZ + 19.4,
+    w: CORNICHE.toX - CORNICHE.fromX,
+    d: 0.8,
+    h: 2.65,
+  });
+  const endMat = new THREE.MeshStandardMaterial({ color: 0x6b6257, roughness: 0.92 });
+  [-1, 1].forEach((side) => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(3, 7, 34), endMat);
+    wall.position.set(side * (CORNICHE.toX - 3), 3.5, CORNICHE.roadCentreZ - 2);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    group.add(wall);
+    options.registerCollider?.({
+      x: side * (CORNICHE.toX - 3),
+      z: CORNICHE.roadCentreZ - 2,
+      w: 3,
+      d: 34,
+      h: 7,
+    });
+  });
+
+  // [new-city] The cross street back to the old town goes at new-frame x = 0,
+  // which under the world transform is world z = 0 - the old town's own road
+  // line. The plot that sits on it becomes street instead of a building, so the
+  // junction is a real gap in the frontage rather than a hole in a wall.
+  const JUNCTION_HALF = 8;
+  const slots = cornicheSlots().filter(
+    (slot) => slot.x + slot.w / 2 < -JUNCTION_HALF || slot.x - slot.w / 2 > JUNCTION_HALF,
+  );
   const placements: Array<{ file: string; tint: number; x: number; z: number; rotation: number; kind: 'frontage' | 'terminus' }> = [];
 
   slots.forEach((slot, index) => {
@@ -120,9 +184,15 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
   // Load each manifest once, then place. One copy of each file is cached inside
   // the importer, so repeats are clones that share geometry.
   const manifests = new Map<string, Awaited<ReturnType<typeof loadBuildingManifest>>>();
+  // A missing manifest is a bug worth shouting about, but it is not a reason to
+  // lose the whole district: log it and place that plot with what we have.
   await Promise.all(
     Array.from(new Set(placements.map((p) => p.file))).map(async (file) => {
-      manifests.set(file, await loadBuildingManifest(`${MODEL_DIR}${file}.json`));
+      try {
+        manifests.set(file, await loadBuildingManifest(`${MODEL_DIR}${file}.json`));
+      } catch (err) {
+        console.error(`[new-city] manifest missing: ${MODEL_DIR}${file}.json`, err);
+      }
     }),
   );
 
@@ -138,21 +208,27 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
       if (h < 30) return 0.18 + (h % 7) * 0.01;
       return 0.34 + (h % 27) * 0.01;
     })();
-    const result = await placeGlbBuilding(
-      {
-        url: `${MODEL_DIR}${placement.file}.glb`,
-        x: placement.x,
-        z: placement.z,
-        height: 16.75,
-        groundY: 0.2,
-        rotationY: placement.rotation,
-        tint: placement.tint,
-        windows: { occupied },
-        ...manifest,
-      },
-      group as unknown as THREE.Scene,
-      options.registerCollider,
-    );
+    let result: Awaited<ReturnType<typeof placeGlbBuilding>>;
+    try {
+      result = await placeGlbBuilding(
+        {
+          url: `${MODEL_DIR}${placement.file}.glb`,
+          x: placement.x,
+          z: placement.z,
+          height: 16.75,
+          groundY: 0.2,
+          rotationY: placement.rotation,
+          tint: placement.tint,
+          windows: { occupied },
+          ...manifest,
+        },
+        group as unknown as THREE.Scene,
+        options.registerCollider,
+      );
+    } catch (err) {
+      console.error(`[new-city] building failed, plot left empty: ${placement.file} at ${placement.x},${placement.z}`, err);
+      continue;
+    }
     placed.push({ x: placement.x, z: placement.z, width: result.width, height: result.height, frontZ: placement.z + result.depth / 2 });
     options.onBuilding?.({
       url: placement.file,
@@ -203,8 +279,9 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
       count: 34,
     }).group);
 
-    const parked = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978.glb`,
+    try {
+      const parked = await buildParkedCars({
+      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
       fromX: CORNICHE.fromX + 60,
       toX: CORNICHE.toX - 60,
       kerbZ: 5.6,
@@ -212,12 +289,16 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
       lamps: strip.lampHeads.map((h) => h.x),
       count: 14,
     });
-    group.add(parked.group);
+      group.add(parked.group);
+    } catch (err) {
+      console.error('[new-city] parked cars missing', err);
+    }
 
     // The building kerb gets cars too, so a car with a lit shopfront behind it
     // is something the map can actually show.
-    const parkedNorth = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978.glb`,
+    try {
+      const parkedNorth = await buildParkedCars({
+      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
       fromX: CORNICHE.fromX + 60,
       toX: CORNICHE.toX - 60,
       kerbZ: -5.4,
@@ -226,7 +307,10 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
       count: 9,
       seed: 777,
     });
-    group.add(parkedNorth.group);
+      group.add(parkedNorth.group);
+    } catch (err) {
+      console.error('[new-city] parked cars missing', err);
+    }
   }
 
   options.scene.add(group);
