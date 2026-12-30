@@ -7,6 +7,7 @@ import {
   closeDialogue,
   currentDialogue,
   discardDialogue,
+  markDialogueMounted,
   subscribeDialogue,
   type DialogueRequest,
 } from '../dialogue/bridge';
@@ -113,6 +114,12 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
     },
     [runner],
   );
+
+  // The scene is on screen: tell the engine, which is holding the world paused
+  // and waiting to know whether it has something to show.
+  useEffect(() => {
+    markDialogueMounted(request.scriptId);
+  }, [request.scriptId]);
 
   // If the game view is torn down under the scene (restart, character change),
   // drop it instead of leaving a stale scene for the next session to open.
