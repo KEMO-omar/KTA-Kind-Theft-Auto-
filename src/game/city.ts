@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PLAN_CITY, PLAN_SEA, PLAN_WATERFRONT } from './planFrame';
 import { WALL_TINTS, CITY_PALETTE, hash01 } from './palette';
 import { DISTRICTS, districtAt, DISTRICT_HEIGHT_SCALE, MIN_BUILDING_HEIGHT, type DistrictId } from './districts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -120,10 +121,15 @@ export const WORLD_LIMIT = 188;
 //
 // This box is where the PLAYER may go. It is deliberately not the box anything
 // is placed in: see CITY_BOUNDS below.
-export const WORLD_MIN_X = -581;
-export const WORLD_MAX_X = 650;
-export const WORLD_LIMIT_Z = 497.5;
-export const MAINLAND_SHORE_X = 186;
+// Three of these are the plan's own numbers and are read from it rather than
+// typed here again: the sea's far edge is PLAN_SEA's maxX, the north-south
+// clamp is its maxZ, and the waterline is the waterfront's own. The fourth is
+// the one margin: 17 m of run-off past the plan's built edge, which is why it
+// is the only one written as arithmetic.
+export const WORLD_MIN_X = PLAN_CITY.minX - 17;
+export const WORLD_MAX_X = PLAN_SEA.maxX;
+export const WORLD_LIMIT_Z = PLAN_SEA.maxZ;
+export const MAINLAND_SHORE_X = PLAN_WATERFRONT.waterAtX;
 
 /**
  * The ground the streets and pavements actually cover, as opposed to the box
