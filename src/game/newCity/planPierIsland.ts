@@ -83,7 +83,9 @@ export function buildPlanPierIsland(scene: THREE.Scene): PlanPierIslandResult {
   wing.castShadow = true;
   wing.receiveShadow = true;
   group.add(wing);
-  colliders.push({ x: PLAN_DOME.x, z: PLAN_DOME.z, w: wingW, d: wingD, h: wingH });
+  // No collider for the wing block: the mission-11 shell in
+  // planMissionInteriors.ts is hollow and carries its own walls. A solid box
+  // here would bury the interior the plan's lift has to open into.
 
   // The dome: eight sides, 51 m across, sitting on the roof.
   const dome = new THREE.Mesh(
