@@ -95,6 +95,14 @@ export const GameHud: React.FC<GameHudProps> = ({
     }
   }, []);
 
+  // Landscape phones come in two heights that matter here: 390 and 360.
+  const [shortScreen, setShortScreen] = useState(() => (typeof window !== 'undefined' ? window.innerHeight < 380 : false));
+  useEffect(() => {
+    const onResize = () => setShortScreen(window.innerHeight < 380);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   const t = STRINGS[language];
   const isRtl = language === 'ar';
 
@@ -112,8 +120,11 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* The radar, on the physical left edge in both directions: under the
           stats card, above the movement stick, clear of the right-hand controls
           whether or not the contextual button is showing. */}
-      <div className="pointer-events-none absolute left-2.5 top-[150px] z-10">
-        <MinimapCanvas hud={hud} size={showTouch ? 88 : 132} range={88} />
+      <div className="pointer-events-none absolute left-2.5 z-10" style={{ top: shortScreen ? 147 : 150 }}>
+        {/* A 360-tall landscape phone has 67 px between the stats card and the
+            stick, so the map drops to 72 there rather than overlapping the
+            stick. Small and legible in the corner beats full size in the way. */}
+        <MinimapCanvas hud={hud} size={showTouch ? (shortScreen ? 60 : 88) : 132} range={88} />
       </div>
 
       {hud.damageFlash > 0 && (
@@ -208,7 +219,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           {/* On a touch screen the right edge belongs to the buttons: interact,
               then aim, then the 2x2 grid. The prompt cards keep that much room
               clear so the contextual button never lands on the objective. */}
-          <div className="flex items-start gap-2.5" style={showTouch ? { paddingRight: 112 } : undefined}>
+          <div className="flex items-start gap-2.5" style={showTouch ? { paddingRight: 184 } : undefined}>
             <div className="flex flex-col gap-1.5 min-w-0">
               {hud.activeMission && (
                 <div
