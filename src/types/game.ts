@@ -135,6 +135,13 @@ export interface HudSnapshot {
     isCoop?: boolean;
   } | null;
   nearbyRestaurantPrompt: { name: { en: string; ar: string }; cost: number; heal: number } | null;
+  /**
+   * What the interact key would do right now, for the touch control. Null when
+   * there is nothing to interact with, so the button never sits there doing
+   * nothing. Held for a moment after the target goes, so it does not flicker
+   * as the player walks past a door.
+   */
+  interact: { kind: 'lift' | 'shop' | 'food' | 'mission'; label: { en: string; ar: string } } | null;
   nearbyVehiclePrompt: string | null;
   insideBuildingName: { en: string; ar: string } | null;
   interiorPrompt: InteriorInteractPrompt | null;
