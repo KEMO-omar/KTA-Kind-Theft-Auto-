@@ -27,6 +27,7 @@ import { buildPlanBuildings } from './newCity/planBuildings';
 import { buildPlanPierIsland } from './newCity/planPierIsland';
 import { buildPlanKiosks } from './newCity/planKiosks';
 import { buildPlanMissionInteriors } from './newCity/planMissionInteriors';
+import { buildPrintWorks } from './newCity/printWorks';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -351,6 +352,8 @@ export class KtaGameEngine {
 
   /** Where a mission script should aim in the new interiors. */
   planMissionSpots: ReturnType<typeof buildPlanMissionInteriors>['spots'] | null = null;
+  /** The print works, where missions 2, 6 and 7 stand. */
+  printWorksSpots: ReturnType<typeof buildPrintWorks>['spots'] | null = null;
 
   private playerX = -254.0;
   private playerY = 0.2;
@@ -656,6 +659,15 @@ export class KtaGameEngine {
         this.city.rooftops.push(...interiors.rooftops);
         this.planMissionSpots = interiors.spots;
         console.info('[plan] mission interiors', interiors.colliders.length, 'walls');
+
+        // [campaign] The print works on block 72: missions 2, 6 and 7 all stand
+        // in this building, so its main door, back door, mezzanine and roof are
+        // built here and registered as the same walkable world as the plan's.
+        const printWorks = buildPrintWorks(this.scene);
+        this.city.buildings.push(...printWorks.colliders);
+        this.city.rooftops.push(...printWorks.rooftops);
+        this.printWorksSpots = printWorks.spots;
+        console.info('[campaign] print works', printWorks.colliders.length, 'walls', printWorks.rooftops.length, 'surfaces');
         // The district's surfaces, in world coordinates, so the player stands on
         // the pavement instead of 18 cm inside it. Values are the heights the
         // strip was built at: pavement and promenade 0.2, carriageway 0.1.
