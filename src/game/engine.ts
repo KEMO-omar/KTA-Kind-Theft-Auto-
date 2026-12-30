@@ -16,6 +16,8 @@ import {
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
 import { buildOfficerOffice, OfficerOffice } from './office';
+import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
+import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import {
   BLOCK_CENTERS,
   buildCityWorld,
@@ -296,6 +298,11 @@ export class KtaGameEngine {
   // [mission-9] The officer's office: new geometry from `office.ts`, and the
   // furniture's solid parts join the city's collision list.
   private officerOffice: OfficerOffice | null = null;
+  // Mission 9's attempt: the guards, their eyes, and where a restart puts him.
+  private stealth: StealthRun | null = null;
+  private stealthStage: 'in' | 'scene' | 'out' = 'in';
+  private stealthClock = 0;
+  private stealthGuards: Array<{ guard: StealthGuard; ped: PedEntity }> = [];
   private walkPhase = 0;
   private health = 100;
   private maxHealth = 100;
@@ -3547,12 +3554,164 @@ export class KtaGameEngine {
     const mission = this.dialogueMission;
     this.dialogueMission = null;
     if (!this.activeMission) return;
+    // Mission 9: the scene is the middle of the attempt, not the end of it.
+    if (this.stealth && this.activeMission.id === 'name-in-file') {
+      this.beginMission09Escape();
+      return;
+    }
     const gameplay = resolveMissionGameplay(mission, result.flags);
     if (gameplay) {
       this.beginCampaignFight(gameplay);
       return;
     }
     this.completeMission();
+  }
+
+  /**
+   * Mission 9, first half: the officers go on the floor and the attempt starts.
+   * The scene does not open here - it opens when the file is in Kimo's hand,
+   * which is where the writing puts it.
+   */
+  private beginMission09() {
+    this.stealthStage = 'in';
+    this.stealthClock = 0;
+    this.setCameraProfile(MISSION_09.camera);
+    this.activeMission = {
+      id: 'name-in-file',
+      isStory: false,
+      title: { en: 'A Name in a File', ar: 'اسم في ملف' },
+      objective: MISSION_09.objective.steal,
+      progress: 0,
+      total: 1,
+      timeLeft: 0,
+      rewardCash: 1600,
+    };
+    const run = new StealthRun();
+    this.stealthGuards = [];
+    MISSION_09.guards.forEach((spec, i) => {
+      const guard = { x: spec.x, z: spec.z, yaw: spec.yaw, vision: guardVision(spec), detection: 0 };
+      const cone = createConeMesh(guard.vision);
+      this.scene.add(cone);
+      const patrol = spec.patrol
+        ? {
+            route: { points: spec.patrol.points, speed: spec.patrol.speed, waitAt: spec.patrol.waitAt },
+            index: 0,
+            waitLeft: 0,
+            lookYaw: spec.yaw,
+          }
+        : undefined;
+      const sg = run.add(guard, cone, patrol);
+      const ped = this.spawnSingleNpc(900 + i, {
+        isPolice: true,
+        nearX: spec.x,
+        nearZ: spec.z,
+        nearY: 0,
+        yaw: spec.yaw,
+        stationed: true,
+      });
+      this.stealthGuards.push({ guard: sg, ped });
+    });
+    this.stealth = run;
+  }
+
+  /** The file is taken: the scene plays, then the way out starts. */
+  private takeMission09File() {
+    this.stealthStage = 'scene';
+    this.showBanner(this.language === 'ar' ? MISSION_09.banners.taken.ar : MISSION_09.banners.taken.en, 'success', 2.4);
+    if (this.startMissionDialogue('name-in-file', null)) return;
+    // No script is a content fault, not a gameplay one: fall through to the way
+    // out rather than stranding the player in a room with no next step.
+    this.beginMission09Escape();
+  }
+
+  /** After the scene: two minutes and the car. The clock is Abqarino's own. */
+  private beginMission09Escape() {
+    this.stealthStage = 'out';
+    this.stealthClock = MISSION_09.escapeSeconds;
+    if (this.activeMission) {
+      this.activeMission.objective = MISSION_09.objective.escape;
+      this.activeMission.timeLeft = Math.ceil(this.stealthClock);
+    }
+    this.emitHud();
+  }
+
+  /** Spotted or out of time: back to the last checkpoint, scene never replayed. */
+  private failMission09(banner: { en: string; ar: string }) {
+    const run = this.stealth;
+    if (!run) return;
+    run.reset();
+    MISSION_09.guards.forEach((spec, i) => {
+      const sg = this.stealthGuards[i];
+      if (!sg) return;
+      sg.guard.guard.x = spec.x;
+      sg.guard.guard.z = spec.z;
+      sg.guard.guard.yaw = spec.yaw;
+      sg.guard.guard.detection = 0;
+      if (sg.guard.patrol) {
+        sg.guard.patrol.index = 0;
+        sg.guard.patrol.waitLeft = 0;
+      }
+    });
+    const spot = this.stealthStage === 'out' ? MISSION_09.checkpointOut : MISSION_09.checkpointIn;
+    this.playerX = spot.x;
+    this.playerZ = spot.z;
+    this.playerY = 0;
+    this.playerYaw = spot.yaw;
+    this.playerRig.group.position.set(spot.x, 0, spot.z);
+    this.playerRig.group.rotation.set(0, spot.yaw, 0);
+    if (this.stealthStage === 'out') {
+      this.stealthClock = MISSION_09.escapeSeconds;
+      if (this.activeMission) this.activeMission.timeLeft = Math.ceil(this.stealthClock);
+    }
+    this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 2.6);
+    this.emitHud();
+  }
+
+  /** The car: pay, clear the guards' eyes and hand the camera back. */
+  private finishMission09() {
+    const run = this.stealth;
+    if (run) run.guards.forEach((g) => this.scene.remove(g.cone));
+    this.stealth = null;
+    this.stealthGuards = [];
+    this.setCameraProfile(null);
+    this.completeMission();
+  }
+
+  /** One frame of the attempt: the guards' eyes, the alarm, the clock. */
+  private updateMission09(dt: number) {
+    const run = this.stealth;
+    if (!run || !this.activeMission || this.paused) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const frame = run.update(dt, { x: px, z: pz }, this.city.buildings);
+    for (const g of this.stealthGuards) {
+      const guard = g.guard.guard;
+      g.ped.x = guard.x;
+      g.ped.z = guard.z;
+      g.ped.yaw = guard.yaw;
+      g.ped.rig.group.position.set(guard.x, 0.02, guard.z);
+      g.ped.rig.group.rotation.y = guard.yaw;
+    }
+    if (frame.alarmState === 'ringing') {
+      this.failMission09(MISSION_09.banners.alarm);
+      return;
+    }
+    if (this.stealthStage === 'in') {
+      const d = Math.hypot(px - MISSION_09.file.x, pz - MISSION_09.file.z);
+      if (d <= MISSION_09.fileRadius) this.takeMission09File();
+      return;
+    }
+    if (this.stealthStage === 'out') {
+      this.stealthClock = Math.max(0, this.stealthClock - dt);
+      this.activeMission.timeLeft = Math.ceil(this.stealthClock);
+      if (this.stealthClock <= 0) {
+        this.failMission09(MISSION_09.banners.outOfTime);
+        return;
+      }
+      const dx = px - MISSION_09.exit.x;
+      const dz = pz - MISSION_09.exit.z;
+      if (Math.hypot(dx, dz) <= MISSION_09.exit.radius) this.finishMission09();
+    }
   }
 
   private startMission(id: string) {
@@ -3655,8 +3814,8 @@ export class KtaGameEngine {
     }
 
     if (id === 'name-in-file') {
-      // Mission 9, "A Name in a File": the officer hands over what he has, then
-      // Refa'i and Bilal talk it through. Every line is Kimo's own recording.
+      // Mission 9, "A Name in a File": the attempt comes first, the scene
+      // second, the way out last. The scene is unchanged when it plays.
       if (!this.storyActors.length) {
         this.spawnStoryActor('tamer', -28.4, 78.2, Math.PI);
         this.spawnStoryActor('refai', -26.6, 77.4, Math.PI * 0.85);
@@ -3677,9 +3836,9 @@ export class KtaGameEngine {
         timeLeft: 0,
         rewardCash: 1600,
       };
-      // [dialogue-hook] Mission 9 has a script of its own now.
-      if (this.startMissionDialogue('name-in-file', null)) return;
-      this.startStoryScene([...MISSION_9_OFFICE, ...MISSION_9_BACKROOM]);
+      // The scene opens later, when the file is in his hand. Until then this
+      // is a room with two officers in it and a drawer to reach.
+      this.beginMission09();
       this.emitHud();
       return;
     }
@@ -4306,6 +4465,7 @@ export class KtaGameEngine {
   }
 
   private update(dt: number) {
+    this.updateMission09(dt);
     if (this.actionCooldown > 0) this.actionCooldown -= dt;
     if (this.interactHoldTimer > 0) this.interactHoldTimer = Math.max(0, this.interactHoldTimer - dt);
     if (this.buddyCalloutCooldown > 0) this.buddyCalloutCooldown -= dt;
