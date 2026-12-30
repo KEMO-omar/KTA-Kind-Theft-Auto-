@@ -182,7 +182,10 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   rooftops.push({ x: cx, z: cz, w: inner - 0.2, d: inner - 0.2, y: floorTop });
 
   // The press, its room behind it, and the paper stacked for the night run.
-  const pressX = cx - 3;
+  // 0.8 m east of where it was: the press stood close enough to the room's door
+  // line that a player coming through had a 0.2 m gap between his shoulder and
+  // the machine, so the room read as sealed even with the door open.
+  const pressX = cx - 2.2;
   const pressZ = cz - 4;
   const pressBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 1.8), pressMat);
   pressBody.position.set(pressX, floorTop + 1.3, pressZ);
@@ -212,7 +215,10 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   const roomCX = cx - inner / 2 + roomW / 2;
   const roomCZ = cz - inner / 2 + roomD / 2;
   const roomH = storey - 0.6;
-  const roomDoor = 1.6;
+  // 2.6 m, not 1.6: with a 0.65 m player radius a 1.6 m door leaves a 0.3 m band
+  // through the middle, and the press room read as a sealed box to anyone who
+  // did not thread it exactly. Same trap as the internal stair.
+  const roomDoor = 2.6;
   addWall(roomCX + roomW / 2, roomCZ, 0.4, roomD, roomH, floorTop);
   addWall(roomCX - roomW / 2, roomCZ, 0.4, roomD, roomH, floorTop);
   addWall(roomCX, roomCZ - roomD / 2, roomW, 0.4, roomH, floorTop);
