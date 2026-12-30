@@ -2402,8 +2402,26 @@ export class KtaGameEngine {
     }
   }
 
+  /**
+   * Why the world is paused. A menu pause belongs to the player and stays until
+   * he closes it; a scene pause belongs to a scene, and a scene that never drew
+   * is not allowed to hold the world still.
+   */
+  private pauseReason: 'menu' | 'scene' | null = null;
+
   public setPaused(p: boolean) {
+    this.applyPaused(p, p ? 'menu' : null);
+  }
+
+  /** Pause for a scene. Watched, so a scene that fails to draw cannot freeze. */
+  private setScenePaused(p: boolean) {
+    this.applyPaused(p, p ? 'scene' : null);
+    if (p) this.armScenePauseWatchdog();
+  }
+
+  private applyPaused(p: boolean, reason: 'menu' | 'scene' | null) {
     this.paused = p;
+    this.pauseReason = reason;
     if (p) {
       this.keys.clear();
       this.mouseFiring = false;
@@ -2411,6 +2429,26 @@ export class KtaGameEngine {
       soundEngine.stopEngine();
       this.triggerAutoSave();
     }
+  }
+
+  /**
+   * The last line of defence: a world paused for a scene, with no scene drawn and
+   * no menu open, unpauses itself.
+   *
+   * The 800 ms fallbacks below already handle the scene that never mounted. This
+   * covers the path that got past them - a scene discarded by something else
+   * before its fallback fired, which used to leave the game frozen with nothing
+   * on screen and no way out.
+   */
+  private armScenePauseWatchdog() {
+    window.setTimeout(() => {
+      if (this.disposed) return;
+      if (!this.paused || this.pauseReason !== 'scene') return;
+      if (currentDialogue()) return;
+      console.warn('[pause] scene pause with no dialogue drawn - unpausing');
+      this.applyPaused(false, null);
+      this.emitHud();
+    }, 1200);
   }
 
   /**
@@ -4648,7 +4686,7 @@ export class KtaGameEngine {
     this.dialogueMission = mission;
     // The world holds still while the player is reading: the scene runs over a
     // paused game, the same way the pause menu does.
-    this.setPaused(true);
+    this.setScenePaused(true);
     openDialogue(
       { scriptId: script.id, missionId, context: { player: this.character.id } },
       (result) => this.finishMissionDialogue(result),
@@ -4659,13 +4697,22 @@ export class KtaGameEngine {
     // drop the scene and play the lines as subtitles instead of freezing.
     const openedId = script.id;
     window.setTimeout(() => {
-      if (this.disposed || !this.dialogueMission) return;
-      if (currentDialogue()?.scriptId !== openedId) return;
-      if (dialogueIsMounted(openedId)) return;
+      // Disposal is what ends a disposed engine's pause; the timer must not.
+      if (this.disposed) return;
+      const current = currentDialogue();
+      // Another scene owns the screen now: this one is over, and it must not
+      // touch a pause that scene is holding.
+      if (current && current.scriptId !== openedId) {
+        this.dialogueMission = null;
+        return;
+      }
+      if (current && dialogueIsMounted(openedId)) return;
+      // Nothing is drawn: the overlay never mounted, or the scene was discarded
+      // before this fired. Either way the world does not stay paused.
       console.warn('[dialogue] overlay did not draw', openedId, '- falling back to subtitles');
-      discardDialogue();
+      if (current) discardDialogue();
       this.dialogueMission = null;
-      this.setPaused(false);
+      this.setScenePaused(false);
       this.startStoryScene(lines ? [...lines] : []);
       this.emitHud();
     }, 800);
@@ -4735,7 +4782,7 @@ export class KtaGameEngine {
       return;
     }
     registerDialogueScript(script);
-    this.setPaused(true);
+    this.setScenePaused(true);
     const openedId = script.id;
     let continued = false;
     openDialogue(
@@ -4743,7 +4790,7 @@ export class KtaGameEngine {
       () => {
         if (continued) return;
         continued = true;
-        this.setPaused(false);
+        this.setScenePaused(false);
         this.continueCampaignStage();
       },
     );
@@ -4752,12 +4799,16 @@ export class KtaGameEngine {
     // worse than subtitles, so the flat path takes over if the overlay is blind.
     window.setTimeout(() => {
       if (continued || this.disposed) return;
-      if (currentDialogue()?.scriptId !== openedId) return;
-      if (dialogueIsMounted(openedId)) return;
+      const current = currentDialogue();
+      if (current && current.scriptId !== openedId) {
+        continued = true;
+        return;
+      }
+      if (current && dialogueIsMounted(openedId)) return;
       console.warn('[dialogue] stage overlay did not draw', openedId, '- falling back to subtitles');
-      discardDialogue();
+      if (current) discardDialogue();
       continued = true;
-      this.setPaused(false);
+      this.setScenePaused(false);
       // The flat scene ends by starting the next stage's fight, or the mission.
       this.startStoryScene([...lines]);
       this.emitHud();
@@ -4776,7 +4827,7 @@ export class KtaGameEngine {
 
   /** [dialogue-hook] The player is done reading: run the fight the choices chose. */
   private finishMissionDialogue(result: DialogueResult) {
-    this.setPaused(false);
+    this.setScenePaused(false);
     const mission = this.dialogueMission;
     this.dialogueMission = null;
     if (!this.activeMission) return;
