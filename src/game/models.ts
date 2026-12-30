@@ -3033,11 +3033,11 @@ export function createServiceLift(height = 32): THREE.Group {
 /** Mission 12's hospital ward: a two-bed bay, the window opposite the door. */
 export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xb7c6bf, roughness: 0.92, emissive: 0xa8bcb0, emissiveIntensity: 0.04 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x9a9284, roughness: 0.78 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x86948d, roughness: 0.92, emissive: 0xa8bcb0, emissiveIntensity: 0.03 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x6b6660, roughness: 0.8 });
   const steelMat =
     pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.7 });
-  const linenMat = new THREE.MeshStandardMaterial({ color: 0xf2f6f9, roughness: 0.98 });
+  const linenMat = new THREE.MeshStandardMaterial({ color: 0xd8dee2, roughness: 0.98 });
   const sheetMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.9 });
   const skirtMat = new THREE.MeshStandardMaterial({ color: 0x8f9aa0, roughness: 0.85 });
 
@@ -3087,7 +3087,7 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
     g.add(m);
   });
 
-  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(W, 0.16, D), new THREE.MeshStandardMaterial({ color: 0xdbe2e7, roughness: 0.95 }));
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(W, 0.16, D), new THREE.MeshStandardMaterial({ color: 0xb9c2c8, roughness: 0.95 }));
   ceiling.position.set(0, H + 0.02, 0);
   ceiling.receiveShadow = true;
   g.add(ceiling);
@@ -3176,10 +3176,15 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   ivHook.position.set(-W / 2 + 0.5, 1.72, -0.1);
   g.add(ivHook);
   const ivBag = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.32, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.3, transparent: true, opacity: 0.85 }),
+    new THREE.BoxGeometry(0.16, 0.24, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 0.5, transparent: true, opacity: 0.8 }),
   );
-  ivBag.position.set(-W / 2 + 0.62, 1.5, -0.1);
+  ivBag.position.set(-W / 2 + 0.62, 1.42, -0.1);
+  const ivShade = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.08, 0.1, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf3e6c8, roughness: 0.75 }),
+  );
+  ivShade.position.set(-W / 2 + 0.62, 1.58, -0.1);
   g.add(ivBag);
   const ivLine = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 0.012), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
   ivLine.position.set(-W / 2 + 0.9, 1.34, -0.1);
