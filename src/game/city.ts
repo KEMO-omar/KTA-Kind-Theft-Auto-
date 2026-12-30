@@ -19,6 +19,7 @@ import {
   createCityOverpass,
   createEgyptFlagPole,
   createEnterableInteriorBuilding,
+  POLICE_LOBBY_CLEAR_W,
   createHouseLOD,
   createPalmTreeLOD,
   createParkTreeLOD,
@@ -2346,6 +2347,9 @@ export function buildCityWorld(
           createEnterableInteriorBuilding({
             id: 'police-station',
             kind: 'police',
+            // The lobby is boxed in by the two partitions, so the counter is
+            // sized from the clear floor between them, not from the 26 m shell.
+            lobbyClearWidth: POLICE_LOBBY_CLEAR_W,
             cx: bx,
             cz: bz + 6,
             facing: 'north',
