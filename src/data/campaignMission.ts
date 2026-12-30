@@ -35,7 +35,9 @@ export interface CampaignGameplay {
   /** Shown as the objective once the scene ends. */
   objective: { en: string; ar: string };
   /** Armed hostiles to take down, placed around a point in the world. */
-  hostiles: { count: number; x: number; z: number; spread: number };
+  hostiles?: { count: number; x: number; z: number; spread: number };
+  /** Or: a place the player has to get to before the clock runs out. */
+  reach?: { x: number; z: number; y?: number; radius?: number };
   /** Seconds on the clock once the fight starts; 0 means no clock. */
   timeLimit?: number;
   /** Said on the banner when the fight starts. */

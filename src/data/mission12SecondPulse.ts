@@ -177,9 +177,9 @@ export const MISSION_12_ABQARINO_LINES: ScriptLine[] = [
  * Mission 12 as the engine runs it.
  *
  * The design doc pays nothing for this one, so rewardCash is 0 on purpose and
- * the mission-passed banner will read +$0; hide the reward for a 0 mission if
- * you would rather it did not say that. The doc's "fail if time runs out before
- * you arrive" is not built, so timeLeft stays 0 and the mission is the scene.
+ * the passed banner leaves the money off rather than saying +$0. The doc's
+ * "fail if time runs out before you arrive" is the clock below: time is the
+ * only way to fail this mission.
  */
 export const MISSION_12: CampaignMission = {
   id: 'second-pulse',
@@ -189,7 +189,9 @@ export const MISSION_12: CampaignMission = {
     ar: 'اقف واسمع: الرسبشن، وبعده الأوضة، وبعده الخروج.',
   },
   rewardCash: 0,
-  timeLeft: 0,
+  // The design doc's "back before dawn": a clock, and time is the only way to
+  // fail this one. No guards, no fight - it is the quiet end of the campaign.
+  timeLeft: 240,
   spot: {
     id: 'second-pulse',
     title: { en: 'The Second Pulse', ar: 'النبضة التانية' },

@@ -126,4 +126,16 @@ export const MISSION_11: CampaignMission = {
     { key: 'selim', x: 277.5, z: -88, yaw: -Math.PI / 2 },
   ],
   lines: () => [MISSION_11_LOBBY, MISSION_11_ELEVATOR, MISSION_11_TOWER, MISSION_11_AFTER_HELI].flat(),
+  // The design doc's five minute clock, and the helicopter taking off if the
+  // player is late. The lift and the stairs have no geometry yet, so the way up
+  // is the flyable helicopter on the island pad.
+  gameplay: {
+    objective: {
+      en: 'Reach the tower helipad before the helicopter lifts off',
+      ar: 'اطلع على هليكوبتر البرج قبل ما تقلع',
+    },
+    reach: { x: 290, z: -86, y: 32.8, radius: 6 },
+    timeLimit: 300,
+    startBanner: { en: 'The helicopter is warming up. Move!', ar: 'الهليكوبتر بتسخن. اتحرك!' },
+  },
 };

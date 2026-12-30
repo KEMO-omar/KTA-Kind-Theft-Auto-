@@ -336,6 +336,7 @@ export class KtaGameEngine {
   private activeCampaign: CampaignMission | null = null;
   private campaignFightActive = false;
   private campaignGuards = new Set<PedEntity>();
+  private campaignReach: { x: number; z: number; y?: number; radius?: number } | null = null;
 
   private driveCamMode: DriveCameraMode = 'chase';
   private driveCamRelYaw = 0;
@@ -3297,9 +3298,24 @@ export class KtaGameEngine {
    */
   private beginCampaignFight(fight: CampaignGameplay) {
     if (!this.activeMission) return;
+    this.campaignGuards.clear();
+    this.campaignReach = null;
+    if (fight.reach) {
+      // No guards: the player has to get somewhere before the clock runs out.
+      this.campaignReach = fight.reach;
+      this.campaignFightActive = true;
+      this.activeMission.objective = fight.objective;
+      this.activeMission.progress = 0;
+      this.activeMission.total = 1;
+      this.activeMission.timeLeft = fight.timeLimit ?? 0;
+      const banner = fight.startBanner;
+      if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+      this.emitHud();
+      return;
+    }
+    if (!fight.hostiles) return;
     // Only these six count. Other armed men already in the world are not the
     // gate guards, and killing one must not tick the objective.
-    this.campaignGuards.clear();
     for (let i = 0; i < fight.hostiles.count; i++) {
       const guard = this.spawnSingleNpc(200 + i, {
         isHostile: true,
@@ -3570,6 +3586,7 @@ export class KtaGameEngine {
     this.activeCampaign = null;
     this.campaignFightActive = false;
     this.campaignGuards.clear();
+    this.campaignReach = null;
     const wasStory = Boolean(this.activeMission.isStory);
     const wasCoop = Boolean(this.activeMission.isCoop);
     const missionId = this.activeMission.id;
@@ -3583,7 +3600,13 @@ export class KtaGameEngine {
 
     soundEngine.playAction('mission');
     this.showBanner(
-      this.language === 'ar' ? `عاش يا بطل! المهمة تمت +$${reward}` : `Mission Passed! +$${reward}`,
+      reward > 0
+        ? this.language === 'ar'
+          ? `عاش يا بطل! المهمة تمت +$${reward}`
+          : `Mission Passed! +$${reward}`
+        : this.language === 'ar'
+          ? 'عاش يا بطل! المهمة تمت'
+          : 'Mission Passed!',
       'success',
       4,
     );
@@ -5544,10 +5567,26 @@ export class KtaGameEngine {
     });
 
     if (this.activeMission) {
+      if (this.campaignReach) {
+        const r = this.campaignReach;
+        const dy = Math.abs(this.playerY - (r.y ?? 0));
+        if (Math.hypot(px - r.x, pz - r.z) < (r.radius ?? 5) && dy < 3.5) {
+          this.completeMission();
+          return;
+        }
+      }
       if (this.activeMission.timeLeft > 0) {
         this.activeMission.timeLeft -= dt;
         if (this.activeMission.timeLeft <= 0) {
-          this.failMission(this.language === 'ar' ? 'الوقت خلص! حاول تاني يا بطل.' : 'Time ran out! Try again.');
+          this.failMission(
+            this.campaignReach
+              ? this.language === 'ar'
+                ? 'الهليكوبتر طلعت! حاول تاني.'
+                : 'The helicopter lifted off! Try again.'
+              : this.language === 'ar'
+                ? 'الوقت خلص! حاول تاني يا بطل.'
+                : 'Time ran out! Try again.',
+          );
           return;
         }
       }
