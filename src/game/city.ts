@@ -454,7 +454,9 @@ export function buildCityWorld(
   islandLawn.receiveShadow = true;
   scene.add(islandLawn);
 
-  const islandAsphaltMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: textures.roadV, roughness: 0.85 }));
+  // Repeated along the strip: one map stretched over 234 m streaked the surface
+  // into long diagonal bands at eye height.
+  const islandAsphaltMat = pool.trackMat(new THREE.MeshStandardMaterial({ map: withRepeat(textures.roadV, 2, 26), roughness: 0.85 }));
   const islandRoadNS = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(12, 0.14, 234)), islandAsphaltMat);
   islandRoadNS.position.set(264, 0.12, 0);
   islandRoadNS.receiveShadow = true;
@@ -464,12 +466,17 @@ export function buildCityWorld(
   // is the largest surface on screen and reads as a car park. Edge lines and a
   // dashed centre line, the same paint the mainland carriageways use.
   const islandPaintMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 }));
-  [-5.2, 5.2].forEach((ex) => {
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 232), islandPaintMat);
-    edge.position.set(264 + ex, 0.2, 0);
-    scene.add(edge);
+  // Edge lines stop either side of each junction mouth, so no white line runs
+  // across a side road.
+  [[-116, -64], [-48, 48], [64, 116]].forEach(([z0, z1]) => {
+    [-5.2, 5.2].forEach((ex) => {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, z1 - z0), islandPaintMat);
+      edge.position.set(264 + ex, 0.2, (z0 + z1) / 2);
+      scene.add(edge);
+    });
   });
   for (let dz = -110; dz <= 110; dz += 9) {
+    if (Math.abs(Math.abs(dz) - 56) < 9) continue;
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 3.4), islandPaintMat);
     dash.position.set(264, 0.2, dz);
     scene.add(dash);
@@ -481,6 +488,7 @@ export function buildCityWorld(
     link.receiveShadow = true;
     scene.add(link);
     for (let lx = 248; lx <= 290; lx += 9) {
+      if (Math.abs(lx - 264) < 8) continue;
       const lDash = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.02, 0.18), islandPaintMat);
       lDash.position.set(lx, 0.2, bz);
       scene.add(lDash);
@@ -2693,10 +2701,13 @@ export function buildCityWorld(
   const pickupDefs: Array<{ id: string; kind: WorldPickup['kind']; x: number; z: number; y?: number }> = [
     { id: 'p-hp-1', kind: 'health', x: -28, z: -40 },
     { id: 'p-arm-1', kind: 'armor', x: -28, z: -16 },
-    { id: 'p-cash-1', kind: 'cash', x: 0, z: 0 },
+    // Off the junction: a pickup at 0,0 stood in the middle of the main crossing,
+    // and a cash pickup is a flat emissive yellow slab, so it read as a yellow
+    // rectangle lying on the road.
+    { id: 'p-cash-1', kind: 'cash', x: 8, z: 8 },
     { id: 'p-cash-2', kind: 'cash', x: 84, z: -28 },
     { id: 'p-cash-3', kind: 'cash', x: 28, z: 84 },
-    { id: 'p-want-1', kind: 'wanted', x: -56, z: 56 },
+    { id: 'p-want-1', kind: 'wanted', x: -48, z: 48 },
     { id: 'p-hp-2', kind: 'health', x: 56, z: -56, y: 7.35 },
     { id: 'p-arm-2', kind: 'armor', x: 28, z: 68 },
     // Off the carriageway, on the verge. Both sat in the middle of the island
