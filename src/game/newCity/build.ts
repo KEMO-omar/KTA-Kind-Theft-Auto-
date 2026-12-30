@@ -5,7 +5,7 @@ import { buildFacadeSpill } from './facadeLight';
 import { buildStreetLife } from './streetLife';
 import { buildParkedCars } from './parkedCars';
 import { cornicheSlots, cornicheTerminusSlots, CORNICHE } from './layout';
-import { loadBuildingManifest, placeGlbBuilding, type GlbCollider } from '../glbBuildings';
+import { loadBuildingManifest, placeGlbBuilding, prefetchGlbBuilding, type GlbCollider } from '../glbBuildings';
 
 /**
  * The new city, assembled.
@@ -179,6 +179,14 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
       }
     }),
   );
+
+  // Fire every building's download at once. Placement below still awaits each
+  // file in authored order, so the buildings appear in the same order they
+  // always did, but the fourteen requests stop queueing behind one another and
+  // the window that gates first paint collapses toward the slowest single file.
+  for (const file of new Set(placements.map((p) => p.file))) {
+    prefetchGlbBuilding(`${MODEL_DIR}${file}.glb`);
+  }
 
   const placed: Array<{ x: number; z: number; width: number; height: number; frontZ: number }> = [];
   for (const placement of placements) {

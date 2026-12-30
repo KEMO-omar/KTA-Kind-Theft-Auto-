@@ -285,6 +285,22 @@ function loadOnce(url: string): Promise<THREE.Group> {
   return job;
 }
 
+/**
+ * Start a building's download now and place it later.
+ *
+ * The city places buildings one at a time and each placement awaits its own
+ * file, so without this the second building is not even requested until the
+ * first one has arrived: fourteen files in a nine-second serial window that
+ * gates first paint. `loadOnce` caches the in-flight promise, so the placement
+ * loop's own `await loadOnce(url)` returns the download already in progress and
+ * placement still happens in the authored order, one building as each file
+ * lands. Nothing here parses: the parse happens inside placeGlbBuilding, so
+ * firing the whole set does not put a decode block on the main thread.
+ */
+export function prefetchGlbBuilding(url: string): void {
+  void loadOnce(url).catch(() => undefined);
+}
+
 /** Drop a cached GLB into the scene at a spec. Resolves with its real size. */
 export async function placeGlbBuilding(
   spec: GlbBuildingSpec,
