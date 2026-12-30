@@ -15,6 +15,7 @@ import {
   WeaponId,
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
+import { buildOfficerOffice, OfficerOffice } from './office';
 import {
   BLOCK_CENTERS,
   buildCityWorld,
@@ -289,6 +290,9 @@ export class KtaGameEngine {
   private deathX = Number.NaN;
   private deathZ = Number.NaN;
   private playerYaw = 0;
+  // [mission-9] The officer's office: new geometry from `office.ts`, and the
+  // furniture's solid parts join the city's collision list.
+  private officerOffice: OfficerOffice | null = null;
   private walkPhase = 0;
   private health = 100;
   private maxHealth = 100;
@@ -478,6 +482,11 @@ export class KtaGameEngine {
     });
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
     this.initObjectPools();
+
+    // [mission-9] The officer's office in the HQ's north-west room. Built here
+    // so nothing in the city files has to know the mission exists.
+    this.officerOffice = buildOfficerOffice(this.scene);
+    this.city.buildings.push(...this.officerOffice.colliders);
 
     if (this.quality.postFx) {
       this.postFx = new PostFx(this.renderer, this.quality.msaa);
