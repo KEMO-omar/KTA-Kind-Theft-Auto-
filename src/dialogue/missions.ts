@@ -92,6 +92,17 @@ export function missionIsUnlocked(missionId: string, completed: readonly string[
   return !needed || completed.includes(needed);
 }
 
+/**
+ * Put a script in the registry the overlay resolves ids against.
+ *
+ * The overlay does not receive the script, it receives the id and looks it up
+ * (DialogueOverlay -> scriptById). A script built at run time therefore has to
+ * be registered, or the overlay finds nothing and draws nothing.
+ */
+export function registerDialogueScript(script: DialogueScript): void {
+  DIALOGUE_SCRIPTS[script.id] = script;
+}
+
 export function scriptById(scriptId: string): DialogueScript | null {
   return DIALOGUE_SCRIPTS[scriptId] ?? null;
 }

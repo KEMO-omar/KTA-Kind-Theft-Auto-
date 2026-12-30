@@ -168,8 +168,20 @@ import {
   type CampaignWitness,
   type CampaignWitnessState,
 } from '../data/campaignMission';
-import { dialogueForMission, missionIsUnlocked, resolveMissionGameplay, scriptFromLines } from '../dialogue/missions';
-import { openDialogue, type DialogueResult } from '../dialogue/bridge';
+import {
+  dialogueForMission,
+  missionIsUnlocked,
+  registerDialogueScript,
+  resolveMissionGameplay,
+  scriptFromLines,
+} from '../dialogue/missions';
+import {
+  currentDialogue,
+  dialogueIsMounted,
+  discardDialogue,
+  openDialogue,
+  type DialogueResult,
+} from '../dialogue/bridge';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
@@ -4496,10 +4508,18 @@ export class KtaGameEngine {
     mission: CampaignMission | null,
     lines?: readonly ScriptLine[],
   ): boolean {
-    // A hand-written scene wins. Otherwise the mission's own lines are played
-    // in the dialogue runner, so a campaign mission behaves like 9-12 instead
-    // of falling through to the flat subtitle path.
-    const script = dialogueForMission(missionId) ?? (lines ? scriptFromLines(missionId, mission, lines) : null);
+    // A hand-written scene wins and is already in the registry the overlay
+    // reads. Otherwise the mission's own lines are played in the dialogue
+    // runner, so a campaign mission behaves like 9-12 instead of falling
+    // through to the flat subtitle path. A script built here is not in the
+    // registry yet, so it is registered before it is opened: the overlay
+    // receives the id and looks the script up, and an unregistered id draws
+    // nothing at all.
+    let script = dialogueForMission(missionId);
+    if (!script && lines) {
+      script = scriptFromLines(missionId, mission, lines);
+      if (script) registerDialogueScript(script);
+    }
     if (!script) return false;
     this.dialogueMission = mission;
     // The world holds still while the player is reading: the scene runs over a
@@ -4510,6 +4530,21 @@ export class KtaGameEngine {
       (result) => this.finishMissionDialogue(result),
     );
     this.emitHud();
+    // A paused world with nothing to read is the worst of the failure modes, so
+    // the pause is only kept if the overlay has drawn the scene. If it has not,
+    // drop the scene and play the lines as subtitles instead of freezing.
+    const openedId = script.id;
+    window.setTimeout(() => {
+      if (this.disposed || !this.dialogueMission) return;
+      if (currentDialogue()?.scriptId !== openedId) return;
+      if (dialogueIsMounted(openedId)) return;
+      console.warn('[dialogue] overlay did not draw', openedId, '- falling back to subtitles');
+      discardDialogue();
+      this.dialogueMission = null;
+      this.setPaused(false);
+      this.startStoryScene(lines ? [...lines] : []);
+      this.emitHud();
+    }, 800);
     return true;
   }
 
