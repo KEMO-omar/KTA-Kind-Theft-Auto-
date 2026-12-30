@@ -140,7 +140,10 @@ export const MAINLAND_SHORE_X = 186;
  * down; nothing else has to change with it.
  */
 export const CITY_BOUNDS = {
-  minX: -279,
+  // [plan] Widened west with the streets, as promised: the plan's built city
+  // reaches x -564, and the ground between here and the district's old seawall
+  // is now street surface rather than a channel.
+  minX: -564,
   maxX: MAINLAND_SHORE_X,
   minZ: -450,
   maxZ: 450,

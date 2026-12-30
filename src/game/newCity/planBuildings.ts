@@ -1,0 +1,331 @@
+import * as THREE from 'three';
+import { PLAN_BLOCKS, planToWorld, worldToPlan } from '../planFrame';
+import type { BuildingCollider } from '../city';
+
+/**
+ * The buildings on the plan's 110 blocks.
+ *
+ * Heights are the one thing the plan does not give per block. Section 11 item 1
+ * sets a single rule for the whole city: 2 to 4 floors, 10 to 14 m, and the
+ * island wing is the only tall building (section 8, its roof at 32.8 m). The
+ * wing is not built here.
+ *
+ * So every height below comes from MY rule and not from the file, and the rule
+ * is written here so it can be checked:
+ *
+ *   floors = 2 + ((blockNumber * 7 + floor(area / 400)) % 3)   -> 2, 3 or 4
+ *   height = 10 + (floors - 2) * 2                            -> 10, 12 or 14 m
+ *
+ * blockNumber is the block's number in section 3, so a block's height never
+ * moves between runs. None of these numbers is a plan figure.
+ *
+ * The plan's own numbers used here: the footprints (section 3), the courtyards
+ * that stay open (section 4), the landmark colours (section 6) and the colours
+ * themselves (section 9).
+ */
+
+/**
+ * Section 4: the courtyards, plan coords, centre then size. The section's
+ * heading says 44; its table has 22 rows, and these are the 22 it lists.
+ */
+const COURTYARDS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [-76, 333, 75, 67], // 1
+  [-203, 32, 66, 107], // 2
+  [-362, 246, 63, 63], // 3
+  [-332, 331, 55, 55], // 4
+  [-253, 2, 38, 62], // 5
+  [-192, 103, 45, 40], // 6
+  [45, 355, 34, 79], // 7
+  [-1, 196, 45, 55], // 8
+  [-141, 101, 43, 39], // 9
+  [-42, 442, 27, 48], // 10
+  [-227, 467, 39, 41], // 11
+  [-140, 55, 42, 40], // 12
+  [-297, 614, 22, 47], // 13
+  [223, 214, 21, 44], // 14
+  [-65, 612, 20, 51], // 15
+  [-274, 625, 22, 27], // 16
+  [79, 355, 45, 17], // 17
+  [22, 50, 21, 28], // 18
+  [-16, 455, 21, 34], // 19
+  [115, -502, 39, 28], // 20
+  [-473, 590, 26, 22], // 21
+  [-55, -499, 23, 23], // 22
+];
+
+// Section 9, measured off the image.
+const WALL = 0xead7bc;
+const ROOF_TERRACOTTA = 0xe8b37b;
+const ROOF_CREAM = 0xe9d7bc;
+const ROOF_RED = 0xa05535;
+const ORANGE = 0xe58a54;
+const GLASS_TONES = [0x1f2937, 0x243141, 0x1b2531];
+const FRAME = 0xf2e6d2;
+const DOOR = 0x3f2d1e;
+
+/** The waterfront band's inland edge in world x: the Corniche road starts here. */
+const WATERFRONT_INLAND_X = 91;
+/** The waterline in world x. Past it is the island and the sea, not the shore. */
+const WATERFRONT_WATERLINE_X = 186;
+
+/** Section 6: the blocks the plan names by colour. Plan coords. */
+const RED_ROOFS = { x: -405, z: 24, w: 67, d: 44 };
+const ORANGE_BLOCK = { x: 167, z: 118, w: 39, d: 37 };
+const WHITE_CROSS = { x: -250, z: 202, w: 47, d: 48 };
+const BIG_WHITE = { x: -370, z: 513, w: 93, d: 126 };
+
+const inside = (x: number, z: number, r: { x: number; z: number; w: number; d: number }) =>
+  Math.abs(x - r.x) <= r.w / 2 && Math.abs(z - r.z) <= r.d / 2;
+
+function heightFor(blockNumber: number, area: number): number {
+  const floors = 2 + ((blockNumber * 7 + Math.floor(area / 400)) % 3);
+  return 10 + (floors - 2) * 2;
+}
+
+export interface PlanBuildingsResult {
+  group: THREE.Group;
+  count: number;
+  /** Lots left empty because an old-town building stands on them. */
+  skipped: number;
+  colliders: BuildingCollider[];
+}
+
+/**
+ * @param existing The colliders already in the city. The old town stands inside
+ *   the plan's footprint, and its removal is a later commit, so a block that
+ *   would put a building through one of its buildings is left empty for now.
+ *   Those blocks fill in when the old town comes down.
+ * @param keepClear Points that must stay reachable: pickups, mission spots,
+ *   restaurant and interior entrances. A building is not put on top of one.
+ */
+export function buildPlanBuildings(
+  scene: THREE.Scene,
+  existing: readonly BuildingCollider[] = [],
+  keepClear: ReadonlyArray<{ x: number; z: number }> = [],
+): PlanBuildingsResult {
+  const group = new THREE.Group();
+  group.name = 'plan-buildings';
+
+  const wallGeos: THREE.BufferGeometry[] = [];
+  const roofGeos = new Map<number, THREE.BufferGeometry[]>();
+  const glassGeos: THREE.BufferGeometry[] = [];
+  const frameGeos: THREE.BufferGeometry[] = [];
+  const doorGeos: THREE.BufferGeometry[] = [];
+  const colliders: BuildingCollider[] = [];
+  let skipped = 0;
+
+  PLAN_BLOCKS.forEach(([px, pz, wPlan, dPlan], index) => {
+    const area = wPlan * dPlan;
+    const height = heightFor(index + 1, area);
+    const { x, z } = planToWorld(px, pz);
+    // Plan X runs along world z and plan Z along world x, so the plan's width
+    // is the world's depth.
+    const wWorld = dPlan;
+    const dWorld = wPlan;
+    const inset = 1.4;
+    const innerW = wWorld - inset * 2;
+    const innerD = dWorld - inset * 2;
+    if (innerW < 5 || innerD < 5) return;
+
+    // A long block gets two buildings with an alley between them; a square one
+    // gets one. The plan's alleys are the gaps between blocks, so the gap inside
+    // a long block is kept at alley width rather than invented per block.
+    const alongX = innerW >= innerD;
+    const long = alongX ? innerW : innerD;
+    const count = long > 42 ? 2 : 1;
+    const gap = 2.6;
+    const piece = (long - gap * (count - 1)) / count;
+
+    for (let k = 0; k < count; k += 1) {
+      const offset = (k - (count - 1) / 2) * (piece + gap);
+      let lx = alongX ? x + offset : x;
+      const lz = alongX ? z : z + offset;
+      let lw = alongX ? piece : innerW;
+      let ld = alongX ? innerD : piece;
+
+      // The plan's block sizes are the bounding rectangle of a hand-drawn block,
+      // so an edge can spill into the waterfront. Section 11 item 4: where a
+      // block fights the street grid, the street grid wins. Nothing is built
+      // over the Corniche's carriageway, which starts at world x 91.
+      const inland = WATERFRONT_INLAND_X - 2;
+      const eastEdge = lx + lw / 2;
+      const westEdgeNow = lx - lw / 2;
+      // Only the mainland has a waterfront; the island's blocks are past it.
+      if (eastEdge > inland && westEdgeNow < WATERFRONT_WATERLINE_X) {
+        const westEdge = lx - lw / 2;
+        if (inland - westEdge < 5) continue;
+        lw = inland - westEdge;
+        lx = (westEdge + inland) / 2;
+      }
+
+      // The courtyards in section 4 stay open ground. Tested as an overlap, not
+      // as "is the centre inside": a lot whose centre sits in the street can
+      // still hang a corner over a courtyard, and three buildings did.
+      // Plan X runs along world z, so the lot's plan width is its world depth.
+      const plan = worldToPlan(lx, lz);
+      const inCourt = COURTYARDS.some(([cx, cz, cw, cd]) =>
+        Math.abs(cx - plan.x) < (cw + ld) / 2 && Math.abs(cz - plan.z) < (cd + lw) / 2);
+      if (inCourt) { skipped += 1; continue; }
+
+      // Nothing is built through a building that is already standing.
+      const clashes = existing.some((b) =>
+        Math.abs(b.x - lx) < (b.w + lw) / 2 + 0.3 && Math.abs(b.z - lz) < (b.d + ld) / 2 + 0.3);
+      if (clashes) { skipped += 1; continue; }
+
+      // Nothing is built on top of a pickup, a mission spot or a door.
+      const covers = keepClear.some((q) =>
+        Math.abs(q.x - lx) < lw / 2 + 1 && Math.abs(q.z - lz) < ld / 2 + 1);
+      if (covers) { skipped += 1; continue; }
+
+      const body = new THREE.BoxGeometry(lw, height, ld);
+      body.translate(lx, height / 2 + 0.02, lz);
+      wallGeos.push(body);
+
+      let roofColour = ROOF_TERRACOTTA;
+      if (inside(plan.x, plan.z, RED_ROOFS)) roofColour = ROOF_RED;
+      else if (inside(plan.x, plan.z, ORANGE_BLOCK)) roofColour = ORANGE;
+      else if (inside(plan.x, plan.z, WHITE_CROSS) || inside(plan.x, plan.z, BIG_WHITE)) roofColour = ROOF_CREAM;
+
+      const roof = new THREE.BoxGeometry(lw + 0.5, 0.4, ld + 0.5);
+      roof.translate(lx, height + 0.22, lz);
+      if (!roofGeos.has(roofColour)) roofGeos.set(roofColour, []);
+      roofGeos.get(roofColour)!.push(roof);
+
+      // Openings, so a wall reads as a facade rather than a slab. Two things
+      // only: a glazed band at street level and framed windows above it. The
+      // plan does not mark which streets are commercial, so every street face
+      // gets the band rather than inventing a commercial map.
+      const floors = 2 + Math.round((height - 10) / 2);
+      const floorH = height / floors;
+      const paneW = 1.3 + ((index * 3) % 3) * 0.1;
+      const paneH = Math.min(2.0, floorH * 0.55);
+      const faces: Array<[number, number, number, number, number]> = [
+        // [face centre x, face centre z, face width, rotation y, outward sign]
+        [lx, lz + ld / 2, lw, 0, 1],
+        [lx, lz - ld / 2, lw, Math.PI, -1],
+        [lx + lw / 2, lz, ld, Math.PI / 2, 1],
+        [lx - lw / 2, lz, ld, -Math.PI / 2, -1],
+      ];
+      faces.forEach(([fx, fz, faceW, rotY], fi) => {
+        if (faceW < 6) return;
+        const place = (geo: THREE.PlaneGeometry, along: number, y: number, out: number) => {
+          geo.rotateY(rotY);
+          if (rotY === 0) geo.translate(fx + along, y, fz + out);
+          else if (rotY === Math.PI) geo.translate(fx - along, y, fz - out);
+          else if (rotY === Math.PI / 2) geo.translate(fx + out, y, fz + along);
+          else geo.translate(fx - out, y, fz - along);
+        };
+
+        // Ground floor: one glazed band, with a door in the middle of the front.
+        const bandH = Math.min(2.6, floorH * 0.72);
+        const bandW = faceW - 2.4;
+        if (bandW > 2) {
+          const band = new THREE.PlaneGeometry(bandW, bandH);
+          place(band, 0, bandH / 2 + 0.06, 0.05);
+          glassGeos.push(band);
+        }
+        if (fi === 0) {
+          const doorW = 1.6;
+          const doorH = Math.min(2.4, floorH * 0.7);
+          const frame = new THREE.PlaneGeometry(doorW + 0.5, doorH + 0.4);
+          place(frame, 0, doorH / 2 + 0.04, 0.07);
+          frameGeos.push(frame);
+          const door = new THREE.PlaneGeometry(doorW, doorH);
+          place(door, 0, doorH / 2 + 0.02, 0.09);
+          doorGeos.push(door);
+        }
+
+        // Upper floors: framed windows, laid out to the face's width.
+        const cols = Math.max(1, Math.floor(faceW / 3.4));
+        const step = faceW / cols;
+        for (let row = 1; row < floors; row += 1) {
+          for (let col = 0; col < cols; col += 1) {
+            const along = -faceW / 2 + step * (col + 0.5);
+            const y = floorH * (row + 0.55);
+            const frame = new THREE.PlaneGeometry(paneW + 0.34, paneH + 0.34);
+            place(frame, along, y, 0.05);
+            frameGeos.push(frame);
+            const pane = new THREE.PlaneGeometry(paneW, paneH);
+            place(pane, along, y, 0.07);
+            glassGeos.push(pane);
+          }
+        }
+      });
+
+      colliders.push({ x: lx, z: lz, w: lw, d: ld, h: height });
+    }
+  });
+
+  const walls = new THREE.Mesh(
+    mergeAll(wallGeos),
+    new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.88 }),
+  );
+  walls.castShadow = true;
+  walls.receiveShadow = true;
+  group.add(walls);
+
+  for (const [colour, geos] of roofGeos) {
+    const roofs = new THREE.Mesh(
+      mergeAll(geos),
+      new THREE.MeshStandardMaterial({ color: colour, roughness: 0.8 }),
+    );
+    roofs.castShadow = true;
+    roofs.receiveShadow = true;
+    group.add(roofs);
+  }
+
+  if (frameGeos.length) {
+    const frames = new THREE.Mesh(
+      mergeAll(frameGeos),
+      new THREE.MeshStandardMaterial({ color: FRAME, roughness: 0.9 }),
+    );
+    group.add(frames);
+  }
+  if (glassGeos.length) {
+    // One mesh for every pane in the city: cheap, and the frames do the work.
+    const glass = new THREE.Mesh(
+      mergeAll(glassGeos),
+      new THREE.MeshStandardMaterial({ color: GLASS_TONES[0], roughness: 0.35, metalness: 0.1 }),
+    );
+    group.add(glass);
+  }
+  if (doorGeos.length) {
+    const doors = new THREE.Mesh(
+      mergeAll(doorGeos),
+      new THREE.MeshStandardMaterial({ color: DOOR, roughness: 0.8 }),
+    );
+    group.add(doors);
+  }
+
+  scene.add(group);
+  return { group, count: colliders.length, skipped, colliders };
+}
+
+/** Merge indexed box geometries into one, the same helper the ground uses. */
+function mergeAll(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const position: number[] = [];
+  const normal: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  let offset = 0;
+  for (const g of geos) {
+    const pos = g.getAttribute('position');
+    const nrm = g.getAttribute('normal');
+    const uvAttr = g.getAttribute('uv');
+    const idx = g.getIndex();
+    for (let i = 0; i < pos.count; i += 1) {
+      position.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      normal.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+      uv.push(uvAttr ? uvAttr.getX(i) : 0, uvAttr ? uvAttr.getY(i) : 0);
+    }
+    if (idx) for (let i = 0; i < idx.count; i += 1) index.push(idx.getX(i) + offset);
+    offset += pos.count;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  merged.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  merged.setIndex(index);
+  return merged;
+}

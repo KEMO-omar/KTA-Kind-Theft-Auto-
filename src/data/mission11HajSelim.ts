@@ -3,22 +3,22 @@ import { abq, kimo, mostashar, selim, type CampaignMission } from './campaignMis
 import { pointOf } from '../game/landmarks';
 
 /**
- * Mission 11 — «الحاج سليم» — the Palm Tower: the entrance, the service lift,
+ * Mission 11 — «الحاج عبد الغفور البرعي» — the Palm Tower: the entrance, the service lift,
  * the top floor, and the helicopter outside it.
  *
  * The text is the dialogue document's, line for line and in play order. The top
  * floor scene is not repeated here: it lives in voiceLines.ts as
- * MISSION_11_TOWER with the Counsellor's takes L11-L19 and Selim's L01-L07.
+ * MISSION_11_TOWER with the Counsellor's takes L11-L19 and Abdel Ghaffar's L01-L07.
  *
  * Every line here has a take. The Counsellor's top-floor lines are L11-L19 and
- * Selim's are L01-L07, both in voiceLines.ts; the lobby, lift and post-helicopter
+ * Abdel Ghaffar's are L01-L07, both in voiceLines.ts; the lobby, lift and post-helicopter
  * beats carry their numbers explicitly at each call, the Counsellor from L20 and
- * Selim from L08, so a line inserted here can never shift the audio under the
+ * Abdel Ghaffar from L08, so a line inserted here can never shift the audio under the
  * words. Kimo and Abqarino are text only by design.
  */
 
 /**
- * مهمة 11 · الحاج سليم — برج النخيل، المدخل من جوه، قبل الفجر
+ * مهمة 11 · الحاج عبد الغفور البرعي — برج النخيل، المدخل من جوه، قبل الفجر
  * scene: مدخل البرج من جوه، وتلات لمبات حمرا على السلم. صوت الهليكوبتر جاي من فوق.
  * camera: الكاميرا على السلم، وبعدين على السقف وهو بيهتز.
  */
@@ -65,7 +65,7 @@ export const MISSION_11_ELEVATOR: ScriptLine[] = [
 
 /**
  * مهمة 11 · بعد الهليكوبتر — برج النخيل، آخر دور، الفجر
- * scene: الشباك الزجاجي مفتوح، والهليكوبتر بتنزل على البسطة بره. الحاج سليم واقف، والمستشار جنبه، والورق في إيد كيمو.
+ * scene: الشباك الزجاجي مفتوح، والهليكوبتر بتنزل على البسطة بره. الحاج عبد الغفور البرعي واقف، والمستشار جنبه، والورق في إيد كيمو.
  * camera: الكاميرا على الهليكوبتر وهي بتنزل، وبعدين من جوّه على الورق في إيد كيمو.
  */
 export const MISSION_11_AFTER_HELI: ScriptLine[] = [
@@ -84,7 +84,7 @@ export const MISSION_11_AFTER_HELI: ScriptLine[] = [
   mostashar('اللي يكفي مش رقم. الرقم تلاتة.', 24),
   selim('إنت جاي؟', 11),
   mostashar('لأ. أنا هقعد.', 25),
-  // PLACEHOLDER (missing prop/anim): الحاج سليم بيمشي ناحية الهليكوبتر، والمستشار واقف مكانه.
+  // PLACEHOLDER (missing prop/anim): الحاج عبد الغفور البرعي بيمشي ناحية الهليكوبتر، والمستشار واقف مكانه.
   mostashar('تصبح على خير.', 26),
   // PLACEHOLDER (missing prop/anim): الهليكوبتر بترتفع، ونورها بيلف على الأوضة، والمستشار واقف عند الشباك.
 ];
@@ -99,7 +99,7 @@ export const MISSION_11_AFTER_HELI: ScriptLine[] = [
  */
 export const MISSION_11: CampaignMission = {
   id: 'haj-selim',
-  title: { en: 'Haj Selim', ar: 'الحاج سليم' },
+  title: { en: 'Haj Abdel Ghaffar El-Barai', ar: 'الحاج عبد الغفور البرعي' },
   objective: {
     en: 'Stand and listen: the entrance, the service lift, then the top floor.',
     ar: 'اقف اتفرج: المدخل، وبعده المصعد، وبعده آخر دور.',
@@ -108,7 +108,7 @@ export const MISSION_11: CampaignMission = {
   timeLeft: 0,
   spot: {
     id: 'haj-selim',
-    title: { en: 'Haj Selim', ar: 'الحاج سليم' },
+    title: { en: 'Haj Abdel Ghaffar El-Barai', ar: 'الحاج عبد الغفور البرعي' },
     description: {
       en: 'Get up to the Palm Tower entrance before dawn.',
       ar: 'روح لمدخل برج النخيل قبل الفجر.',
@@ -121,7 +121,7 @@ export const MISSION_11: CampaignMission = {
   },
   cast: [
     // The Counsellor is at the same apron spot as mission 10, so the engine
-    // places him once, not twice. Selim waits on the other side of the door.
+    // places him once, not twice. Abdel Ghaffar waits on the other side of the door.
     {
       key: 'mostashar',
       x: pointOf('palmTower', 'entrance').x - 1.1,

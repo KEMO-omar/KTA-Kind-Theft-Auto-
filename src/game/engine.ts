@@ -20,6 +20,9 @@ import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 // registers its colliders here, so the district is part of the live world
 // instead of a folder nothing calls.
 import { buildNewCity } from './newCity/build';
+import { buildPlanGround } from './newCity/planGround';
+import type { BuildingCollider } from './city';
+import { buildPlanBuildings } from './newCity/planBuildings';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -32,26 +35,6 @@ import { buildNewCity } from './newCity/build';
 const NEW_CITY_ORIGIN = { x: -260, z: 0 };
 const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
 
-/**
- * The district's own channel, in world metres: from its seawall out to its far
- * bank, along the length of its Corniche.
- *
- * It is water, and the player's box now reaches it on both flanks, so the
- * deep-water rule has to know about it or the player can walk out over it from
- * either end of the run. It is temporary: the plan puts land here, and stage
- * two lays that ground down.
- */
-const NEW_CITY_SEA = (() => {
-  const lines = cornicheLines();
-  const near = NEW_CITY_TO_WORLD(0, lines.seawallZ).x;
-  const far = NEW_CITY_TO_WORLD(0, lines.waterFarZ).x;
-  return {
-    minX: Math.min(near, far),
-    maxX: Math.max(near, far),
-    minZ: CORNICHE.fromX,
-    maxZ: CORNICHE.toX,
-  };
-})();
 
 /**
  * [new-city] Aseela's café on the Corniche, and the spot chapter 1 sends the
@@ -90,9 +73,15 @@ import {
   WORLD_MAX_X,
   WORLD_MIN_X,
 } from './city';
-import { CORNICHE, cornicheLines } from './newCity/layout';
 import { applyEdgeWear } from './materials';
 import { VoicePlayer, type VoiceCharacterId } from './voices';
+
+/**
+ * The speed the walk cycle was authored at, in metres per second. Street
+ * pedestrians move at this times their own scale; anything else makes the clip
+ * play at a speed it was not recorded for and the feet slide.
+ */
+const WALK_SPEED = 1.35;
 
 export interface VoiceLine {
   character: VoiceCharacterId;
@@ -183,6 +172,8 @@ interface PedEntity {
   z: number;
   yaw: number;
   speed: number;
+  /** This pedestrian's multiple of the authored 1.35 m/s walk, 0.85 to 1.15. */
+  walkScale: number;
   walkPhase: number;
   hp: number;
   dead: boolean;
@@ -351,9 +342,12 @@ export class KtaGameEngine {
   private static readonly NPC_MODEL_RANGE = 62;
   // [new-city] The player starts on the Corniche, in front of the new frontage,
   // facing it. The old district is a short walk east along the same street.
-  private playerX = -251.4;
+  /** The plan's own building colliders, for checks. */
+  planBuildingColliders: BuildingCollider[] = [];
+
+  private playerX = -254.0;
   private playerY = 0.2;
-  private playerZ = 20;
+  private playerZ = 28;
   private playerVx = 0;
   private playerVy = 0;
   private liftPromptKey = 0;
@@ -572,6 +566,18 @@ export class KtaGameEngine {
     this.officerOffice = buildOfficerOffice(this.scene);
     this.city.buildings.push(...this.officerOffice.colliders);
 
+    // [plan] The approved plan's street surface, under everything else: the
+    // Corniche carriageway, the diagonal arterial sampled from its five bend
+    // points, and the alley network, which is the gap between the 110 block
+    // plots rather than anything drawn as an alley. Synchronous and cheap, so it
+    // is on screen before the GLB city has finished loading.
+    const planGround = buildPlanGround(this.scene);
+    if (planGround.blocks !== 110) {
+      // The table has 110 blocks. If that ever changes the constant was edited
+      // rather than the plan, and a silent 109 would be very hard to see.
+      console.warn('[plan] block count', planGround.blocks, 'expected 110');
+    }
+
     // [new-city] Wire the Corniche/downtown batch into the live world. It is
     // async because the buildings are GLB manifests, so the street appears a
     // beat after the old city; its colliders join the same list the player
@@ -599,6 +605,30 @@ export class KtaGameEngine {
           'info',
           2.4,
         );
+
+        // [plan] The buildings on the plan's blocks, built here rather than at
+        // start-up: a block must not put a building through one that is already
+        // standing, and the district above is registered a beat after the old
+        // city. Heights come from the plan's single 2-to-4-floor rule, not from
+        // a per-block table, and planBuildings.ts says so where the rule lives.
+        const keepClear: Array<{ x: number; z: number }> = [];
+        for (const q of [
+          ...this.city.pickups,
+          ...this.city.missionSpots,
+          ...this.city.restaurants,
+          ...this.city.interiors,
+          ...this.city.atms,
+          ...this.city.garagePads,
+        ]) {
+          const p = q as unknown as { x?: unknown; z?: unknown };
+          if (typeof p.x === 'number' && typeof p.z === 'number') keepClear.push({ x: p.x, z: p.z });
+        }
+        const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
+        this.city.buildings.push(...planBuildings.colliders);
+        // Kept by reference so a check can tell the plan's buildings from the
+        // ones that were already standing without guessing from their heights.
+        this.planBuildingColliders = planBuildings.colliders;
+        console.info('[plan] buildings', planBuildings.count, 'skipped', planBuildings.skipped);
         // The district's surfaces, in world coordinates, so the player stands on
         // the pavement instead of 18 cm inside it. Values are the heights the
         // strip was built at: pavement and promenade 0.2, carriageway 0.1.
@@ -1115,6 +1145,10 @@ export class KtaGameEngine {
     void loadCharacterModel(modelId)
       .then((model) => {
         if (this.disposed) return;
+        // A character whose Run clip is unusable on the street passes
+        // { canRun: false } here - the old man with the cane is the case, when
+        // his model lands - and the animation then stays on walk whatever his
+        // speed becomes, without depending on the 6.5 threshold in characters.ts.
         const instance = createCharacterInstance(model, height);
         attachInstanceToRig(rig.group, instance);
         if (look) applyLook(instance, look);
@@ -1155,6 +1189,7 @@ export class KtaGameEngine {
       rig,
       x: px,
       y: 0.22,
+      walkScale: 1,
       z: pz,
       yaw: Math.PI,
       speed: 0,
@@ -1200,6 +1235,7 @@ export class KtaGameEngine {
       rig,
       x: bx,
       y: 0,
+      walkScale: 1,
       z: bz,
       yaw: 0,
       speed: 6.4,
@@ -1514,6 +1550,10 @@ export class KtaGameEngine {
     const pedModelId = this.nextNpcModelId();
 
     this.scene.add(rig.group);
+    // 1.35 m/s is what the walk cycle was authored at; k is this pedestrian's
+    // own variation on it, kept on the entity so a later pass can set it from
+    // the measured stride instead of a formula.
+    const walkScale = 0.85 + (idx % 4) * 0.1;
     const ped: PedEntity = {
       id: `ped-${Date.now()}-${idx}-${Math.random()}`,
       rig,
@@ -1521,7 +1561,13 @@ export class KtaGameEngine {
       y,
       z,
       yaw: initYaw,
-      speed: isPolice ? 4.4 : 2.1 + (idx % 4) * 0.35,
+      // A street pedestrian walks; he does not jog. The clip is authored at
+      // 1.35 m/s, so speed and stride both come from 1.35 times this
+      // pedestrian's own k, and the animation's timeScale works out to the same
+      // k (characters.ts divides by the authored speed). k spreads 0.85 to 1.15
+      // for variety; tune it per pedestrian once the delivered clips are in.
+      speed: isPolice ? 4.4 : WALK_SPEED * walkScale,
+      walkScale,
       walkPhase: Math.random() * 10,
       hp: isPolice ? 95 : isHostile ? 80 : 48,
       dead: false,
@@ -4783,7 +4829,6 @@ export class KtaGameEngine {
     ) {
       return true;
     }
-    if (x > NEW_CITY_SEA.minX && x < NEW_CITY_SEA.maxX && z > NEW_CITY_SEA.minZ && z < NEW_CITY_SEA.maxZ) return true;
     return false;
   }
 
@@ -4795,10 +4840,13 @@ export class KtaGameEngine {
    */
   private waterRecoverySpot(x: number, z: number, inset: number): { x: number; z: number } {
     const span = (lo: number, hi: number) => THREE.MathUtils.clamp(z, lo, hi);
-    if (x < NEW_CITY_SEA.maxX) {
-      return { x: NEW_CITY_SEA.maxX + inset, z: span(NEW_CITY_SEA.minZ + 12, NEW_CITY_SEA.maxZ - 12) };
+    // The mainland shore is a straight line along z, so a player who goes in at
+    // z -350 comes back out at z -350. The old +-120 here was the width of the
+    // district's beach; on the plan's shore it surfaced them 230 m down the sand
+    // from where they fell in, with nothing visibly wrong.
+    if (x < 215) {
+      return { x: MAINLAND_SHORE_X - 2 - inset, z: span(-WORLD_LIMIT_Z + 2, WORLD_LIMIT_Z - 2) };
     }
-    if (x < 215) return { x: MAINLAND_SHORE_X - 2 - inset, z: span(-120, 120) };
     if (x > ISLAND_BOUNDS.maxX) {
       return { x: ISLAND_BOUNDS.maxX - inset, z: span(ISLAND_BOUNDS.minZ + 8, ISLAND_BOUNDS.maxZ - 8) };
     }
