@@ -460,11 +460,31 @@ export function buildCityWorld(
   islandRoadNS.receiveShadow = true;
   scene.add(islandRoadNS);
 
+  // The island road had no markings at all: one grey strip, which at eye height
+  // is the largest surface on screen and reads as a car park. Edge lines and a
+  // dashed centre line, the same paint the mainland carriageways use.
+  const islandPaintMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.7 }));
+  [-5.2, 5.2].forEach((ex) => {
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 232), islandPaintMat);
+    edge.position.set(264 + ex, 0.2, 0);
+    scene.add(edge);
+  });
+  for (let dz = -110; dz <= 110; dz += 9) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 3.4), islandPaintMat);
+    dash.position.set(264, 0.2, dz);
+    scene.add(dash);
+  }
+
   [-56, 56].forEach((bz) => {
     const link = new THREE.Mesh(pool.trackGeo(new THREE.BoxGeometry(46, 0.14, 12)), islandAsphaltMat);
     link.position.set(269, 0.12, bz);
     link.receiveShadow = true;
     scene.add(link);
+    for (let lx = 248; lx <= 290; lx += 9) {
+      const lDash = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.02, 0.18), islandPaintMat);
+      lDash.position.set(lx, 0.2, bz);
+      scene.add(lDash);
+    }
   });
 
   // 2 Suspension Bridges connecting Mainland Corniche (x=175) to Palm Island (x=257)
