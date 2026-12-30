@@ -19,8 +19,14 @@ export interface StreetFurnitureOptions {
    * The building slots. `frontZ` is the building's own front face in world Z;
    * without it the slot's nominal depth is used, which puts props inside any
    * building whose mesh is shallower than its plot.
+   *
+   * `builtHeight` is the height the building on this slot actually came out at,
+   * not the plot's nominal height. A rooftop prop has to stand on the roof that
+   * is there: the layout asks for 16.75 m and the imported models come back at
+   * 13.1 to 13.7 m, so a prop placed at the nominal height hangs three to four
+   * metres above the parapet, in clear sky.
    */
-  slots: Array<BuildingSlot & { frontZ?: number }>;
+  slots: Array<BuildingSlot & { frontZ?: number; builtHeight?: number }>;
   /** Height of the surface the street sits on. Default 0.2. */
   groundY?: number;
   /** Which way the frontage faces in radians. Default 0 (front towards +Z). */
@@ -58,6 +64,17 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
   const groundY = options.groundY ?? 0.2;
   const group = new THREE.Group();
   group.name = 'kta-street-furniture';
+
+  // A slot with no built height cannot know where its roof is, and falling back
+  // to the nominal height is exactly what put a stair head in the sky. Say so
+  // rather than do it quietly: this is a call site that forgot to pass the
+  // placed heights, not a design decision.
+  const noBuiltHeight = options.slots.filter((s) => s.builtHeight === undefined).length;
+  if (noBuiltHeight > 0) {
+    console.warn(
+      `[new-city] street furniture: ${noBuiltHeight} of ${options.slots.length} slots have no built height, so their rooftop props stand on the nominal plot height and will float`,
+    );
+  }
 
   const tanks: Placement[] = [];
   const stairHeads: Placement[] = [];
@@ -119,7 +136,7 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
     // Rooftop silhouette. At night the eye reads the roofline against the sky
     // long before it reads a facade, so every plot gets something standing above
     // its parapet: a tank, a stair head, a dish on a pole.
-    const roofY = groundY + slot.h;
+    const roofY = groundY + (slot.builtHeight ?? slot.h);
     const roll = rand();
     if (roll < 0.55) {
       tanks.push({

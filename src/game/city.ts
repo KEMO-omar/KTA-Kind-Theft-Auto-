@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PLAN_CITY, PLAN_SEA, PLAN_WATERFRONT } from './planFrame';
 import { WALL_TINTS, CITY_PALETTE, hash01 } from './palette';
 import { DISTRICTS, districtAt, DISTRICT_HEIGHT_SCALE, MIN_BUILDING_HEIGHT, type DistrictId } from './districts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -66,6 +67,22 @@ export const TOWER_LIFT = {
 export const ROAD_CENTERS = [-168, -112, -56, 0, 56, 112, 168];
 export const BLOCK_CENTERS = [-140, -84, -28, 28, 84, 140];
 export const ROAD_WIDTH = 12;
+
+/**
+ * What step one of the old town's removal took down, in one place so every pass
+ * that walks the grid asks the same question.
+ *
+ * The eastern row of blocks (bx 140, x 118 to 162) and its waterfront road
+ * (x 162 to 174) stand on the plan's beach and promenade, which run x 91 to
+ * 186. Until now only the main block pass knew that. The street-level shopfront
+ * pass, the road grid and the lane markings each walked BLOCK_CENTERS and
+ * ROAD_CENTERS on their own, so the row left a shopfront strip with nothing
+ * above it and a road running under the sand.
+ */
+export const REMOVED_BLOCK_CENTERS: ReadonlySet<number> = new Set([140]);
+export const REMOVED_ROAD_CENTERS: ReadonlySet<number> = new Set([168]);
+export const isBlockRemoved = (bx: number): boolean => REMOVED_BLOCK_CENTERS.has(bx);
+export const isRoadRemoved = (rx: number): boolean => REMOVED_ROAD_CENTERS.has(rx);
 // Surface heights, in the one place that owns them. Everything that stands on
 // the city - props, scatter, decals - reads these instead of guessing a y and
 // ending up a few centimetres inside the pavement.
@@ -114,14 +131,47 @@ export const surfaceTopAt = (x: number, z: number): number => {
   return onBlock ? PAD_TOP : ROAD_SURFACE_Y;
 };
 export const WORLD_LIMIT = 188;
-// [new-city] The western edge now reaches the new district, which stands on the
-// empty ground west of the old town. Nothing that already existed moved.
-export const WORLD_MIN_X = -300;
-export const WORLD_MAX_X = 310;
-// [new-city] The district's street runs north-south the full 900 m the layout
-// authors, so the north-south clamp has to cover it.
-export const WORLD_LIMIT_Z = 450;
-export const MAINLAND_SHORE_X = 186;
+// [plan] The player's box is now the approved plan's whole world, 1231 by 923
+// metres, derived from the sheet in planFrame.ts rather than picked by hand:
+// the plan's land and sea run x -581 to 650, its north and south edges z -425.5
+// and 497.5. The north-south clamp is symmetric, so 497.5 covers both sides.
+//
+// This box is where the PLAYER may go. It is deliberately not the box anything
+// is placed in: see CITY_BOUNDS below.
+// Three of these are the plan's own numbers and are read from it rather than
+// typed here again: the sea's far edge is PLAN_SEA's maxX, the north-south
+// clamp is its maxZ, and the waterline is the waterfront's own. The fourth is
+// the one margin: 17 m of run-off past the plan's built edge, which is why it
+// is the only one written as arithmetic.
+export const WORLD_MIN_X = PLAN_CITY.minX - 17;
+export const WORLD_MAX_X = PLAN_SEA.maxX;
+export const WORLD_LIMIT_Z = PLAN_SEA.maxZ;
+export const MAINLAND_SHORE_X = PLAN_WATERFRONT.waterAtX;
+
+/**
+ * The ground the streets and pavements actually cover, as opposed to the box
+ * the player may walk in.
+ *
+ * Anything that spawns, patrols or drives belongs inside this: police, tanks,
+ * the helicopter, traffic and pedestrians. Reading the player's clamp instead
+ * is what would send a police car 300 m out over empty ground the moment the
+ * world grew, because the clamp is a permission and not a map.
+ *
+ * Today that is the old town plus the new district: the district's seawall at
+ * x -279, the mainland shore at 186, and the district's street running the 900
+ * metres the layout authors. Stage two moves this west as the new city is laid
+ * down; nothing else has to change with it.
+ */
+export const CITY_BOUNDS = {
+  // [plan] Widened west with the streets, as promised: the plan's built city
+  // reaches x -564, and the ground between here and the district's old seawall
+  // is now street surface rather than a channel.
+  minX: -564,
+  maxX: MAINLAND_SHORE_X,
+  minZ: -450,
+  maxZ: 450,
+};
+
 export const ISLAND_BOUNDS = {
   minX: 244,
   maxX: 308,
@@ -465,22 +515,32 @@ export function buildCityWorld(
   // Base terrain
   // The ground stops at the waterline so the sea is actually visible instead of
   // being covered by a giant green plane.
+  // [plan] The ground, the sand and the sea are sized from the world box, not
+  // from the old town's 640 by 900 patch: the player can now reach x -581 and
+  // z +/-497.5, and a plane that stops short of the clamp is a hole in the map
+  // the player walks into. Depth is 1040 m to cover the clamp with a metre or
+  // two of overlap; the ground still stops at the waterline so the sea shows.
+  const TERRAIN_DEPTH = 1040;
   const baseGround = new THREE.Mesh(
-    pool.trackGeo(new THREE.PlaneGeometry(640, 900)),
+    pool.trackGeo(new THREE.PlaneGeometry(800, TERRAIN_DEPTH)),
     pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x263529, roughness: 0.95 })),
   );
   baseGround.rotation.x = -Math.PI / 2;
-  baseGround.position.set(-170, -0.05, 0);
+  baseGround.position.set(MAINLAND_SHORE_X - 400, -0.05, 0);
   baseGround.receiveShadow = true;
   scene.add(baseGround);
 
   // Mainland Beach & Sea Channel + Open Ocean
+  // Repeats scale with the plane, so the grain stays the same size on the
+  // ground instead of stretching when the plane grows: 2.1 m per repeat in both
+  // axes, which is what 22 by 380 gave over 46 by 800.
+  const SAND_REPEAT_Z = Math.round((TERRAIN_DEPTH / 800) * 380);
   const sandMesh = new THREE.Mesh(
-    pool.trackGeo(new THREE.PlaneGeometry(46, 800)),
+    pool.trackGeo(new THREE.PlaneGeometry(46, TERRAIN_DEPTH)),
     pool.trackMat(
       new THREE.MeshStandardMaterial({
-        map: withRepeat(textures.sand, 22, 380),
-        normalMap: useNormals ? withRepeat(textures.sandNormal, 22, 380) : null,
+        map: withRepeat(textures.sand, 22, SAND_REPEAT_Z),
+        normalMap: useNormals ? withRepeat(textures.sandNormal, 22, SAND_REPEAT_Z) : null,
         normalScale: new THREE.Vector2(0.35, 0.35),
         roughness: 0.94,
       }),
@@ -493,7 +553,16 @@ export function buildCityWorld(
 
   const water = createWaterMaterial(textures);
   water.uniforms.uDisplacement.value = options.displacement ? 1 : 0;
-  const waterGeo = pool.trackGeo(new THREE.PlaneGeometry(600, 900, options.displacement ? 96 : 1, options.displacement ? 128 : 1));
+  // The displacement grid follows the plane too: 128 rows over 900 m was 7 m a
+  // wave; left at 128 over 1040 m the swell would read 1.15 times coarser.
+  const waterGeo = pool.trackGeo(
+    new THREE.PlaneGeometry(
+      600,
+      TERRAIN_DEPTH,
+      options.displacement ? 96 : 1,
+      options.displacement ? Math.round((TERRAIN_DEPTH / 900) * 128) : 1,
+    ),
+  );
   const waterMesh = new THREE.Mesh(waterGeo, water.material);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.set(450, -0.45, 0);
@@ -584,6 +653,11 @@ export function buildCityWorld(
     }
   });
 
+  // [plan] These two suspension bridges become ONE pier, and that is the
+  // approved plan, not a loss: the plan has a single 11 m pier from the
+  // waterline (x 186) to the island's near edge (x 444), on the axis at z 131.5.
+  // The new island starts at z -29.5, so the southern bridge here (z -56) would
+  // end in open water even if the pier did not replace it. Do not restore them.
   // 2 Suspension Bridges connecting Mainland Corniche (x=175) to Palm Island (x=257)
   [
     { cx: 216, cz: -56 },
@@ -1402,6 +1476,7 @@ export function buildCityWorld(
 
   for (const rz of ROAD_CENTERS) {
     for (const bx of BLOCK_CENTERS) {
+      if (isBlockRemoved(bx)) continue;
       const seg = new THREE.Mesh(roadHGeo, roadMatH);
       seg.rotation.x = -Math.PI / 2;
       seg.position.set(bx, 0.02, rz);
@@ -1410,6 +1485,7 @@ export function buildCityWorld(
     }
   }
   for (const rx of ROAD_CENTERS) {
+    if (isRoadRemoved(rx)) continue;
     for (const bz of BLOCK_CENTERS) {
       const seg = new THREE.Mesh(roadVGeo, roadMatV);
       seg.rotation.x = -Math.PI / 2;
@@ -1419,6 +1495,7 @@ export function buildCityWorld(
     }
   }
   for (const rx of ROAD_CENTERS) {
+    if (isRoadRemoved(rx)) continue;
     for (const rz of ROAD_CENTERS) {
       const inter = new THREE.Mesh(interGeo, interMat);
       inter.rotation.x = -Math.PI / 2;
@@ -1646,7 +1723,19 @@ export function buildCityWorld(
     return mesh;
   };
 
+  // [plan] The easternmost row of blocks (bx 140, spanning x 118 to 162) and the
+  // waterfront road beyond it (162 to 174) are inside the approved plan's new
+  // beach and promenade, which run x 91 to 186. They are replaced when stage two
+  // lays that ground, and the reason is the plan itself: the plan puts land
+  // there, so this row has to go rather than move. It is not a missing feature
+  // to be restored later - the Corniche frontage of the new city is at x 104.
   BLOCK_CENTERS.forEach((bx, ix) => {
+    // [plan] Step one of the old town's removal, approved: the easternmost row
+    // of blocks at bx 140 (x 118 to 162) comes down, because the plan's beach
+    // and promenade run x 91 to 186 and that row stands on them. Nothing else
+    // in the old town moves: not the district strip, not the old island, not
+    // the bridges, not the old tower.
+    if (isBlockRemoved(bx)) return;
     BLOCK_CENTERS.forEach((bz, iz) => {
       const pad = new THREE.Mesh(padGeo, sidewalkMat);
       pad.position.set(bx, 0.08, bz);
@@ -2692,6 +2781,7 @@ export function buildCityWorld(
     );
 
     for (const bx of BLOCK_CENTERS) {
+      if (isBlockRemoved(bx)) continue;
       for (const bz of BLOCK_CENTERS) {
         if (LANDMARK_BLOCKS.has(`${bx},${bz}`)) continue;
         const district = districtAt(bx, bz);
@@ -3308,6 +3398,8 @@ export function buildCityWorld(
     const half = segmentSpan / 2;
     ROAD_CENTERS.forEach((rc) => {
       BLOCK_CENTERS.forEach((bc) => {
+        // A removed row takes its markings with it, and so does a removed road.
+        if (isRoadRemoved(rc) || isBlockRemoved(bc)) return;
         // Horizontal roads (run along x at z = rc).
         [-1, 1].forEach((side) => {
           lane.position.set(bc, 0.05, rc + side * 4.86);
@@ -3340,6 +3432,10 @@ export function buildCityWorld(
         }
       });
     });
+    // The arrays were sized for the whole grid, so the instances the guards
+    // skipped have to be cut off the end or they draw at the origin.
+    edges.count = ei;
+    dashes.count = di;
     edges.instanceMatrix.needsUpdate = true;
     dashes.instanceMatrix.needsUpdate = true;
     scene.add(edges, dashes);
@@ -3528,6 +3624,9 @@ export function buildCityWorld(
         x = bx + (rng() - 0.5) * 40;
         z = bz + (rng() - 0.5) * 40;
       }
+      // Scatter around a removed row lands on the beach, not on a verge.
+      const nearBlock = BLOCK_CENTERS.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+      if (isBlockRemoved(nearBlock)) continue;
       const blocked = buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + 1 && Math.abs(z - b.z) < b.d / 2 + 1);
       const onRoad = ROAD_CENTERS.some((rc) => Math.abs(x - rc) < ROAD_WIDTH / 2 + 1) || ROAD_CENTERS.some((rc) => Math.abs(z - rc) < ROAD_WIDTH / 2 + 1);
       if (blocked || onRoad) continue;

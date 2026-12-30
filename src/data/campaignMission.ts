@@ -104,7 +104,7 @@ export const aseela = (text: string, line?: number): ScriptLine => {
   aseelaLine = line ?? aseelaLine + 1;
   return { speaker: 'aseela', text, voice: { character: 'aseela', line: aseelaLine } };
 };
-// Selim's L01 to L07 are already recorded, so these carry on from 8.
+// Abdel Ghaffar's L01 to L07 are already recorded, so these carry on from 8.
 let selimLine = 7;
 export const selim = (text: string, line?: number): ScriptLine => {
   selimLine = line ?? selimLine + 1;

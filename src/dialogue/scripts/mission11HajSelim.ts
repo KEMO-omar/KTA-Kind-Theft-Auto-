@@ -1,8 +1,8 @@
 /**
- * Mission 11 — «الحاج سليم» — the tower lobby, the service lift, the top floor,
+ * Mission 11 — «الحاج عبد الغفور البرعي» — the tower lobby, the service lift, the top floor,
  * and the helicopter outside the window.
  *
- * Recorded takes kept as cut: the Counsellor is mostashar L11-L26, Selim is
+ * Recorded takes kept as cut: the Counsellor is mostashar L11-L26, Abdel Ghaffar is
  * selim L01-L11. The two choices are how Kimo goes up (lift or stairs, which
  * sets the clock on the roof), and who he means to hand the file to.
  */
@@ -12,7 +12,7 @@ import type { DialogueScript } from '../types';
 export const MISSION_11_DIALOGUE: DialogueScript = {
   id: 'mission-11-haj-selim',
   missionId: 'haj-selim',
-  title: { ar: 'الحاج سليم', en: 'Haj Selim' },
+  title: { ar: 'الحاج عبد الغفور البرعي', en: 'Haj Abdel Ghaffar El-Barai' },
   place: { ar: 'برج النخيل · المدخل والمصعد وآخر دور · قبل الفجر', en: 'Palm Tower · the lobby, the lift, the top floor · before dawn' },
   vars: { way: 'lift', file: 'court' },
   nodes: [
@@ -100,7 +100,7 @@ export const MISSION_11_DIALOGUE: DialogueScript = {
     { who: 'mostashar', ar: 'كل مرة. لأن كل مرة بتفرق.', voice: 18 },
     { who: 'kimo', ar: 'الهليكوبتر مستنياك.', voice: 110 },
     { who: 'mostashar', ar: 'خد وقتك. إحنا معانا وقت. إنت اللي معندكش.', voice: 19 },
-    { who: 'scene', ar: 'الحاج سليم بيقف من الكرسي. مش بيسلم، ومش بيبص على المستشار.' },
+    { who: 'scene', ar: 'الحاج عبد الغفور البرعي بيقف من الكرسي. مش بيسلم، ومش بيبص على المستشار.' },
     { who: 'selim', ar: 'إنت كيمو.', voice: 1 },
     { who: 'kimo', ar: 'عارف اسمي؟', voice: 111 },
     { who: 'selim', ar: 'أنا عارف كل اللي في الملف.', voice: 2 },
@@ -173,7 +173,7 @@ export const MISSION_11_DIALOGUE: DialogueScript = {
     { who: 'mostashar', ar: 'اللي يكفي مش رقم. الرقم تلاتة.', voice: 24 },
     { who: 'selim', ar: 'إنت جاي؟', voice: 11 },
     { who: 'mostashar', ar: 'لأ. أنا هقعد.', voice: 25 },
-    { who: 'scene', ar: 'الحاج سليم بيمشي ناحية الهليكوبتر. المستشار واقف مكانه، وبيفتح الشنطة.' },
+    { who: 'scene', ar: 'الحاج عبد الغفور البرعي بيمشي ناحية الهليكوبتر. المستشار واقف مكانه، وبيفتح الشنطة.' },
     { who: 'mostashar', ar: 'تصبح على خير.', voice: 26 },
     { who: 'scene', ar: 'الهليكوبتر بترتفع، ونورها بيلف على الأوضة مرة واحدة. المستشار واقف عند الشباك.' },
   ],

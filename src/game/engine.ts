@@ -20,6 +20,13 @@ import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 // registers its colliders here, so the district is part of the live world
 // instead of a folder nothing calls.
 import { buildNewCity } from './newCity/build';
+import { buildPlanGround } from './newCity/planGround';
+import { PLAN_CORNICHE, PLAN_ISLAND, PLAN_PIER } from './planFrame';
+import type { BuildingCollider } from './city';
+import { buildPlanBuildings } from './newCity/planBuildings';
+import { buildPlanPierIsland } from './newCity/planPierIsland';
+import { buildPlanKiosks } from './newCity/planKiosks';
+import { buildPlanMissionInteriors } from './newCity/planMissionInteriors';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -33,6 +40,7 @@ import { buildNewCity } from './newCity/build';
 const MISSION_AUTOSAVE_SECONDS = 10;
 const NEW_CITY_ORIGIN = { x: -260, z: 0 };
 const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
+
 
 /**
  * [new-city] Aseela's café on the Corniche, and the spot chapter 1 sends the
@@ -93,7 +101,9 @@ import {
   BLOCK_CENTERS,
   buildCityWorld,
   BuiltCity,
+  CITY_BOUNDS,
   ISLAND_BOUNDS,
+  isRoadRemoved,
   MAINLAND_SHORE_X,
   ROAD_CENTERS,
   registerSurfaceRect,
@@ -106,6 +116,13 @@ import {
 } from './city';
 import { applyEdgeWear } from './materials';
 import { VoicePlayer, type VoiceCharacterId } from './voices';
+
+/**
+ * The speed the walk cycle was authored at, in metres per second. Street
+ * pedestrians move at this times their own scale; anything else makes the clip
+ * play at a speed it was not recorded for and the feet slide.
+ */
+const WALK_SPEED = 1.35;
 
 export interface VoiceLine {
   character: VoiceCharacterId;
@@ -200,6 +217,8 @@ interface PedEntity {
   z: number;
   yaw: number;
   speed: number;
+  /** This pedestrian's multiple of the authored 1.35 m/s walk, 0.85 to 1.15. */
+  walkScale: number;
   walkPhase: number;
   hp: number;
   dead: boolean;
@@ -368,9 +387,15 @@ export class KtaGameEngine {
   private static readonly NPC_MODEL_RANGE = 62;
   // [new-city] The player starts on the Corniche, in front of the new frontage,
   // facing it. The old district is a short walk east along the same street.
-  private playerX = -251.4;
+  /** The plan's own building colliders, for checks. */
+  planBuildingColliders: BuildingCollider[] = [];
+
+  /** Where a mission script should aim in the new interiors. */
+  planMissionSpots: ReturnType<typeof buildPlanMissionInteriors>['spots'] | null = null;
+
+  private playerX = -254.0;
   private playerY = 0.2;
-  private playerZ = 20;
+  private playerZ = 28;
   private playerVx = 0;
   private playerVy = 0;
   private liftPromptKey = 0;
@@ -448,6 +473,15 @@ export class KtaGameEngine {
   private lastInputDirYaw = 0;
   private inputDirHeld = false;
   private cameraPitch = 0.28;
+  /**
+   * Place the camera on its target this frame instead of easing towards it.
+   *
+   * True at start-up and after a film, because both are moments where the
+   * camera has no business travelling: at start-up it used to sit at the world
+   * origin and fly 250 m to the player, and after a film it flew back from
+   * wherever the last shot left it, straight through whatever stood between.
+   */
+  private cameraSnap = true;
   private draggingCam = false;
   private camPointerId: number | null = null;
   private pointerDownX = 0;
@@ -609,6 +643,18 @@ export class KtaGameEngine {
     this.officerOffice = buildOfficerOffice(this.scene);
     this.city.buildings.push(...this.officerOffice.colliders);
 
+    // [plan] The approved plan's street surface, under everything else: the
+    // Corniche carriageway, the diagonal arterial sampled from its five bend
+    // points, and the alley network, which is the gap between the 110 block
+    // plots rather than anything drawn as an alley. Synchronous and cheap, so it
+    // is on screen before the GLB city has finished loading.
+    const planGround = buildPlanGround(this.scene);
+    if (planGround.blocks !== 110) {
+      // The table has 110 blocks. If that ever changes the constant was edited
+      // rather than the plan, and a silent 109 would be very hard to see.
+      console.warn('[plan] block count', planGround.blocks, 'expected 110');
+    }
+
     // [new-city] Wire the Corniche/downtown batch into the live world. It is
     // async because the buildings are GLB manifests, so the street appears a
     // beat after the old city; its colliders join the same list the player
@@ -636,6 +682,50 @@ export class KtaGameEngine {
           'info',
           2.4,
         );
+
+        // [plan] The buildings on the plan's blocks, built here rather than at
+        // start-up: a block must not put a building through one that is already
+        // standing, and the district above is registered a beat after the old
+        // city. Heights come from the plan's single 2-to-4-floor rule, not from
+        // a per-block table, and planBuildings.ts says so where the rule lives.
+        const keepClear: Array<{ x: number; z: number }> = [];
+        for (const q of [
+          ...this.city.pickups,
+          ...this.city.missionSpots,
+          ...this.city.restaurants,
+          ...this.city.interiors,
+          ...this.city.atms,
+          ...this.city.garagePads,
+        ]) {
+          const p = q as unknown as { x?: unknown; z?: unknown };
+          if (typeof p.x === 'number' && typeof p.z === 'number') keepClear.push({ x: p.x, z: p.z });
+        }
+        const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
+        this.city.buildings.push(...planBuildings.colliders);
+        // Kept by reference so a check can tell the plan's buildings from the
+        // ones that were already standing without guessing from their heights.
+        this.planBuildingColliders = planBuildings.colliders;
+        console.info('[plan] buildings', planBuildings.count, 'skipped', planBuildings.skipped);
+
+        // [plan] The pier and the island, section 8: the pier is walkable from
+        // the beach, and the island carries the dome and mission 11's wing.
+        const pierIsland = buildPlanPierIsland(this.scene);
+        this.city.buildings.push(...pierIsland.colliders);
+
+        // [plan] The kiosk row and the palms, section 7: kiosks every 11 m in
+        // the 116-133 band, palms every 15 m on the promenade.
+        const kiosks = buildPlanKiosks(this.scene);
+        this.city.buildings.push(...kiosks.colliders);
+        console.info('[plan] kiosks', kiosks.kiosks, 'palms', kiosks.palms);
+
+        // [plan] The three interiors section 10 specifies: the island wing's
+        // shaft and landing, block 87's lobby and corridor, block 95's room.
+        // Geometry only; no mission logic moves with them.
+        const interiors = buildPlanMissionInteriors(this.scene);
+        this.city.buildings.push(...interiors.colliders);
+        this.city.rooftops.push(...interiors.rooftops);
+        this.planMissionSpots = interiors.spots;
+        console.info('[plan] mission interiors', interiors.colliders.length, 'walls');
         // The district's surfaces, in world coordinates, so the player stands on
         // the pavement instead of 18 cm inside it. Values are the heights the
         // strip was built at: pavement and promenade 0.2, carriageway 0.1.
@@ -1152,6 +1242,10 @@ export class KtaGameEngine {
     void loadCharacterModel(modelId)
       .then((model) => {
         if (this.disposed) return;
+        // A character whose Run clip is unusable on the street passes
+        // { canRun: false } here - the old man with the cane is the case, when
+        // his model lands - and the animation then stays on walk whatever his
+        // speed becomes, without depending on the 6.5 threshold in characters.ts.
         const instance = createCharacterInstance(model, height);
         attachInstanceToRig(rig.group, instance);
         if (look) applyLook(instance, look);
@@ -1192,6 +1286,7 @@ export class KtaGameEngine {
       rig,
       x: px,
       y: 0.22,
+      walkScale: 1,
       z: pz,
       yaw: Math.PI,
       speed: 0,
@@ -1237,6 +1332,7 @@ export class KtaGameEngine {
       rig,
       x: bx,
       y: 0,
+      walkScale: 1,
       z: bz,
       yaw: 0,
       speed: 6.4,
@@ -1393,8 +1489,11 @@ export class KtaGameEngine {
       'muscle',
       'sports',
     ];
+    // The east row's waterfront road is gone (see isRoadRemoved): a car put on
+    // it would sit on the plan's sand, so the list it picks from leaves it out.
+    const trafficRoads = ROAD_CENTERS.filter((v) => !isRoadRemoved(v));
     for (let i = 0; i < 14; i++) {
-      const roadVal = ROAD_CENTERS[i % ROAD_CENTERS.length];
+      const roadVal = trafficRoads[i % trafficRoads.length];
       const along = -152 + ((i * 43) % 304);
       const horizontal = i % 2 === 0;
       const dir = horizontal ? (i % 4 === 0 ? 1 : 3) : i % 4 === 1 ? 0 : 2;
@@ -1405,6 +1504,45 @@ export class KtaGameEngine {
       const kind = kinds[i % kinds.length];
       this.createVehicle(`traffic-${i}`, kind, palette[i % palette.length], x, z, yaw, true, dir, i);
     }
+
+    // [plan] Traffic on the plan's own roads, section 2. The Corniche is a
+    // straight 17 m carriageway along z at x 104, so it fits the lane model as
+    // it stands: two lanes, one each way, at +-2.8 from the centre. The
+    // arterial is a curve through five bend points, so its cars are put on the
+    // straight run of one segment with that segment's own heading and drive it
+    // until they meet a block, which is how every other traffic car turns.
+    // Nothing here invents a connector: the plan draws no road between the
+    // arterial's end at (-137, 82.5) and the Corniche at x 104, so no car
+    // travels between them.
+    const cornicheLanes: Array<[number, number, number]> = [
+      // [x, z, yaw]
+      [PLAN_CORNICHE.roadCentreX + 2.8, -300, 0],
+      [PLAN_CORNICHE.roadCentreX + 2.8, 40, 0],
+      [PLAN_CORNICHE.roadCentreX + 2.8, 300, 0],
+      [PLAN_CORNICHE.roadCentreX - 2.8, -300, Math.PI],
+      [PLAN_CORNICHE.roadCentreX - 2.8, 40, Math.PI],
+      [PLAN_CORNICHE.roadCentreX - 2.8, 300, Math.PI],
+    ];
+    cornicheLanes.forEach(([x, z, yaw], i) => {
+      const kind = kinds[(i + 3) % kinds.length];
+      this.createVehicle(`plan-corniche-${i}`, kind, palette[(i + 2) % palette.length], x, z, yaw, true, yaw === 0 ? 1 : 3, 20 + i);
+    });
+
+    const arterial: Array<[number, number]> = [
+      [-313, -292.5], [-284, -224.5], [-256, -149.5], [-213, -52.5], [-137, 82.5],
+    ];
+    for (let s = 0; s < arterial.length - 1; s += 1) {
+      const [ax, az] = arterial[s];
+      const [bx, bz] = arterial[s + 1];
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      const heading = Math.atan2(bx - ax, bz - az);
+      const kind = kinds[(s + 1) % kinds.length];
+      // A car born inside a block spins on the spot, turning a quarter turn
+      // every frame: settleSpawn moves it clear first.
+      const spot = this.settleSpawn(mx, mz, 0, 2.2);
+      this.createVehicle(`plan-arterial-${s}`, kind, palette[(s + 4) % palette.length], spot.x, spot.z, heading, true, 0, 30 + s);
+    }
   }
 
   /**
@@ -1414,15 +1552,15 @@ export class KtaGameEngine {
    * ring outwards so a spawn in the middle of a block lands beside it instead
    * of inside it.
    */
-  private settleSpawn(x: number, z: number, y = 0): { x: number; z: number } {
-    const first = this.resolveBuildingCollision(x, z, 0.75, y);
+  private settleSpawn(x: number, z: number, y = 0, radius = 0.75): { x: number; z: number } {
+    const first = this.resolveBuildingCollision(x, z, radius, y);
     if (!first.hit) return { x, z };
     for (const radius of [2.5, 5, 7.5, 10, 13]) {
       for (let i = 0; i < 8; i++) {
         const angle = (i / 8) * Math.PI * 2;
         const cx = x + Math.cos(angle) * radius;
         const cz = z + Math.sin(angle) * radius;
-        if (!this.resolveBuildingCollision(cx, cz, 0.75, y).hit) return { x: cx, z: cz };
+        if (!this.resolveBuildingCollision(cx, cz, radius, y).hit) return { x: cx, z: cz };
       }
     }
     return { x: first.x, z: first.z };
@@ -1460,7 +1598,8 @@ export class KtaGameEngine {
         x = 256 + ((idx * 7) % 24);
         z = -100 + ((idx * 31) % 200);
       } else {
-        const road = ROAD_CENTERS[idx % ROAD_CENTERS.length];
+        const walkRoads = ROAD_CENTERS.filter((v) => !isRoadRemoved(v));
+        const road = walkRoads[idx % walkRoads.length];
         const side = idx % 2 === 0 ? 7.6 : -7.6;
         const posAlong = -158 + ((idx * 37) % 316);
         const horizontal = idx % 3 !== 0;
@@ -1551,6 +1690,10 @@ export class KtaGameEngine {
     const pedModelId = this.nextNpcModelId();
 
     this.scene.add(rig.group);
+    // 1.35 m/s is what the walk cycle was authored at; k is this pedestrian's
+    // own variation on it, kept on the entity so a later pass can set it from
+    // the measured stride instead of a formula.
+    const walkScale = 0.85 + (idx % 4) * 0.1;
     const ped: PedEntity = {
       id: `ped-${Date.now()}-${idx}-${Math.random()}`,
       rig,
@@ -1558,7 +1701,13 @@ export class KtaGameEngine {
       y,
       z,
       yaw: initYaw,
-      speed: isPolice ? 4.4 : 2.1 + (idx % 4) * 0.35,
+      // A street pedestrian walks; he does not jog. The clip is authored at
+      // 1.35 m/s, so speed and stride both come from 1.35 times this
+      // pedestrian's own k, and the animation's timeScale works out to the same
+      // k (characters.ts divides by the authored speed). k spreads 0.85 to 1.15
+      // for variety; tune it per pedestrian once the delivered clips are in.
+      speed: isPolice ? 4.4 : WALK_SPEED * walkScale,
+      walkScale,
       walkPhase: Math.random() * 10,
       hp: isPolice ? 95 : isHostile ? 80 : 48,
       dead: false,
@@ -3616,8 +3765,11 @@ export class KtaGameEngine {
     for (let i = activeCruisers.length; i < neededCruisers; i++) {
       const angle = (i / Math.max(1, neededCruisers)) * Math.PI * 2 + 0.45;
       const dist = 48 + (i % 3) * 14;
-      const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * dist, WORLD_MIN_X + 12, MAINLAND_SHORE_X - 12);
-      const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * dist, -WORLD_LIMIT_Z + 12, WORLD_LIMIT_Z - 12);
+      // Placed inside the built city, not the player's box: the box is 300 m
+      // wider than the streets, and a cruiser spawned against it would land on
+      // empty ground and drive at nothing.
+      const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * dist, CITY_BOUNDS.minX + 12, CITY_BOUNDS.maxX - 12);
+      const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * dist, CITY_BOUNDS.minZ + 12, CITY_BOUNDS.maxZ - 12);
       const col = this.resolveBuildingCollision(sx, sz, 2.0);
       this.createVehicle(`cop-${Date.now()}-${i}`, 'police', 0x0f172a, col.x, col.z, Math.atan2(px - col.x, pz - col.z), false);
     }
@@ -3628,8 +3780,8 @@ export class KtaGameEngine {
       const neededTanks = 2;
       for (let i = activeTanks; i < neededTanks; i++) {
         const angle = (i === 0 ? 0.2 : Math.PI + 0.2);
-        const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * 62, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
-        const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * 62, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+        const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * 62, CITY_BOUNDS.minX + 14, CITY_BOUNDS.maxX - 14);
+        const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * 62, CITY_BOUNDS.minZ + 14, CITY_BOUNDS.maxZ - 14);
         const col = this.resolveBuildingCollision(sx, sz, 2.5);
         this.createVehicle(
           `army-tank-${Date.now()}-${i}`,
@@ -3880,6 +4032,10 @@ export class KtaGameEngine {
     const film = buildFilm(definition, stage);
     const runner = new BeforeMissionFilm(film, this.filmHost(), (result) => {
       this.film = null;
+      // Control is coming back this frame: put the camera on the player rather
+      // than easing it in from the film's last shot, which is a flight through
+      // whatever the city happens to have between them.
+      this.cameraSnap = true;
       this.filmBypass = missionId;
       closeCinema();
       console.log(
@@ -5065,9 +5221,44 @@ export class KtaGameEngine {
 
   private isInWaterChannel(x: number, z: number, y: number): boolean {
     if (y > 0.25) return false;
+    // The plan's island and its pier are land and deck, not water: without
+    // these two the player is rescued the moment they step off the beach.
+    if (x >= PLAN_ISLAND.minX - 1 && x <= PLAN_ISLAND.maxX + 1
+      && z >= PLAN_ISLAND.minZ - 1 && z <= PLAN_ISLAND.maxZ + 1) return false;
+    if (x > PLAN_PIER.rootX - 1 && x < PLAN_PIER.tipX
+      && Math.abs(z - PLAN_PIER.centreZ) <= PLAN_PIER.width / 2 + 0.5) return false;
     if (x > MAINLAND_SHORE_X + 1.5 && x < ISLAND_BOUNDS.minX - 1.5) return true;
-    if (x >= ISLAND_BOUNDS.minX - 1.5 && (z < ISLAND_BOUNDS.minZ - 1 || z > ISLAND_BOUNDS.maxZ + 1)) return true;
+    // The island's flanks, and now the open sea beyond its far edge as well:
+    // the player's box reaches x 650, and without the last term the 17 m of
+    // water past the island would be walkable.
+    if (
+      x >= ISLAND_BOUNDS.minX - 1.5 &&
+      (z < ISLAND_BOUNDS.minZ - 1 || z > ISLAND_BOUNDS.maxZ + 1 || x > ISLAND_BOUNDS.maxX + 1)
+    ) {
+      return true;
+    }
     return false;
+  }
+
+  /**
+   * Where a body that went into the water is put back on dry land: the side it
+   * fell in from. The mainland channel returns you to the beach or the island;
+   * the district's channel returns you to its promenade; the sea past the
+   * island returns you to the island's far shore.
+   */
+  private waterRecoverySpot(x: number, z: number, inset: number): { x: number; z: number } {
+    const span = (lo: number, hi: number) => THREE.MathUtils.clamp(z, lo, hi);
+    // The mainland shore is a straight line along z, so a player who goes in at
+    // z -350 comes back out at z -350. The old +-120 here was the width of the
+    // district's beach; on the plan's shore it surfaced them 230 m down the sand
+    // from where they fell in, with nothing visibly wrong.
+    if (x < 215) {
+      return { x: MAINLAND_SHORE_X - 2 - inset, z: span(-WORLD_LIMIT_Z + 2, WORLD_LIMIT_Z - 2) };
+    }
+    if (x > ISLAND_BOUNDS.maxX) {
+      return { x: ISLAND_BOUNDS.maxX - inset, z: span(ISLAND_BOUNDS.minZ + 8, ISLAND_BOUNDS.maxZ - 8) };
+    }
+    return { x: ISLAND_BOUNDS.minX + inset, z: span(-120, 120) };
   }
 
   private startLoop() {
@@ -5732,8 +5923,9 @@ export class KtaGameEngine {
     // Water channel safety rescue (keeps player safely on bridges or beach!)
     if (this.isInWaterChannel(this.playerX, this.playerZ, this.playerY)) {
       this.spawnBurst(this.playerX, 0.4, this.playerZ, 0x38bdf8, 10, 6);
-      this.playerX = this.playerX < 215 ? MAINLAND_SHORE_X - 8 : ISLAND_BOUNDS.minX + 6;
-      this.playerZ = THREE.MathUtils.clamp(this.playerZ, -120, 120);
+      const spot = this.waterRecoverySpot(this.playerX, this.playerZ, 6);
+      this.playerX = spot.x;
+      this.playerZ = spot.z;
       this.playerY = 0.25;
       this.playerVy = 0;
       this.showBanner(this.language === 'ar' ? 'الميه عميقة! رجعت للشط' : 'Deep water! Back to shore', 'info', 1.8);
@@ -5986,8 +6178,9 @@ export class KtaGameEngine {
     // Water channel safety rescue if vehicle drives off into the sea
     if (this.isInWaterChannel(v.x, v.z, v.y)) {
       this.spawnBurst(v.x, 0.5, v.z, 0x38bdf8, 12, 8);
-      v.x = v.x < 215 ? MAINLAND_SHORE_X - 10 : ISLAND_BOUNDS.minX + 8;
-      v.z = THREE.MathUtils.clamp(v.z, -110, 110);
+      const spot = this.waterRecoverySpot(v.x, v.z, 8);
+      v.x = spot.x;
+      v.z = spot.z;
       v.y = 0.3;
       v.vy = 0;
       v.speed *= 0.25;
@@ -6088,8 +6281,8 @@ export class KtaGameEngine {
 
         if (dist > 140) {
           const flankAngle = Math.random() * Math.PI * 2;
-          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 64, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
-          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 64, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 64, CITY_BOUNDS.minX + 14, CITY_BOUNDS.maxX - 14);
+          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 64, CITY_BOUNDS.minZ + 14, CITY_BOUNDS.maxZ - 14);
           const col = this.resolveBuildingCollision(sx, sz, 2.5, 0);
           v.x = col.x;
           v.z = col.z;
@@ -6171,8 +6364,8 @@ export class KtaGameEngine {
         // Spread patrol cars around the player ("في كل حتة") instead of queueing 20 cars behind
         if (dist > 135) {
           const flankAngle = Math.random() * Math.PI * 2;
-          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 58, WORLD_MIN_X + 12, MAINLAND_SHORE_X - 12);
-          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 58, -WORLD_LIMIT_Z + 12, WORLD_LIMIT_Z - 12);
+          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 58, CITY_BOUNDS.minX + 12, CITY_BOUNDS.maxX - 12);
+          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 58, CITY_BOUNDS.minZ + 12, CITY_BOUNDS.maxZ - 12);
           const col = this.resolveBuildingCollision(sx, sz, 2.0, 0);
           v.x = col.x;
           v.z = col.z;
@@ -6223,10 +6416,12 @@ export class KtaGameEngine {
         v.speed = 11.0;
         const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
         const nz = v.z + Math.cos(v.yaw) * v.speed * dt;
-        if (nx < WORLD_MIN_X + 12 || nx > MAINLAND_SHORE_X - 12 || Math.abs(nz) > WORLD_LIMIT_Z - 12) {
+        // The kerb this bounces off is the city's edge, not the world's. Bound
+        // to the world box it would turn round 300 m out over empty ground.
+        if (nx < CITY_BOUNDS.minX + 12 || nx > CITY_BOUNDS.maxX - 12 || nz < CITY_BOUNDS.minZ + 12 || nz > CITY_BOUNDS.maxZ - 12) {
           v.yaw += Math.PI;
-          v.x = THREE.MathUtils.clamp(v.x, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
-          v.z = THREE.MathUtils.clamp(v.z, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+          v.x = THREE.MathUtils.clamp(v.x, CITY_BOUNDS.minX + 14, CITY_BOUNDS.maxX - 14);
+          v.z = THREE.MathUtils.clamp(v.z, CITY_BOUNDS.minZ + 14, CITY_BOUNDS.maxZ - 14);
         } else {
           const col = this.resolveBuildingCollision(nx, nz, 1.8, v.y);
           if (col.hit) v.yaw += Math.PI / 2;
@@ -6596,7 +6791,7 @@ export class KtaGameEngine {
       const hitSeaEdge =
         (nx > MAINLAND_SHORE_X - 8 && nx < ISLAND_BOUNDS.minX + 4) ||
         (nx >= ISLAND_BOUNDS.minX && (Math.abs(nz) > ISLAND_BOUNDS.maxZ - 8 || nx > ISLAND_BOUNDS.maxX - 4));
-      if (col.hit || hitSeaEdge || nx < WORLD_MIN_X + 10 || Math.abs(nz) > WORLD_LIMIT_Z - 10) {
+      if (col.hit || hitSeaEdge || nx < CITY_BOUNDS.minX + 10 || nz < CITY_BOUNDS.minZ + 10 || nz > CITY_BOUNDS.maxZ - 10) {
         ped.yaw += Math.PI * 0.75;
       } else {
         ped.x = col.x;
@@ -6959,6 +7154,10 @@ export class KtaGameEngine {
   }
 
   private updateCamera(dt: number) {
+    // Read once and clear, so a snap applies to exactly one frame and every
+    // branch below honours it.
+    const snapCamera = this.cameraSnap;
+    this.cameraSnap = false;
     const px = this.getPlayerPosX();
     const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
     const pz = this.getPlayerPosZ();
@@ -6998,7 +7197,8 @@ export class KtaGameEngine {
           camOff = 0;
         }
         _vec3A.set(px + Math.sin(v.yaw) * camOff, hoodY, pz + Math.cos(v.yaw) * camOff);
-        this.camera.position.lerp(_vec3A, 1 - Math.exp(-22 * dt));
+        if (snapCamera) this.camera.position.copy(_vec3A);
+        else this.camera.position.lerp(_vec3A, 1 - Math.exp(-22 * dt));
 
         const lookYaw = v.yaw - this.driveCamRelYaw * 0.45;
         _vec3B.set(
@@ -7034,7 +7234,8 @@ export class KtaGameEngine {
       const desiredY = py + height + Math.sin(this.cameraPitch) * 2.3;
 
       _vec3A.set(desiredX, desiredY, desiredZ);
-      this.camera.position.lerp(_vec3A, 1 - Math.exp(-10 * dt));
+      if (snapCamera) this.camera.position.copy(_vec3A);
+      else this.camera.position.lerp(_vec3A, 1 - Math.exp(-10 * dt));
       const lookPitchOffset =
         v.kind === 'tank' || v.kind === 'heli' ? -Math.sin(this.cameraPitch) * 6.0 : 0;
       _vec3B.set(px, py + (v.kind === 'tank' ? 1.85 : 1.25) + lookPitchOffset, pz);
@@ -7094,7 +7295,8 @@ export class KtaGameEngine {
     }
 
     _vec3A.set(desiredX, desiredY, desiredZ);
-    this.camera.position.lerp(_vec3A, 1 - Math.exp(-(aiming ? 15 : 10) * dt));
+    if (snapCamera) this.camera.position.copy(_vec3A);
+    else this.camera.position.lerp(_vec3A, 1 - Math.exp(-(aiming ? 15 : 10) * dt));
 
     const lookHeight = (aiming ? 1.48 : 1.38) * this.currentPlayerScale;
     // Pitch has to move the look target, not only the camera, or the view stays

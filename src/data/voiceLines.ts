@@ -132,7 +132,7 @@ export const SPEAKER_NAME: Record<ScriptSpeaker, { en: string; ar: string }> = {
   tamer: { en: 'Tamer El-Gayyar', ar: 'تامر الجيار' },
   rafai: { en: "Master Refa'i", ar: 'رفاعي الدسوقي' },
   mostashar: { en: 'The Counsellor', ar: 'سيادة المستشار' },
-  selim: { en: 'Haj Selim', ar: 'سليم الأنصاري' },
+  selim: { en: 'Haj Abdel Ghaffar El-Barai', ar: 'الحاج عبد الغفور البرعي' },
   bilal: { en: 'Bilal', ar: 'بلال' },
 };
 

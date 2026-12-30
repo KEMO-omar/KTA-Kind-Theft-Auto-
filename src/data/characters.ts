@@ -219,8 +219,8 @@ export const CHARACTERS: CharacterProfile[] = [
   {
     id: 'selim',
     selectable: false,
-    name: { en: 'Selim El-Ansary', ar: 'سليم الأنصاري' },
-    title: { en: 'Haj Selim', ar: 'الحاج سليم' },
+    name: { en: 'Abdel Ghaffar El-Barai', ar: 'عبد الغفور البرعي' },
+    title: { en: 'Haj Abdel Ghaffar El-Barai', ar: 'الحاج عبد الغفور البرعي' },
     bio: {
       en: 'Forties, tidy, and always dressed for a meeting. The kind of man who owns the building you are standing in.',
       ar: 'في الأربعينات، متأنق على طول ومجهز نفسه لجلسة. من النوع اللي البناية اللي انت واقف فيها بتاعته.',

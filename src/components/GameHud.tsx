@@ -565,8 +565,8 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Bottom Center: Subtitles + Speedometer + Compact Weapon & Angle Switcher */}
       <div className="flex flex-col items-center gap-2 pb-1">
         {hud.subtitle && (
-          <div className="max-w-[min(28rem,50vw)] px-3 py-1.5 rounded-lg bg-neutral-950/92 border border-white/15 text-center shadow-lg">
-            <span className="text-xs sm:text-sm font-bold" style={{ color: hud.subtitle.color }}>
+          <div className="max-w-[min(28rem,92vw)] px-3 py-1.5 rounded-lg bg-neutral-950/92 border border-white/15 text-center shadow-lg">
+            <span className="whitespace-nowrap text-xs sm:text-sm font-bold" style={{ color: hud.subtitle.color }}>
               {hud.subtitle.speaker}:{' '}
             </span>
             <span className="text-xs sm:text-sm text-white font-medium">{hud.subtitle.text}</span>

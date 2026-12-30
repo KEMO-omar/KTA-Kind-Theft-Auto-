@@ -175,7 +175,20 @@ export interface CharacterInstance {
 export function createCharacterInstance(
   model: LoadedModel,
   targetHeight = 1.8,
+  /**
+   * Whether this character may ever play its Run clip.
+   *
+   * Default true. Set it false for a character whose run clip is unusable on
+   * the street - the old man with the cane is the case that made this exist,
+   * because his run dips 7.5 cm below the ground and a cane through the
+   * pavement is a bug nobody would trace back to a speed threshold. A flag on
+   * the character is a guarantee; relying on the street's top speed staying
+   * under 6.5 is a coincidence that holds only until someone raises a flee
+   * multiplier in another file.
+   */
+  options: { canRun?: boolean } = {},
 ): CharacterInstance {
+  const canRun = options.canRun !== false;
   const root = new THREE.Group();
   const body = cloneSkinned(model.scene) as THREE.Group;
   const scale = targetHeight / model.height;
@@ -303,11 +316,15 @@ export function createCharacterInstance(
       mixer.update(dt);
       return;
     }
-    const pose: CharacterPose = speed > 6.5 ? 'run' : speed > 0.35 ? 'walk' : 'idle';
+    const pose: CharacterPose = canRun && speed > 6.5 ? 'run' : speed > 0.35 ? 'walk' : 'idle';
     play(pose);
     // Match stride to movement so the feet do not skate.
     const action = actions[pose];
     if (action && pose !== 'idle') {
+      // Resolution of plan-stage1 x main: main's measured clip speeds win, and
+      // the branch's canRun flag above is kept. The branch's 1.35 and its old
+      // 7.5 are dropped: 7.5 was the value the stride fix existed to remove,
+      // and 1.35 was measured on the pedestrian rig, not on the cast.
       const clipSpeed = pose === 'run' ? RUN_CLIP_SPEED : WALK_CLIP_SPEED;
       action.timeScale = THREE.MathUtils.clamp(speed / clipSpeed, 0.65, STRIDE_TIME_SCALE_MAX);
     }
@@ -459,7 +476,7 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
     },
     props: { moustache: 0x8d8a84, eyes: 0x6f6a62, glasses: 0x2b3038 },
   },
-  // Selim El-Ansary (Haj Selim): forties, sharp, black suit and dark glasses.
+  // Abdel Ghaffar El-Barai (Haj Abdel Ghaffar El-Barai): forties, sharp, black suit and dark glasses.
   selim: {
     modelId: 'char_bouncer',
     height: 1.82,

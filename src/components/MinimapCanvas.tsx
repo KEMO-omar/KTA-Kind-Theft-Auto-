@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { HudSnapshot } from '../types/game';
-import { BRIDGE_MAP_RECTS, ISLAND_BOUNDS, MAINLAND_SHORE_X, ROAD_CENTERS, WORLD_MIN_X } from '../game/city';
+import { BRIDGE_MAP_RECTS, ISLAND_BOUNDS, MAINLAND_SHORE_X, ROAD_CENTERS, WORLD_LIMIT_Z, WORLD_MAX_X, WORLD_MIN_X } from '../game/city';
 
 interface MinimapCanvasProps {
   hud: HudSnapshot;
@@ -31,12 +31,17 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
     ctx.fillStyle = '#0c4a6e';
     ctx.fillRect(0, 0, w, h);
 
-    const scale = fullMap ? w / 520 : w / (range * 2);
+    // The pause map is the whole world, not a 520 m window: it is the only
+    // place in the game that shows the player where the city ends. The HUD map
+    // is the usual short range around the player.
+    const worldW = WORLD_MAX_X - WORLD_MIN_X;
+    const worldD = WORLD_LIMIT_Z * 2;
+    const scale = fullMap ? w / Math.max(worldW, worldD) : w / (range * 2);
     const cx = w / 2;
     const cy = h / 2;
 
     const toScreen = (wx: number, wz: number) => {
-      const refX = fullMap ? 60 : hud.playerX;
+      const refX = fullMap ? (WORLD_MIN_X + WORLD_MAX_X) / 2 : hud.playerX;
       const refZ = fullMap ? 0 : hud.playerZ;
       return {
         x: cx + (wx - refX) * scale,
@@ -45,14 +50,14 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
     };
 
     // Mainland City Ground
-    const landTL = toScreen(WORLD_MIN_X, -188);
-    const landBR = toScreen(MAINLAND_SHORE_X - 4, 188);
+    const landTL = toScreen(WORLD_MIN_X, -WORLD_LIMIT_Z);
+    const landBR = toScreen(MAINLAND_SHORE_X - 4, WORLD_LIMIT_Z);
     ctx.fillStyle = '#1f2937';
     ctx.fillRect(landTL.x, landTL.y, landBR.x - landTL.x, landBR.y - landTL.y);
 
     // Mainland Beach Strip
-    const sandTL = toScreen(174, -188);
-    const sandBR = toScreen(MAINLAND_SHORE_X, 188);
+    const sandTL = toScreen(174, -WORLD_LIMIT_Z);
+    const sandBR = toScreen(MAINLAND_SHORE_X, WORLD_LIMIT_Z);
     ctx.fillStyle = '#a18054';
     ctx.fillRect(sandTL.x, sandTL.y, sandBR.x - sandTL.x, sandBR.y - sandTL.y);
 

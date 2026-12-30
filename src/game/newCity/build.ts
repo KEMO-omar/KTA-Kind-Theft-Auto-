@@ -132,32 +132,16 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     });
   }
 
-  // [new-city] The street has to end in something the player can see. The
-  // seawall runs the whole water side, and both ends of the run get a wall, so
-  // nobody reaches the edge of the ground and looks off it. All three are
-  // registered as colliders through the same path the buildings use.
-  options.registerCollider?.({
-    x: 0,
-    z: CORNICHE.roadCentreZ + 19.4,
-    w: CORNICHE.toX - CORNICHE.fromX,
-    d: 0.8,
-    h: 2.65,
-  });
-  const endMat = new THREE.MeshStandardMaterial({ color: 0x6b6257, roughness: 0.92 });
-  [-1, 1].forEach((side) => {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(3, 7, 34), endMat);
-    wall.position.set(side * (CORNICHE.toX - 3), 3.5, CORNICHE.roadCentreZ - 2);
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    group.add(wall);
-    options.registerCollider?.({
-      x: side * (CORNICHE.toX - 3),
-      z: CORNICHE.roadCentreZ - 2,
-      w: 3,
-      d: 34,
-      h: 7,
-    });
-  });
+  // [plan] The street used to end in a seawall and two end walls, because it
+  // was a waterfront: the seawall ran the water side and a wall closed each end
+  // of the run so nobody reached the edge of the ground. The plan puts land on
+  // the water side and the city continues past both ends, so all three are
+  // gone, meshes and colliders together. Their colliders were registered here
+  // and read only by resolveBuildingCollision - police and pedestrians bound
+  // themselves with CITY_BOUNDS - so nothing else depended on them. Left in,
+  // they would have been an invisible wall at x -279.4 and two more at z +/-447
+  // with open ground in front of them, which is a worse bug than a missing wall
+  // because you cannot see it.
 
   // [new-city] The cross street back to the old town goes at new-frame x = 0,
   // which under the world transform is world z = 0 - the old town's own road
@@ -241,21 +225,36 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     });
   }
 
-  const furnitureCounts = options.furniture === false
-    ? {}
-    : buildStreetFurniture({
-        slots: slots.map((slot, index) => ({
-          ...slot,
-          // The imported buildings are 10.63 deep with the facade proud of the
-          // plot line, so props sit against the wall the player actually sees.
-          frontZ: slot.z + 5.4,
-        })),
-      }).counts;
+  // The height each building actually came out at. The layout asks for 16.75 m
+  // and the imported models come back at 13.1 to 13.7 m, so anything that
+  // stands on a roof has to ask this and not slot.h.
+  const builtHeightAt = (x: number, z: number): number | undefined => {
+    let best: number | undefined;
+    let bestDistance = 1.5;
+    for (const p of placed) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = p.height;
+      }
+    }
+    return best;
+  };
 
+  // One build, not two: the counts and the meshes come from the same call, so a
+  // fix like the roof height cannot reach one path and miss the other.
+  let furnitureCounts: Record<string, number> = {};
   if (options.furniture !== false) {
     const furniture = buildStreetFurniture({
-      slots: slots.map((slot) => ({ ...slot, frontZ: slot.z + 5.4 })),
+      slots: slots.map((slot) => ({
+        ...slot,
+        // The imported buildings are 10.63 deep with the facade proud of the
+        // plot line, so props sit against the wall the player actually sees.
+        frontZ: slot.z + 5.4,
+        builtHeight: builtHeightAt(slot.x, slot.z),
+      })),
     });
+    furnitureCounts = furniture.counts;
     group.add(furniture.group);
   }
 
