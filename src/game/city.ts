@@ -539,23 +539,44 @@ export function buildCityWorld(
 
   // Mission 10: the gate the guards close behind you, its booth, and the four
   // drones that watch the approach.
+  // The driveway the barrier actually blocks: paved from the coastal road to
+  // the tower forecourt, so the gate stands on tarmac and not on lawn.
+  const driveMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x3f4550, roughness: 0.95, metalness: 0.0 }),
+  );
+  const driveway = new THREE.Mesh(new THREE.BoxGeometry(34, 0.12, 9.0), driveMat);
+  driveway.position.set(263.0, 0.26, -86);
+  driveway.receiveShadow = true;
+  scene.add(driveway);
+  // Kerbs down both sides of the driveway.
+  [-90.6, -81.4].forEach((kz) => {
+    const kerb = new THREE.Mesh(
+      new THREE.BoxGeometry(34, 0.16, 0.4),
+      pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.9 })),
+    );
+    kerb.position.set(263.0, 0.28, kz);
+    scene.add(kerb);
+  });
+
   const towerGate = createTowerGate(pool);
-  towerGate.position.set(274.6, 0.2, -86);
+  towerGate.position.set(268.0, 0.28, -86);
   towerGate.rotation.y = Math.PI / 2;
   scene.add(towerGate);
 
+  // The booth sits at the end of the arm, on the driver's side of a car
+  // pulling up, with its window facing that car.
   const guardBooth = createGuardBooth(pool);
-  guardBooth.position.set(271.8, 0.2, -79.6);
+  guardBooth.position.set(267.9, 0.28, -80.2);
   guardBooth.rotation.y = 0;
   scene.add(guardBooth);
 
   // Four drones on a loose circuit over the approach road, all at the same
   // height, so they read as one patrol and not as scattered debris.
   [
-    { x: 274.2, y: 8.0, z: -90.6 },
-    { x: 272.4, y: 8.0, z: -86.0 },
-    { x: 273.6, y: 8.0, z: -81.4 },
-    { x: 275.4, y: 8.0, z: -85.6 },
+    { x: 267.6, y: 8.0, z: -90.8 },
+    { x: 265.4, y: 8.0, z: -86.0 },
+    { x: 267.0, y: 8.0, z: -81.2 },
+    { x: 269.4, y: 8.0, z: -85.4 },
   ].forEach((d, di) => {
     const drone = createWatchDrone(pool);
     drone.position.set(d.x, d.y, d.z);
@@ -566,7 +587,7 @@ export function buildCityWorld(
 
   // Mission 11: the service lift, the landing it opens onto, the stair up to
   // the top floor. Without these the only way to the roof is flying.
-  const serviceLift = createServiceLift(32);
+  const serviceLift = createServiceLift(34.4);
   serviceLift.position.set(278.9, 0.2, -89.0);
   scene.add(serviceLift);
 
@@ -672,7 +693,7 @@ export function buildCityWorld(
 
   // Mission 12: the ward beside the hospital door, where Aseela is in the bed.
   const hospitalWard = createHospitalWard(pool);
-  hospitalWard.position.set(-84, 0.2, 12);
+  hospitalWard.position.set(-84, 0.2, 14.3);
   scene.add(hospitalWard);
 
   // Palm Island Houses + Egyptian Flag + Stunt Ramps

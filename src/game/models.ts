@@ -2933,7 +2933,7 @@ export function createWatchDrone(pool?: ModelAssetPool): THREE.Group {
   g.add(dome);
 
   const armGeo = new THREE.BoxGeometry(0.78, 0.05, 0.05);
-  const rotorGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.02, 12);
+  const rotorGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.02, 12);
   for (let i = 0; i < 4; i++) {
     const a = (Math.PI / 2) * i;
     const arm = new THREE.Mesh(armGeo, bodyMat);
@@ -2945,8 +2945,17 @@ export function createWatchDrone(pool?: ModelAssetPool): THREE.Group {
     g.add(rotor);
   }
 
+  // A pale underside plate: from the ground a drone is seen from below, and a
+  // flat black lozenge reads as debris.
+  const belly = new THREE.Mesh(
+    new THREE.BoxGeometry(0.44, 0.06, 0.44),
+    new THREE.MeshStandardMaterial({ color: 0xb8c0c8, roughness: 0.6, metalness: 0.2 }),
+  );
+  belly.position.y = -0.1;
+  g.add(belly);
+
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-  led.position.set(0, -0.08, 0.32);
+  led.position.set(0, -0.14, 0.32);
   g.add(led);
 
   return g;
@@ -2955,7 +2964,7 @@ export function createWatchDrone(pool?: ModelAssetPool): THREE.Group {
 /** The Palm Tower service lift: a shaft on the west face with steel doors. */
 export function createServiceLift(height = 32): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.85, metalness: 0.12 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x6f7a86, roughness: 0.88, metalness: 0.1 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 });
   const doorMat = new THREE.MeshStandardMaterial({ color: 0xb8c0c8, roughness: 0.32, metalness: 0.8 });
 
@@ -2964,6 +2973,27 @@ export function createServiceLift(height = 32): THREE.Group {
   shaft.castShadow = true;
   shaft.receiveShadow = true;
   g.add(shaft);
+
+  // Panel seams every four metres and a darker base course, so the shaft reads
+  // as a shaft running up the tower and not as a plain column.
+  const seamMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.7, metalness: 0.2 });
+  for (let y = 4; y < height; y += 4) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.08, 3.26), seamMat);
+    seam.position.y = y;
+    g.add(seam);
+  }
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.72, 1.4, 3.32), seamMat);
+  base.position.y = 0.7;
+  g.add(base);
+
+  // Machine room on the roof of the shaft.
+  const machine = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.5, 3.6), wallMat);
+  machine.position.y = height + 0.75;
+  machine.castShadow = true;
+  g.add(machine);
+  const machineCap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 3.8), seamMat);
+  machineCap.position.y = height + 1.57;
+  g.add(machineCap);
 
   const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.7, 2.3), trimMat);
   frame.position.set(-1.36, 1.35, 0);
@@ -2986,11 +3016,11 @@ export function createServiceLift(height = 32): THREE.Group {
 /** Mission 12's hospital ward: one bed, a monitor and the chair beside it. */
 export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8e7dd, roughness: 0.92, emissive: 0x9fb3a6, emissiveIntensity: 0.38 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0xb9c6cf, roughness: 0.7 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xb7c6bf, roughness: 0.92, emissive: 0xa8bcb0, emissiveIntensity: 0.04 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x84929d, roughness: 0.75 });
   const steelMat =
     pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.7 });
-  const linenMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.95 });
+  const linenMat = new THREE.MeshStandardMaterial({ color: 0xf2f6f9, roughness: 0.98 });
   const sheetMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.9 });
 
   const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 8), floorMat);
@@ -3032,17 +3062,17 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   });
 
   // Ceiling, so the ward is a room and not an open box.
-  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(10, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 }));
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(10, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0xdbe2e7, roughness: 0.95 }));
   ceiling.position.set(0, 3.02, 0);
   ceiling.receiveShadow = true;
   g.add(ceiling);
 
   // The light the room actually runs on.
-  const roomLight = new THREE.PointLight(0xfff2d8, 120, 20, 2);
-  roomLight.position.set(-1.0, 2.72, 0.2);
+  const roomLight = new THREE.PointLight(0xfff2d8, 30, 18, 2);
+  roomLight.position.set(-1.0, 2.45, 0.2);
   g.add(roomLight);
-  const roomLight2 = new THREE.PointLight(0xfff2d8, 65, 16, 2);
-  roomLight2.position.set(2.2, 2.6, -1.0);
+  const roomLight2 = new THREE.PointLight(0xfff2d8, 16, 16, 2);
+  roomLight2.position.set(2.2, 2.4, -1.0);
   g.add(roomLight2);
 
   // Corridor beyond the doorway, so the door leads somewhere.

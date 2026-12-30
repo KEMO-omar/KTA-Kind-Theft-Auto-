@@ -201,7 +201,7 @@ export const MISSION_12: CampaignMission = {
     },
     // In the hospital plaza, in front of the north-facing door.
     x: -84,
-    z: 18,
+    z: 22,
     reward: 0,
     color: 0xec4899,
   },
