@@ -5803,6 +5803,17 @@ export class KtaGameEngine {
     }
   }
 
+  /** Is this point inside a building the camera should not pass through? */
+  private pointInsideBuilding(x: number, y: number, z: number) {
+    const list = this.city?.buildings;
+    if (!list) return false;
+    for (const b of list) {
+      if (y > b.h + 0.2) continue;
+      if (Math.abs(x - b.x) < b.w / 2 + 0.3 && Math.abs(z - b.z) < b.d / 2 + 0.3) return true;
+    }
+    return false;
+  }
+
   private updateCamera(dt: number) {
     const px = this.getPlayerPosX();
     const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
@@ -5898,6 +5909,29 @@ export class KtaGameEngine {
       desiredX = THREE.MathUtils.clamp(desiredX, b.minX + 0.55, b.maxX - 0.55);
       desiredZ = THREE.MathUtils.clamp(desiredZ, b.minZ + 0.55, b.maxZ - 0.55);
       desiredY = THREE.MathUtils.clamp(desiredY, 1.3, 4.05);
+    }
+    // Camera collision. If a building sits between the player's head and where
+    // the camera wants to be, bring the camera in to just short of it, so it
+    // never ends up inside a wall or under a floor.
+    const headY = py + 1.45;
+    let camT = 1;
+    for (let i = 1; i <= 10; i++) {
+      const t = i / 10;
+      if (
+        this.pointInsideBuilding(
+          px + (desiredX - px) * t,
+          headY + (desiredY - headY) * t,
+          pz + (desiredZ - pz) * t,
+        )
+      ) {
+        camT = Math.max(0.16, (i - 1) / 10);
+        break;
+      }
+    }
+    if (camT < 1) {
+      desiredX = px + (desiredX - px) * camT;
+      desiredY = headY + (desiredY - headY) * camT;
+      desiredZ = pz + (desiredZ - pz) * camT;
     }
 
     _vec3A.set(desiredX, desiredY, desiredZ);
