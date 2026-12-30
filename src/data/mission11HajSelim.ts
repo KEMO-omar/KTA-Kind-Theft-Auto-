@@ -9,10 +9,11 @@ import { abq, kimo, mostashar, selim, type CampaignMission } from './campaignMis
  * floor scene is not repeated here: it lives in voiceLines.ts as
  * MISSION_11_TOWER with the Counsellor's takes L11-L19 and Selim's L01-L07.
  *
- * The lobby, the lift and the beat after the helicopter have no takes yet, so
- * their lines are text only and the scene holds each one for a readable moment.
- * Mostashar L20-L25 and selim L08-L11 are the lines still to be recorded; they
- * are listed in the missing-assets note and marked where they fall.
+ * Every line here has a take. The Counsellor's top-floor lines are L11-L19 and
+ * Selim's are L01-L07, both in voiceLines.ts; the lobby, lift and post-helicopter
+ * beats carry their numbers explicitly at each call, the Counsellor from L20 and
+ * Selim from L08, so a line inserted here can never shift the audio under the
+ * words. Kimo and Abqarino are text only by design.
  */
 
 /**
@@ -67,23 +68,23 @@ export const MISSION_11_ELEVATOR: ScriptLine[] = [
  * camera: الكاميرا على الهليكوبتر وهي بتنزل، وبعدين من جوّه على الورق في إيد كيمو.
  */
 export const MISSION_11_AFTER_HELI: ScriptLine[] = [
-  mostashar('الهليكوبتر بتنزل. وقتها مش وقتنا.'),
+  mostashar('الهليكوبتر بتنزل. وقتها مش وقتنا.', 20),
   kimo('ووقتي؟'),
-  mostashar('إنت جبت ورق. الورق بيفضل، وإحنا بنمشي.'),
+  mostashar('إنت جبت ورق. الورق بيفضل، وإحنا بنمشي.', 21),
   kimo('إنت مش ماشي.'),
-  mostashar('أنا محامي. المحامي مبيجريش.'),
-  selim('أنا ماشي.'),
+  mostashar('أنا محامي. المحامي مبيجريش.', 22),
+  selim('أنا ماشي.', 8),
   kimo('ومعايا الورق.'),
-  selim('عارف. الورق مش هو اللي بيمشي.'),
+  selim('عارف. الورق مش هو اللي بيمشي.', 9),
   kimo('الورق هو اللي بيفضل.'),
-  selim('أيوه.'),
-  mostashar('الاسم محتاج تلات ورقات. الاسم مش بيقف على ورقتين.'),
+  selim('أيوه.', 10),
+  mostashar('الاسم محتاج تلات ورقات. الاسم مش بيقف على ورقتين.', 23),
   kimo('اللي يكفي.'),
-  mostashar('اللي يكفي مش رقم. الرقم تلاتة.'),
-  selim('إنت جاي؟'),
-  mostashar('لأ. أنا هقعد.'),
+  mostashar('اللي يكفي مش رقم. الرقم تلاتة.', 24),
+  selim('إنت جاي؟', 11),
+  mostashar('لأ. أنا هقعد.', 25),
   // PLACEHOLDER (missing prop/anim): الحاج سليم بيمشي ناحية الهليكوبتر، والمستشار واقف مكانه.
-  mostashar('تصبح على خير.'),
+  mostashar('تصبح على خير.', 26),
   // PLACEHOLDER (missing prop/anim): الهليكوبتر بترتفع، ونورها بيلف على الأوضة، والمستشار واقف عند الشباك.
 ];
 
