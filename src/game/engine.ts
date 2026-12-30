@@ -21,7 +21,7 @@ import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 // instead of a folder nothing calls.
 import { buildNewCity } from './newCity/build';
 import { buildPlanGround } from './newCity/planGround';
-import { PLAN_ISLAND, PLAN_PIER } from './planFrame';
+import { PLAN_CORNICHE, PLAN_ISLAND, PLAN_PIER } from './planFrame';
 import type { BuildingCollider } from './city';
 import { buildPlanBuildings } from './newCity/planBuildings';
 import { buildPlanPierIsland } from './newCity/planPierIsland';
@@ -1418,6 +1418,45 @@ export class KtaGameEngine {
       const kind = kinds[i % kinds.length];
       this.createVehicle(`traffic-${i}`, kind, palette[i % palette.length], x, z, yaw, true, dir, i);
     }
+
+    // [plan] Traffic on the plan's own roads, section 2. The Corniche is a
+    // straight 17 m carriageway along z at x 104, so it fits the lane model as
+    // it stands: two lanes, one each way, at +-2.8 from the centre. The
+    // arterial is a curve through five bend points, so its cars are put on the
+    // straight run of one segment with that segment's own heading and drive it
+    // until they meet a block, which is how every other traffic car turns.
+    // Nothing here invents a connector: the plan draws no road between the
+    // arterial's end at (-137, 82.5) and the Corniche at x 104, so no car
+    // travels between them.
+    const cornicheLanes: Array<[number, number, number]> = [
+      // [x, z, yaw]
+      [PLAN_CORNICHE.roadCentreX + 2.8, -300, 0],
+      [PLAN_CORNICHE.roadCentreX + 2.8, 40, 0],
+      [PLAN_CORNICHE.roadCentreX + 2.8, 300, 0],
+      [PLAN_CORNICHE.roadCentreX - 2.8, -300, Math.PI],
+      [PLAN_CORNICHE.roadCentreX - 2.8, 40, Math.PI],
+      [PLAN_CORNICHE.roadCentreX - 2.8, 300, Math.PI],
+    ];
+    cornicheLanes.forEach(([x, z, yaw], i) => {
+      const kind = kinds[(i + 3) % kinds.length];
+      this.createVehicle(`plan-corniche-${i}`, kind, palette[(i + 2) % palette.length], x, z, yaw, true, yaw === 0 ? 1 : 3, 20 + i);
+    });
+
+    const arterial: Array<[number, number]> = [
+      [-313, -292.5], [-284, -224.5], [-256, -149.5], [-213, -52.5], [-137, 82.5],
+    ];
+    for (let s = 0; s < arterial.length - 1; s += 1) {
+      const [ax, az] = arterial[s];
+      const [bx, bz] = arterial[s + 1];
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      const heading = Math.atan2(bx - ax, bz - az);
+      const kind = kinds[(s + 1) % kinds.length];
+      // A car born inside a block spins on the spot, turning a quarter turn
+      // every frame: settleSpawn moves it clear first.
+      const spot = this.settleSpawn(mx, mz, 0, 2.2);
+      this.createVehicle(`plan-arterial-${s}`, kind, palette[(s + 4) % palette.length], spot.x, spot.z, heading, true, 0, 30 + s);
+    }
   }
 
   /**
@@ -1427,15 +1466,15 @@ export class KtaGameEngine {
    * ring outwards so a spawn in the middle of a block lands beside it instead
    * of inside it.
    */
-  private settleSpawn(x: number, z: number, y = 0): { x: number; z: number } {
-    const first = this.resolveBuildingCollision(x, z, 0.75, y);
+  private settleSpawn(x: number, z: number, y = 0, radius = 0.75): { x: number; z: number } {
+    const first = this.resolveBuildingCollision(x, z, radius, y);
     if (!first.hit) return { x, z };
     for (const radius of [2.5, 5, 7.5, 10, 13]) {
       for (let i = 0; i < 8; i++) {
         const angle = (i / 8) * Math.PI * 2;
         const cx = x + Math.cos(angle) * radius;
         const cz = z + Math.sin(angle) * radius;
-        if (!this.resolveBuildingCollision(cx, cz, 0.75, y).hit) return { x: cx, z: cz };
+        if (!this.resolveBuildingCollision(cx, cz, radius, y).hit) return { x: cx, z: cz };
       }
     }
     return { x: first.x, z: first.z };
