@@ -31,6 +31,26 @@ import { buildNewCity } from './newCity/build';
  */
 const NEW_CITY_ORIGIN = { x: -260, z: 0 };
 const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
+
+/**
+ * [new-city] Aseela's café on the Corniche, and the spot chapter 1 sends the
+ * player to.
+ *
+ * The Corniche frontage is a continuous run of imported buildings with no free
+ * plot, so the café stands on the empty ground at the junction corner, on the
+ * district side of the connector, facing that street's pavement. The numbers
+ * here are world metres and are the single place the café's position is
+ * written: the building, its apron, its ring and the mission checkpoint all
+ * read them, so moving the café moves the chapter with it.
+ */
+const CORNICHE_CAFE = {
+  x: -230,
+  z: -20,
+  /** Centre of the doorway on the +Z face. */
+  door: { x: -230, z: -15.6 },
+  /** Where the story's first checkpoint fires and where the ring stands. */
+  arrival: { x: -230, z: -12.4 },
+};
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import {
@@ -57,6 +77,8 @@ export interface VoiceLine {
 }
 import {
   CharacterRig,
+  createCafeSet,
+  createEnterableInteriorBuilding,
   createCharacterMesh,
   setModelDetail,
   createPickupMesh,
@@ -595,6 +617,10 @@ export class KtaGameEngine {
           isStory: true,
           ringMesh: storyRing,
         });
+        // The chapter has to have somewhere to go. The café is built here, on
+        // the ground the district left empty, so the first objective is a place
+        // the player can drive to, walk into and eat at.
+        this.buildCornicheCafe();
       })
       .catch((err) => {
         console.error('[new-city] failed', err);
@@ -1789,6 +1815,156 @@ export class KtaGameEngine {
     // lost: the same mission restarts from its marker, so a reload can neither
     // drop it nor leave it half-started.
     this.resumeSavedMission(save.activeMissionId ?? null);
+  }
+
+  /**
+   * [new-city] Aseela's café on the Corniche.
+   *
+   * The old café is a place the player can eat and a place chapter 1 arrives
+   * at. This is the same place, on the map the player now spawns on: an
+   * enterable interior with a counter and two menu options, a restaurant ring
+   * outside the door, and a paved apron so the walk from the connector's
+   * pavement to the doorway is a surface rather than bare ground.
+   *
+   * Additive in both directions. Nothing here stands on an existing building,
+   * prop, kerb or carriageway: the plot is the empty corner ground between the
+   * frontage's back wall and the connector, and the old café, its building and
+   * its ring are untouched.
+   */
+  private buildCornicheCafe() {
+    const CX = CORNICHE_CAFE.x;
+    const CZ = CORNICHE_CAFE.z;
+
+    // The apron. 0.2 is the height of the district's pavement, so the doorway
+    // and the walk to it are at the same level as the street the player arrives
+    // on. Registered as a surface, not just drawn: a player standing on it has
+    // his feet at 0.2 instead of sunk to the terrain under it.
+    // The apron's west edge is the imported block's own east wall at x -235.5:
+    // it stops there rather than running under a building that is already
+    // standing, and its south edge meets the connector's pavement at z -10.4.
+    const apron = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 0.2, 15.6),
+      new THREE.MeshStandardMaterial({ color: 0x9a9186, roughness: 0.88 }),
+    );
+    apron.position.set(-227.5, 0.1, -18.2);
+    apron.receiveShadow = true;
+    this.scene.add(apron);
+    registerSurfaceRect({ minX: -235.5, maxX: -219.5, minZ: -26, maxZ: -10.4, y: 0.2 });
+
+    const cafe = createEnterableInteriorBuilding({
+      id: 'aseela-cafe-corniche',
+      kind: 'cafe',
+      cx: CX,
+      cz: CZ,
+      facing: 'south',
+      name: { en: "Aseela's Corniche Café", ar: 'كافيه ومطعم أصيلة على الكورنيش' },
+      roleTitle: { en: 'Barista Counter & Fresh Grill', ar: 'كاشير الكافيه والمشروبات السخنة' },
+      signTitleAr: 'كافيه ومطعم أصيلة',
+      signSubAr: 'أجمد قهوة وقاعدة بحر · ادخل اطلب من جوا',
+      accentColor: 0xec4899,
+      accentHex: '#f472b6',
+      bgHex: '#0f172a',
+      wallColor: 0x334155,
+      floorColor: 0x78350f,
+      logoSlot: this.textures.brandAssets.logoE,
+      interiorPosterSlot: this.textures.brandAssets.fbBanner1,
+      pool: this.city.pool,
+      options: [
+        {
+          id: 'cafe-coffee',
+          label: { en: 'Turkish Coffee & Pastry', ar: 'قهوة مظبوطة + كرواسون' },
+          cost: 30,
+          effectLabel: { en: '+45 HP', ar: '+45 صحة' },
+        },
+        {
+          id: 'cafe-feast',
+          label: { en: "Aseela's Special Sea Grill", ar: 'وجبة أصيلة البحرية الكاملة' },
+          cost: 65,
+          effectLabel: { en: '+100 HP', ar: 'صحة 100%' },
+        },
+      ],
+    });
+    this.scene.add(cafe.group);
+    this.city.interiors.push(cafe);
+    this.city.buildings.push(...cafe.wallColliders.map((wc) => ({ ...wc, roofY: 5.18 })));
+
+    // The kitchen annex, off the back corner. It is the piece that stops the
+    // café reading as a rectangle dropped on a corner: the footprint the player
+    // sees is an L, the same way the old block's is not a box. Solid, with its
+    // own collider, and no door of its own.
+    const annexW = 4.0;
+    const annexD = 3.6;
+    const annexX = -222.5;
+    const annexZ = -22.5;
+    const annex = new THREE.Mesh(
+      new THREE.BoxGeometry(annexW, 3.2, annexD),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82 }),
+    );
+    annex.position.set(annexX, 1.8, annexZ);
+    annex.castShadow = true;
+    annex.receiveShadow = true;
+    this.scene.add(annex);
+    const annexRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(annexW + 0.5, 0.24, annexD + 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 }),
+    );
+    annexRoof.position.set(annexX, 3.5, annexZ);
+    this.scene.add(annexRoof);
+    this.city.buildings.push({
+      x: annexX,
+      z: annexZ,
+      w: annexW,
+      d: annexD,
+      h: 3.6,
+      roofY: 3.6,
+      isHouse: true,
+    });
+
+    // The terrace rail: two low runs along the apron's open edges, with the gap
+    // left where the player walks in from the pavement. Same kit the promenade
+    // railings use, so it belongs to the street rather than to a new vocabulary.
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xb9b6ad, roughness: 0.7, metalness: 0.2 });
+    // East and back only. The west side is the imported block's wall and the
+    // south side is the open entrance from the pavement.
+    const railRuns: Array<{ x: number; z: number; w: number; d: number }> = [
+      { x: -219.8, z: -18.2, w: 0.18, d: 15.4 },
+      { x: -227.65, z: -25.9, w: 15.7, d: 0.18 },
+    ];
+    railRuns.forEach((run) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(run.w, 1.0, run.d), railMat);
+      rail.position.set(run.x, 0.7, run.z);
+      rail.castShadow = true;
+      this.scene.add(rail);
+      this.city.buildings.push({ x: run.x, z: run.z, w: run.w, d: run.d, h: 1.2 });
+    });
+
+    // The ring outside the door: what chapter 1 is measured against, and where
+    // the player eats. Green, like the old café's, because it is the same job.
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.5, 2.0, 20),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(CORNICHE_CAFE.arrival.x, 0.26, CORNICHE_CAFE.arrival.z);
+    this.scene.add(ring);
+    this.city.restaurants.push({
+      id: 'aseela-cafe-corniche',
+      name: { en: "Aseela's Corniche Café", ar: 'كافيه أصيلة على الكورنيش' },
+      x: CORNICHE_CAFE.arrival.x,
+      z: CORNICHE_CAFE.arrival.z,
+      cost: 40,
+      heal: 55,
+      ringMesh: ring,
+    });
+
+    // Two patio sets on the apron, clear of the doorway and of the ring.
+    const patioA = createCafeSet(0xec4899);
+    patioA.position.set(CX - 4.6, 0.2, CZ + 7.2);
+    const patioB = createCafeSet(0xf59e0b);
+    patioB.position.set(CX + 4.6, 0.2, CZ + 7.2);
+    this.scene.add(patioA, patioB);
+
+    console.info('[new-city] café built at', CX, CZ, 'arrival', CORNICHE_CAFE.arrival);
   }
 
   private resumeSavedMission(missionId: string | null) {
@@ -3924,9 +4100,14 @@ export class KtaGameEngine {
     const partnerName = this.getPartnerName();
     const buddyName = this.getBuddyName();
 
-    if (id === 'story') {
+    // [new-city] Both story rings launch the same chapter flow: the Corniche
+    // one carries the 'story' id, the old town's return marker its own.
+    if (id === 'story' || id === 'story-oldtown') {
       if (this.storyChapter === 1) {
-        this.spawnMissionCheckpoints([{ x: 76, z: -26 }], 0xec4899);
+        // [new-city] Chapter 1's destination is the Corniche café. The old
+        // café, its building and its restaurant ring stay exactly as they are;
+        // what moves is the spot the chapter's arrival is measured against.
+        this.spawnMissionCheckpoints([{ x: CORNICHE_CAFE.arrival.x, z: CORNICHE_CAFE.arrival.z }], 0xec4899);
         this.activeMission = {
           id: 'story-1',
           isStory: true,
@@ -6622,11 +6803,14 @@ export class KtaGameEngine {
     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
     if (!this.activeMission) {
       for (const m of this.city.missionSpots) {
+        // A locked marker used to advertise "Start mission" and then refuse, or
+        // do nothing at all. If it cannot start, it says nothing.
+        if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
         if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
           // The story marker used to advertise its own hardcoded copy, so it
           // promised 1,500 for a mission that pays 900 and never changed after
           // a chapter ended. Show what pressing E will actually launch.
-          const shown = m.id === 'story' ? this.storyMissionPrompt() : { title: m.title, reward: m.reward };
+          const shown = m.isStory ? this.storyMissionPrompt() : { title: m.title, reward: m.reward };
           availableMissionPrompt = {
             title: shown.title,
             reward: shown.reward,
