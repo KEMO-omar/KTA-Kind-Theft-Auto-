@@ -170,6 +170,7 @@ import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '.
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
+import { playWeaponFire, playWeaponReload, updateWeaponAnimations } from './weaponModels';
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
 import { PlanarReflection } from './reflection';
@@ -1205,7 +1206,7 @@ export class KtaGameEngine {
       .then((model) => {
         if (this.disposed) return;
         const instance = createCharacterInstance(model, look.height);
-        attachInstanceToRig(this.playerRig.group, instance);
+        attachInstanceToRig(this.playerRig.group, instance, this.playerRig.weaponMount);
         applyLook(instance, look);
         this.heroCharacter = instance;
       })
@@ -1247,7 +1248,7 @@ export class KtaGameEngine {
         // his model lands - and the animation then stays on walk whatever his
         // speed becomes, without depending on the 6.5 threshold in characters.ts.
         const instance = createCharacterInstance(model, height);
-        attachInstanceToRig(rig.group, instance);
+        attachInstanceToRig(rig.group, instance, rig.weaponMount);
         if (look) applyLook(instance, look);
         this.npcModels.push({ instance, rig, ped });
       })
@@ -1838,6 +1839,7 @@ export class KtaGameEngine {
     else if (code === 'KeyR') this.cycleRadio();
     else if (code === 'KeyT') this.cycleTimeOfDay();
     else if (code === 'KeyH') this.honkHorn();
+    else if (code === 'KeyX') playWeaponReload(this.playerRig.weaponMeshes[this.activeWeapon]);
     else if (code === 'KeyJ') this.triggerAction();
     else if (code === 'Digit1') this.setWeapon('melee');
     else if (code === 'Digit2') this.setWeapon('pistol');
@@ -3432,6 +3434,7 @@ export class KtaGameEngine {
 
     if (this.activeWeapon === 'melee') {
       this.actionCooldown = 0.34;
+      playWeaponFire(this.playerRig.weaponMeshes.melee);
       const reach = 2.75 * Math.max(1, this.currentPlayerScale * 0.78);
       for (const ped of this.peds) {
         if (ped.dead) continue;
@@ -3486,6 +3489,7 @@ export class KtaGameEngine {
 
     const s = specs[this.activeWeapon];
     this.actionCooldown = s.cd;
+    playWeaponFire(this.playerRig.weaponMeshes[this.activeWeapon]);
     this.muzzleFlashTimer = 0.06;
     this.muzzleFlashMesh.visible = true;
 
@@ -5275,6 +5279,7 @@ export class KtaGameEngine {
       if (!this.paused) {
         this.update(dt);
       }
+      updateWeaponAnimations(dt);
       this.renderFrame(dt);
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
@@ -6520,6 +6525,7 @@ export class KtaGameEngine {
         const spd = 56;
         const vy = ((targetPos.y - sy) / horiz) * spd;
         buddy.rig.rightArm.rotation.x = -1.4;
+        playWeaponFire(buddy.rig.weaponMeshes.smg);
         this.spawnBurst(sx, sy, sz, 0x14b8a6, 2, 4);
         this.spawnPooledProjectile(sx, sy, sz, Math.sin(aimYaw) * spd, vy, Math.cos(aimYaw) * spd, aimYaw, 1.3, 24, 0x14b8a6, false, false, true);
       } else if (!targetPos) {
@@ -6717,6 +6723,7 @@ export class KtaGameEngine {
         ped.shootCooldown -= dt;
         if (ped.shootCooldown <= 0 && !this.isWasted) {
           ped.shootCooldown = ped.isPolice ? 1.25 : 1.65;
+          playWeaponFire(ped.rig.weaponMeshes.pistol);
           const horiz = Math.max(1, dToPlayer);
           const spd = 34;
           const vy = ((py + 1.1 - (ped.y + 1.32)) / horiz) * spd;

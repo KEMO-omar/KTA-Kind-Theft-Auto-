@@ -360,13 +360,30 @@ export function createCharacterInstance(
  * Hide the primitive body of an existing rig while keeping its contact shadow and
  * any transparent helper meshes visible, then parent the real model to the rig so
  * all the existing movement code keeps driving it.
+ *
+ * `weaponMount` is skipped: the weapons hang off that group, so hiding it would
+ * hide the weapon the character is carrying (and the muzzle flash with it).
  */
-export function attachInstanceToRig(rigGroup: THREE.Group, instance: CharacterInstance) {
+export function attachInstanceToRig(
+  rigGroup: THREE.Group,
+  instance: CharacterInstance,
+  weaponMount?: THREE.Object3D,
+) {
+  const inWeaponMount = (node: THREE.Object3D): boolean => {
+    if (!weaponMount) return false;
+    let p: THREE.Object3D | null = node;
+    while (p) {
+      if (p === weaponMount) return true;
+      p = p.parent;
+    }
+    return false;
+  };
   // The primitive body is nested inside limb pivot groups, so hide recursively.
   const hidden: THREE.Mesh[] = [];
   rigGroup.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
+    if (inWeaponMount(mesh)) return;
     const mat = mesh.material as THREE.Material | THREE.Material[];
     const transparent = Array.isArray(mat) ? mat.some((m) => m.transparent) : Boolean(mat && mat.transparent);
     if (!transparent) {

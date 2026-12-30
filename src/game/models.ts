@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FOLIAGE } from './palette';
 import { ShopOption, VehicleKind, WeaponId } from '../types/game';
+import { attachWeaponModel } from './weaponModels';
 import { BrandAssetSlot, makeShopSignTexture } from './textures';
 import { applyEdgeWear } from './materials';
 import { buildPolicePlan, buildPoliceRooms, fitOutPoliceLobby } from './interiors/police';
@@ -244,7 +245,6 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.024, 0.56, 8), woodMat);
     barrel.position.y = 0.5;
     g.add(handle, barrel);
-    g.rotation.x = Math.PI / 3;
   } else if (id === 'pistol') {
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.13, 0.07), darkMetal);
     grip.position.set(0, -0.04, 0);
@@ -297,6 +297,9 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
     grip.position.set(0, 0.01, 0.28);
     g.add(tube, warhead, grip);
   }
+  // The low-poly GLB replaces these primitives as soon as it loads (weaponModels.ts);
+  // the primitives stay as the synchronous fallback and for the far LOD.
+  attachWeaponModel(id, g);
   return g;
 }
 
