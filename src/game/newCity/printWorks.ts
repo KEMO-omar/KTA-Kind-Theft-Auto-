@@ -1,0 +1,338 @@
+import * as THREE from 'three';
+import type { BuildingCollider, RooftopSurface } from '../city';
+
+/**
+ * The print works: missions 2, 6 and 7 all stand in this building, so it is the
+ * one piece of the campaign that carries three of them.
+ *
+ * Where it goes is a decision, not a reading of the plan. The plan's downtown
+ * box (districts.ts) holds exactly two of its 110 blocks, 87 and 94, and both
+ * are taken: 87 carries mission 9's lobby and 94 carries the koshary and the
+ * tech shop. So the site is the nearest clear corner that gives the missions
+ * what they ask for: block 72, lot centre (-125, -28), 24 x 24 m of clear
+ * ground with 34.4 m of open street to the south, 31.6 m to the east and 44 m
+ * to the west, and the north side blocked.
+ *
+ * That shape is what decides the doors, and they are not free to move:
+ *   - main door on the SOUTH face, because mission 2 stands on the street in
+ *     front of the works and that is the only face with a street in front;
+ *   - back door on the EAST face, because mission 6 uses a back door and the
+ *     east is the other open side;
+ *   - the roof stair on the WEST face, so it has a face of its own and neither
+ *     door opens onto it.
+ * Nothing opens north, where there is a wall of buildings.
+ *
+ * Everything is measured from the site centre, and every walkable surface the
+ * player needs (ground floor, mezzanine, each stair tread, the roof) is
+ * registered, so "reachable on foot" is a fact about the collision world rather
+ * than about where a mesh was drawn.
+ */
+
+export interface PrintWorksSpots {
+  /** The street in front of the main door, where mission 2's scene plays. */
+  street: { x: number; z: number; y: number };
+  mainDoor: { x: number; z: number; y: number };
+  /** Inside, just past the main door. */
+  warehouse: { x: number; z: number; y: number };
+  press: { x: number; z: number; y: number };
+  pressRoom: { x: number; z: number; y: number };
+  mezzanine: { x: number; z: number; y: number };
+  roof: { x: number; z: number; y: number };
+  backDoor: { x: number; z: number; y: number };
+  /** Where the roof stair meets the pavement. */
+  stairFoot: { x: number; z: number; y: number };
+}
+
+export interface PrintWorksResult {
+  group: THREE.Group;
+  colliders: BuildingCollider[];
+  rooftops: RooftopSurface[];
+  spots: PrintWorksSpots;
+}
+
+const WALL = 0xcfc6b4;
+const WALL_TOP = 0xb8ae9c;
+const FLOOR = 0x8d8a83;
+const ROOF = 0x6f6b64;
+const STEEL = 0x3c4148;
+const PRESS = 0x2f3439;
+const PAPER = 0xe6e0d2;
+const TRIM = 0x4a4038;
+
+export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
+  const group = new THREE.Group();
+  group.name = 'print-works';
+  const colliders: BuildingCollider[] = [];
+  const rooftops: RooftopSurface[] = [];
+
+  // The site, in world metres.
+  const cx = -125;
+  const cz = -28;
+  const outer = 22; // the building fills the clear lot with a metre to spare
+  const wall = 0.6;
+  const inner = outer - wall * 2;
+  const groundY = 0.2; // the plan's block pad
+  const floorTop = 0.5; // the interior floor sits one step above the pavement
+  const storey = 4.2;
+  const mezzY = groundY + storey + 0.1; // mezzanine deck top
+  const roofY = groundY + storey * 2 + 0.2; // roof deck top
+  const parapet = 0.9;
+  const doorGap = 3.2;
+  const backGap = 2.4;
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.9 });
+  const wallTopMat = new THREE.MeshStandardMaterial({ color: WALL_TOP, roughness: 0.9 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: FLOOR, roughness: 0.95 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: ROOF, roughness: 0.98 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.55, metalness: 0.45 });
+  const pressMat = new THREE.MeshStandardMaterial({ color: PRESS, roughness: 0.5, metalness: 0.55 });
+  const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.95 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.8 });
+
+  // A collider in this city is a column from the ground up: it carries no base,
+  // so anything above head height that is given one also blocks the floor
+  // underneath it. Parapets, mezzanine rails and roof plant are therefore drawn
+  // and not collided, and the shell walls, which do reach the roof, are what
+  // stop a player walking off it.
+  const addWall = (x: number, z: number, w: number, d: number, h: number, base = groundY, mat = wallMat, collide = true) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, base + h / 2, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    if (collide) colliders.push({ x, z, w, d, h: base + h });
+    return mesh;
+  };
+
+  const addSlab = (x: number, z: number, w: number, d: number, top: number, thickness: number, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, d), mat);
+    mesh.position.set(x, top - thickness / 2, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+
+  // --- the shell ---------------------------------------------------------
+  // The stair dimensions are needed before the walls go up, because the west
+  // wall has to leave a gap where the stair lands: a collider here is a column
+  // from the ground up, so a stair that arrives beside a wall can never reach
+  // the roof however high it climbs.
+  const stepRise = 0.3;
+  const stepRun = 0.55;
+  const outSteps = Math.round((roofY - groundY) / stepRise);
+  const outX = cx - outer / 2 - 1.0;
+  const stairTopZ = cz + outer / 2 - 1.2 - (outSteps - 1) * stepRun;
+  const stairGapHalf = 1.5;
+
+  const westX = cx - outer / 2 + wall / 2;
+  const eastX = cx + outer / 2 - wall / 2;
+  const northZ = cz - outer / 2 + wall / 2;
+  const southZ = cz + outer / 2 - wall / 2;
+  const shellH = roofY - groundY;
+
+  // South face: the main door, centred, in two pieces either side of the gap.
+  const southPiece = (outer - doorGap) / 2;
+  addWall(cx - doorGap / 2 - southPiece / 2, southZ, southPiece, wall, shellH);
+  addWall(cx + doorGap / 2 + southPiece / 2, southZ, southPiece, wall, shellH);
+
+  // East face: the back door, set back from the corner so it is not in the
+  // doorway's line, in two pieces either side of its gap.
+  const backZ = cz + 4;
+  const eastPieceA = (backZ - backGap / 2) - (cz - outer / 2);
+  const eastPieceB = (cz + outer / 2) - (backZ + backGap / 2);
+  addWall(eastX, cz - outer / 2 + eastPieceA / 2, wall, eastPieceA, shellH);
+  addWall(eastX, cz + outer / 2 - eastPieceB / 2, wall, eastPieceB, shellH);
+
+  // West and north faces are solid: the stair climbs the west outside, and the
+  // north is against the block's other buildings.
+  const westNorthLen = (stairTopZ - stairGapHalf) - (cz - outer / 2);
+  const westSouthLen = (cz + outer / 2) - (stairTopZ + stairGapHalf);
+  addWall(westX, cz - outer / 2 + westNorthLen / 2, wall, westNorthLen, shellH);
+  addWall(westX, cz + outer / 2 - westSouthLen / 2, wall, westSouthLen, shellH);
+  addWall(cx, northZ, outer, wall, shellH);
+
+  // Door surrounds, so a doorway reads as a doorway and not as a missing wall.
+  const surround = (x: number, z: number, w: number, d: number, h: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), trimMat);
+    mesh.position.set(x, groundY + h / 2, z);
+    group.add(mesh);
+  };
+  surround(cx - doorGap / 2 - 0.25, southZ, 0.5, wall + 0.3, 3.5);
+  surround(cx + doorGap / 2 + 0.25, southZ, 0.5, wall + 0.3, 3.5);
+  surround(cx, southZ, doorGap + 1.0, wall + 0.3, 0.45);
+  surround(eastX, backZ - backGap / 2 - 0.25, wall + 0.3, 0.5, 3.0);
+  surround(eastX, backZ + backGap / 2 + 0.25, wall + 0.3, 0.5, 3.0);
+
+  // The name over the main door, so the works is identifiable from the street.
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.1, 0.25), trimMat);
+  sign.position.set(cx, groundY + 3.9, southZ + wall / 2 + 0.14);
+  group.add(sign);
+
+  // --- ground floor ------------------------------------------------------
+  // The floor is a surface as well as a slab. The plan's pads stop at the
+  // block's own edge, and this lot's ground is the bare ground plane, so
+  // without registering it the player walks in and stands 0.5 m under the
+  // floor they can see.
+  addSlab(cx, cz, inner, inner, floorTop, 0.3, floorMat);
+  rooftops.push({ x: cx, z: cz, w: inner - 0.2, d: inner - 0.2, y: floorTop });
+
+  // The press, its room behind it, and the paper stacked for the night run.
+  const pressX = cx - 3;
+  const pressZ = cz - 4;
+  const pressBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 1.8), pressMat);
+  pressBody.position.set(pressX, floorTop + 1.3, pressZ);
+  pressBody.castShadow = true;
+  group.add(pressBody);
+  const pressRoller = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.5, 0.5), steelMat);
+  pressRoller.position.set(pressX, floorTop + 2.85, pressZ);
+  group.add(pressRoller);
+  const pressFeed = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.7), steelMat);
+  pressFeed.position.set(pressX + 2.4, floorTop + 0.45, pressZ);
+  group.add(pressFeed);
+  // Colliders for the press, so a fight does not walk through the machine.
+  colliders.push({ x: pressX, z: pressZ, w: 4.2, d: 1.8, h: floorTop + 2.6 });
+
+  // Stacks of paper along the east wall.
+  for (let i = 0; i < 4; i += 1) {
+    const stack = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 1.1), paperMat);
+    stack.position.set(cx + inner / 2 - 1.1, floorTop + 0.55, cz + 2 + i * 2.1);
+    stack.castShadow = true;
+    group.add(stack);
+  }
+
+  // The room behind the press: north-west corner, its own door on its south
+  // side so the press stands between it and the hall.
+  const roomW = 9;
+  const roomD = 8;
+  const roomCX = cx - inner / 2 + roomW / 2;
+  const roomCZ = cz - inner / 2 + roomD / 2;
+  const roomH = storey - 0.6;
+  const roomDoor = 1.6;
+  addWall(roomCX + roomW / 2, roomCZ, 0.4, roomD, roomH, floorTop);
+  addWall(roomCX - roomW / 2, roomCZ, 0.4, roomD, roomH, floorTop);
+  addWall(roomCX, roomCZ - roomD / 2, roomW, 0.4, roomH, floorTop);
+  const roomSouthPiece = (roomW - roomDoor) / 2;
+  addWall(roomCX - roomDoor / 2 - roomSouthPiece / 2, roomCZ + roomD / 2, roomSouthPiece, 0.4, roomH, floorTop);
+  addWall(roomCX + roomDoor / 2 + roomSouthPiece / 2, roomCZ + roomD / 2, roomSouthPiece, 0.4, roomH, floorTop);
+  // A desk and a light in the room, so it is a room and not a box.
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 1.0), trimMat);
+  desk.position.set(roomCX - 2.4, floorTop + 0.38, roomCZ - 2.2);
+  group.add(desk);
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xffe9b8, emissive: 0xffd489, emissiveIntensity: 1.3, roughness: 0.4 });
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.6), lampMat);
+  lamp.position.set(roomCX, floorTop + roomH - 0.2, roomCZ);
+  group.add(lamp);
+
+  // --- mezzanine, the room under the roof --------------------------------
+  const mezzD = 13;
+  const mezzZ = cz - inner / 2 + mezzD / 2;
+  addSlab(cx, mezzZ, inner, mezzD, mezzY, 0.25, floorMat);
+  rooftops.push({ x: cx, z: mezzZ, w: inner - 0.2, d: mezzD - 0.2, y: mezzY });
+
+  // Its room: the top floor, under the roof deck, at the north end.
+  const topRoomW = 9;
+  const topRoomD = 6;
+  const topCX = cx - inner / 2 + topRoomW / 2;
+  const topCZ = cz - inner / 2 + topRoomD / 2;
+  const topH = roofY - 0.4 - mezzY;
+  addWall(topCX + topRoomW / 2, topCZ, 0.4, topRoomD, topH, mezzY);
+  addWall(topCX - topRoomW / 2, topCZ, 0.4, topRoomD, topH, mezzY);
+  addWall(topCX, topCZ - topRoomD / 2, topRoomW, 0.4, topH, mezzY);
+  addWall(topCX - 1.6, topCZ + topRoomD / 2, topRoomW - 3.2, 0.4, topH, mezzY);
+
+  // The mezzanine rail, with a gap where the internal stair arrives.
+  const rail = (x: number, z: number, w: number, d: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, d), steelMat);
+    mesh.position.set(x, mezzY + 0.5, z);
+    group.add(mesh);
+  };
+  rail(cx - inner / 2 + 9.4, mezzZ + mezzD / 2, 18.8, 0.2);
+
+  // --- the two stairs ----------------------------------------------------
+  // Internal stair, east side, ground floor up to the mezzanine. The treads are
+  // surfaces, so the climb is walked and not teleported.
+  const innerSteps = Math.round((mezzY - floorTop) / stepRise);
+  const stairX = cx + inner / 2 - 1.1;
+  for (let i = 0; i < innerSteps; i += 1) {
+    const top = floorTop + (i + 1) * stepRise;
+    const z = cz + inner / 2 - 1.0 - i * stepRun;
+    addSlab(stairX, z, 2.0, stepRun + 0.02, top, 0.12, steelMat);
+    rooftops.push({ x: stairX, z, w: 2.0, d: stepRun + 0.02, y: top });
+  }
+
+  // External stair, west face, pavement up to the roof. It runs along the wall
+  // from south to north, so it is visible from the street the mission uses.
+  for (let i = 0; i < outSteps; i += 1) {
+    const top = groundY + (i + 1) * stepRise;
+    const z = cz + outer / 2 - 1.2 - i * stepRun;
+    addSlab(outX, z, 2.0, stepRun + 0.02, top, 0.12, steelMat);
+    rooftops.push({ x: outX, z, w: 2.0, d: stepRun + 0.02, y: top });
+  }
+  // The landing at the top: it bridges the gap in the west wall and overlaps
+  // the roof deck, so the last step and the roof are one continuous surface.
+  const landingTop = roofY;
+  addSlab(outX + 1.2, stairTopZ, 3.4, 3.0, landingTop, 0.25, steelMat);
+  rooftops.push({ x: outX + 1.2, z: stairTopZ, w: 3.4, d: 3.0, y: landingTop });
+
+  // Its stringer and handrail: a wall the player cannot fall through, low
+  // enough to see over from the street.
+  const stringerTop = roofY;
+  const stringerLen = outSteps * stepRun;
+  const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.12, stringerTop - groundY, stringerLen), steelMat);
+  stringer.position.set(outX - 1.06, (stringerTop + groundY) / 2, cz + outer / 2 - 1.2 - stringerLen / 2);
+  stringer.rotation.z = 0;
+  group.add(stringer);
+
+  // --- the roof ----------------------------------------------------------
+  addSlab(cx, cz, outer, outer, roofY, 0.3, roofMat);
+  rooftops.push({ x: cx, z: cz, w: outer - 0.4, d: outer - 0.4, y: roofY });
+
+  // Parapet, with a gap on the west where the stair lands.
+  const par = 0.45;
+  addWall(cx, cz - outer / 2 + par / 2, outer, par, parapet, roofY, wallTopMat, false);
+  addWall(cx, cz + outer / 2 - par / 2, outer, par, parapet, roofY, wallTopMat, false);
+  addWall(cx + outer / 2 - par / 2, cz, par, outer, parapet, roofY, wallTopMat, false);
+  const westGapFrom = cz + outer / 2 - 1.2 - stringerLen - 0.6;
+  const westGapTo = cz + outer / 2 - 1.2 + 0.6;
+  const parNorth = westGapFrom - (cz - outer / 2);
+  const parSouth = (cz + outer / 2) - westGapTo;
+  addWall(cx - outer / 2 + par / 2, cz - outer / 2 + parNorth / 2, par, parNorth, parapet, roofY, wallTopMat, false);
+  addWall(cx - outer / 2 + par / 2, cz + outer / 2 - parSouth / 2, par, parSouth, parapet, roofY, wallTopMat, false);
+
+  // Things on the roof that make it a roof to fight on: a vent stack, a water
+  // tank, a parapet-light mast, and cover in the two back corners.
+  const vent = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 1.4), steelMat);
+  vent.position.set(cx + 5, roofY + 0.6, cz - 5);
+  vent.castShadow = true;
+  group.add(vent);
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 2.0), steelMat);
+  tank.position.set(cx - 6, roofY + 1.1, cz + 6);
+  tank.castShadow = true;
+  group.add(tank);
+  const duct = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.0, 1.2), steelMat);
+  duct.position.set(cx + 4.5, roofY + 0.5, cz + 6.5);
+  group.add(duct);
+
+  // A stair head over the internal stair, so the roof reads as having a way in.
+  const head = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 2.6), wallTopMat);
+  head.position.set(stairX, roofY + 1.1, cz + inner / 2 - 3.2);
+  head.castShadow = true;
+  group.add(head);
+
+  scene.add(group);
+
+  const spots: PrintWorksSpots = {
+    street: { x: cx, z: cz + outer / 2 + 6, y: groundY },
+    mainDoor: { x: cx, z: southZ, y: floorTop },
+    warehouse: { x: cx, z: cz + 3, y: floorTop },
+    press: { x: pressX, z: pressZ + 1.6, y: floorTop },
+    pressRoom: { x: roomCX, z: roomCZ, y: floorTop },
+    mezzanine: { x: cx + 2, z: mezzZ, y: mezzY },
+    roof: { x: cx, z: cz + 2, y: roofY },
+    backDoor: { x: eastX, z: backZ, y: floorTop },
+    stairFoot: { x: outX, z: cz + outer / 2 - 0.6, y: groundY },
+  };
+
+  return { group, colliders, rooftops, spots };
+}
