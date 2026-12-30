@@ -2590,7 +2590,19 @@ export function buildCityWorld(
         textures.brandAssets.poster2,
       ];
 
+      // Block 72 belongs to the print works: world x -151..-113, z -62..-15.
+      // Old-town stock that would stand in that plot is not built, so nothing
+      // stands through the press room or through the west stair to the roof.
+      const PRINT_WORKS_PLOT = { x0: -151, x1: -113, z0: -62, z1: -15 };
+
       subLayouts.forEach((b, bIdx) => {
+        // Block 72 is the print works' plot. Drop any old-town building whose
+        // footprint reaches into it, mesh and collider together: the generated
+        // path below returns before addBuilding, so no collider is left behind.
+        if (
+          bx + b.dx + b.w / 2 > PRINT_WORKS_PLOT.x0 && bx + b.dx - b.w / 2 < PRINT_WORKS_PLOT.x1
+          && bz + b.dz + b.d / 2 > PRINT_WORKS_PLOT.z0 && bz + b.dz - b.d / 2 < PRINT_WORKS_PLOT.z1
+        ) return;
         // Generated low-poly buildings replace the old box primitives in place.
         // The footprint comes from the same layout table, so nothing on the map
         // moves: no checkpoint, road or pavement shifts under a player.
