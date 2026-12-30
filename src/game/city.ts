@@ -1092,27 +1092,30 @@ export function buildCityWorld(
   crescentCanvas.height = 256;
   const cctx = crescentCanvas.getContext('2d');
   if (cctx) {
-    cctx.fillStyle = '#b91c1c';
+    // Deep red field, not bright: a bright field is what washed out in the sun.
+    cctx.fillStyle = '#7f1d1d';
     cctx.fillRect(0, 0, 256, 256);
+    // A real crescent: a thick white disc with a same-colour disc taken out of
+    // its right side, offset far enough to leave a body, not a sliver.
     cctx.fillStyle = '#f8fafc';
     cctx.beginPath();
-    cctx.arc(128, 128, 88, 0, Math.PI * 2);
+    cctx.arc(124, 128, 92, 0, Math.PI * 2);
     cctx.fill();
-    cctx.fillStyle = '#b91c1c';
+    cctx.fillStyle = '#7f1d1d';
     cctx.beginPath();
-    cctx.arc(162, 118, 76, 0, Math.PI * 2);
+    cctx.arc(176, 122, 78, 0, Math.PI * 2);
     cctx.fill();
   }
   const crescentTex = new THREE.CanvasTexture(crescentCanvas);
   crescentTex.colorSpace = THREE.SRGBColorSpace;
   const crescentPanel = new THREE.Mesh(
-    new THREE.BoxGeometry(1.6, 1.6, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }),
+    new THREE.BoxGeometry(3.0, 3.0, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.7 }),
   );
-  crescentPanel.position.set(-80.2, 6.35, 11.9);
+  crescentPanel.position.set(-80.2, 6.85, 11.9);
   scene.add(crescentPanel);
-  const crescentFace = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: crescentTex }));
-  crescentFace.position.set(-80.2, 6.35, 11.8);
+  const crescentFace = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.9), new THREE.MeshBasicMaterial({ map: crescentTex }));
+  crescentFace.position.set(-80.2, 6.85, 11.79);
   crescentFace.rotation.y = Math.PI;
   scene.add(crescentFace);
   // Behind the doors: a lit reception, so the doorway reads as a way in.

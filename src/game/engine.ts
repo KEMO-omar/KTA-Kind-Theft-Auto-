@@ -5979,8 +5979,11 @@ export class KtaGameEngine {
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
 
+    // A vehicle prompt only makes sense outdoors. Standing in the hospital
+    // corridor it used to offer the police car parked out on the street.
+    const playerIndoors = this.pointInsideBuilding(px, this.playerY + 1.0, pz);
     let nearbyVehiclePrompt: string | null = null;
-    if (!this.drivenVehicle) {
+    if (!this.drivenVehicle && !playerIndoors) {
       for (const v of this.vehicles) {
         if (!v.exploded && Math.hypot(v.x - px, v.z - pz) < 4.8) {
           nearbyVehiclePrompt = v.name;
