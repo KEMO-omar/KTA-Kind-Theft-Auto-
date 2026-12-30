@@ -1,0 +1,192 @@
+export type Language = 'ar' | 'en';
+
+export type TimeOfDay = 'sunset' | 'day' | 'night';
+
+export type VehicleKind = 'sports' | 'muscle' | 'police' | 'taxi' | 'suv' | 'bike' | 'tank' | 'heli';
+
+export type WeaponId = 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'rpg';
+
+export type RadioStationId = 'off' | 'cairo' | 'synthwave' | 'funk';
+
+export type CharacterId =
+  | 'kimo'
+  | 'aseela'
+  | 'abqarino'
+  | 'tarek'
+  | 'tamer'
+  | 'refai'
+  | 'mostashar'
+  | 'selim'
+  | 'bilal';
+
+export interface CharacterProfile {
+  id: CharacterId;
+  /** Offered as a starting lead. Others stay in the world but are not pickable. */
+  selectable?: boolean;
+  name: { en: string; ar: string };
+  title: { en: string; ar: string };
+  bio: { en: string; ar: string };
+  perk: { en: string; ar: string };
+  portraitUrl?: string;
+  accentHex: string;
+  outfitColors: {
+    jacket: number;
+    shirt: number;
+    pants: number;
+    skin: number;
+    hair: number;
+    sunglasses: boolean;
+  };
+  stats: {
+    speedMultiplier: number;
+    handlingMultiplier: number;
+    maxHealth: number;
+    cashBonus: number;
+    damageMultiplier?: number;
+  };
+  displayStats: {
+    speed: number;
+    style: number;
+    toughness: number;
+  };
+}
+
+export interface MissionInfo {
+  id: string;
+  title: { en: string; ar: string };
+  objective: { en: string; ar: string };
+  progress: number;
+  total: number;
+  timeLeft: number;
+  rewardCash: number;
+  isStory?: boolean;
+  isCoop?: boolean;
+}
+
+export type DriveCameraMode = 'chase' | 'wide' | 'hood';
+
+export interface ShopOption {
+  id: string;
+  label: { en: string; ar: string };
+  cost: number;
+  effectLabel: { en: string; ar: string };
+}
+
+export interface InteriorInteractPrompt {
+  shopId: string;
+  shopName: { en: string; ar: string };
+  roleTitle: { en: string; ar: string };
+  isSafehouse?: boolean;
+  options: ShopOption[];
+}
+
+export interface MinimapBlip {
+  x: number;
+  z: number;
+  type:
+    | 'vehicle'
+    | 'police'
+    | 'tank'
+    | 'mission'
+    | 'pickup'
+    | 'target'
+    | 'hostile'
+    | 'story'
+    | 'food'
+    | 'buddy'
+    | 'coop'
+    | 'house'
+    | 'shop'
+    | 'policeStation'
+    | 'hospital'
+    | 'heli';
+}
+
+export interface DialogueSubtitle {
+  speaker: string;
+  text: string;
+  color: string;
+}
+
+export interface HudSnapshot {
+  health: number;
+  maxHealth: number;
+  armor: number;
+  cash: number;
+  respect: number;
+  level: number;
+  wantedStars: number;
+  inVehicle: boolean;
+  vehicleName: string;
+  vehicleKind: VehicleKind | null;
+  vehicleSpeedKmh: number;
+  vehicleHp: number;
+  activeWeapon: WeaponId;
+  radioStation: RadioStationId;
+  timeOfDay: TimeOfDay;
+  storyChapter: number;
+  buddyActive: boolean;
+  completedMissionIds: string[];
+  activeMission: MissionInfo | null;
+  availableMissionPrompt: {
+    title: { en: string; ar: string };
+    reward: number;
+    isStory?: boolean;
+    isCoop?: boolean;
+  } | null;
+  nearbyRestaurantPrompt: { name: { en: string; ar: string }; cost: number; heal: number } | null;
+  /**
+   * What the interact key would do right now, for the touch control. Null when
+   * there is nothing to interact with, so the button never sits there doing
+   * nothing. Held for a moment after the target goes, so it does not flicker
+   * as the player walks past a door.
+   */
+  interact: { kind: 'lift' | 'shop' | 'food' | 'mission'; label: { en: string; ar: string } } | null;
+  nearbyVehiclePrompt: string | null;
+  insideBuildingName: { en: string; ar: string } | null;
+  interiorPrompt: InteriorInteractPrompt | null;
+  aimLocked: boolean;
+  aimTargetName: string | null;
+  aimTargetScreen: { x: number; y: number } | null;
+  isAiming: boolean;
+  driveCamMode: DriveCameraMode;
+  damageFlash: number;
+  activeCheats: string[];
+  bannerMessage: { text: string; tone: 'gold' | 'info' | 'alert' | 'success' } | null;
+  subtitle: DialogueSubtitle | null;
+  playerX: number;
+  playerZ: number;
+  playerYaw: number;
+  blips: MinimapBlip[];
+  buildingsForMap: Array<{ x: number; z: number; w: number; d: number; isHouse?: boolean }>;
+  isWasted: boolean;
+  stats: {
+    missionsDone: number;
+    carsDriven: number;
+    takedowns: number;
+    stuntsLanded: number;
+  };
+}
+
+export interface SavedGameState {
+  version: number;
+  characterId: CharacterId;
+  cash: number;
+  respect: number;
+  level: number;
+  health: number;
+  armor: number;
+  activeWeapon: WeaponId;
+  radioStation: RadioStationId;
+  timeOfDay: TimeOfDay;
+  storyChapter: number;
+  completedMissionIds: string[];
+  playerX: number;
+  playerZ: number;
+  stats: HudSnapshot['stats'];
+  /** Cheat toggles that were on when the game was saved, restored on load. */
+  activeCheats?: string[];
+  /** The mission that was running at save time, so a reload does not lose it. */
+  activeMissionId?: string | null;
+  savedAt: number;
+}
