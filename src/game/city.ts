@@ -89,7 +89,18 @@ export const ISLAND_LAWN_TOP = 0.16; // lawn plate: 0.2 thick, laid at 0.06
 export const ISLAND_SAND_TOP = 0.1; // sand plate: 0.4 thick, laid at -0.1
 export const ISLAND_ROAD_TOP = 0.19; // island asphalt: 0.14 thick, laid at 0.12
 const BLOCK_HALF = 22;
+// [new-city] Surfaces added after the old city is built - the new district's
+// pavement, road and promenade - register their rectangles here, so the player,
+// the NPCs and the traffic stand on them instead of 18 cm inside the slab.
+const extraSurfaces: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; y: number }> = [];
+export function registerSurfaceRect(rect: { minX: number; maxX: number; minZ: number; maxZ: number; y: number }) {
+  extraSurfaces.push(rect);
+}
 export const surfaceTopAt = (x: number, z: number): number => {
+  for (let i = 0; i < extraSurfaces.length; i++) {
+    const r = extraSurfaces[i];
+    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return r.y;
+  }
   if (x >= ISLAND_BOUNDS.minX && x <= ISLAND_BOUNDS.maxX && z >= ISLAND_BOUNDS.minZ && z <= ISLAND_BOUNDS.maxZ) {
     if (Math.abs(x - 264) <= 6 && Math.abs(z) <= 117) return ISLAND_ROAD_TOP;
     if (Math.abs(x - 276) <= 28 && Math.abs(z) <= 123) return ISLAND_LAWN_TOP;
@@ -102,9 +113,13 @@ export const surfaceTopAt = (x: number, z: number): number => {
   return onBlock ? PAD_TOP : ROAD_SURFACE_Y;
 };
 export const WORLD_LIMIT = 188;
-export const WORLD_MIN_X = -188;
+// [new-city] The western edge now reaches the new district, which stands on the
+// empty ground west of the old town. Nothing that already existed moved.
+export const WORLD_MIN_X = -300;
 export const WORLD_MAX_X = 310;
-export const WORLD_LIMIT_Z = 188;
+// [new-city] The district's street runs north-south the full 900 m the layout
+// authors, so the north-south clamp has to cover it.
+export const WORLD_LIMIT_Z = 450;
 export const MAINLAND_SHORE_X = 186;
 export const ISLAND_BOUNDS = {
   minX: 244,

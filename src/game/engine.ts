@@ -16,6 +16,21 @@ import {
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
 import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
+// [new-city] The Corniche and downtown batch. It builds into its own group and
+// registers its colliders here, so the district is part of the live world
+// instead of a folder nothing calls.
+import { buildNewCity } from './newCity/build';
+
+/**
+ * [new-city] Where the new district stands in the live world, and the frame it
+ * has to be read in. The batch is authored with +X along the Corniche and +Z
+ * out to sea; the live map has its sea on +X, so the district is rotated a half
+ * turn (group.rotation.y = PI) and dropped on the empty ground north of the old
+ * town. Colliders go through the same transform, so the street is solid where
+ * it is drawn.
+ */
+const NEW_CITY_ORIGIN = { x: -260, z: 0 };
+const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import {
@@ -25,6 +40,7 @@ import {
   ISLAND_BOUNDS,
   MAINLAND_SHORE_X,
   ROAD_CENTERS,
+  registerSurfaceRect,
   surfaceTopAt,
   TOWER_LIFT,
   WORLD_LIMIT,
@@ -288,9 +304,11 @@ export class KtaGameEngine {
     'ped_female_worker',
   ];
   private static readonly NPC_MODEL_RANGE = 62;
-  private playerX = -28;
-  private playerY = 0;
-  private playerZ = -48;
+  // [new-city] The player starts on the Corniche, in front of the new frontage,
+  // facing it. The old district is a short walk east along the same street.
+  private playerX = -251.4;
+  private playerY = 0.2;
+  private playerZ = 20;
   private playerVx = 0;
   private playerVy = 0;
   private liftPromptKey = 0;
@@ -299,7 +317,9 @@ export class KtaGameEngine {
   private playerVz = 0;
   private deathX = Number.NaN;
   private deathZ = Number.NaN;
-  private playerYaw = 0;
+  // [new-city] He starts on the pavement half a block from the junction, looking
+  // at the cross street that leads back to the old town.
+  private playerYaw = 2.51;
   // A mission can ask for a closer, tighter camera without touching how the
   // city or a car follows the player. Null means the built-in behaviour.
   private cameraProfile: { trail: number; height: number } | null = null;
@@ -506,6 +526,79 @@ export class KtaGameEngine {
     // so nothing in the city files has to know the mission exists.
     this.officerOffice = buildOfficerOffice(this.scene);
     this.city.buildings.push(...this.officerOffice.colliders);
+
+    // [new-city] Wire the Corniche/downtown batch into the live world. It is
+    // async because the buildings are GLB manifests, so the street appears a
+    // beat after the old city; its colliders join the same list the player
+    // already walks against, which is what makes it solid rather than scenery.
+    void buildNewCity({
+      scene: this.scene,
+      focus: { x: this.playerX, z: this.playerZ },
+      registerCollider: (collider) => {
+        // A quarter turn swaps the box's two horizontal extents as well as
+        // moving its centre: width runs along the new Z, depth along the new X.
+        const p = NEW_CITY_TO_WORLD(collider.x, collider.z);
+        this.city.buildings.push({ ...collider, x: p.x, z: p.z, w: collider.d, d: collider.w });
+      },
+    })
+      .then((result) => {
+        // [new-city] The district is authored in its own frame (+X along the
+        // Corniche, +Z out to sea). The live world has the sea on +X and clamps
+        // the player to x[-188,310] z[+-188], so the district is turned half
+        // round and set on the empty ground north of the old town: its water
+        // then faces away from the map instead of pouring over the old city.
+        result.group.rotation.y = -Math.PI / 2;
+        result.group.position.set(NEW_CITY_ORIGIN.x, 0, NEW_CITY_ORIGIN.z);
+        this.showBanner(
+          this.language === 'ar' ? 'الكورنيش الجديد اتفتح' : 'New Corniche open',
+          'info',
+          2.4,
+        );
+        // The district's surfaces, in world coordinates, so the player stands on
+        // the pavement instead of 18 cm inside it. Values are the heights the
+        // strip was built at: pavement and promenade 0.2, carriageway 0.1.
+        registerSurfaceRect({ minX: -253, maxX: -237, minZ: -450, maxZ: 450, y: 0.2 });
+        registerSurfaceRect({ minX: -267, maxX: -253, minZ: -450, maxZ: 450, y: 0.1 });
+        registerSurfaceRect({ minX: -279, maxX: -267, minZ: -450, maxZ: 450, y: 0.2 });
+        // The cross street back to the old town, world x -260..-150 at z +-7.
+        registerSurfaceRect({ minX: -260, maxX: -174, minZ: -7, maxZ: 7, y: 0.1 });
+        registerSurfaceRect({ minX: -260, maxX: -174, minZ: -10.4, maxZ: -7, y: 0.2 });
+        registerSurfaceRect({ minX: -260, maxX: -174, minZ: 7, maxZ: 10.4, y: 0.2 });
+        console.info('[new-city] built', result.buildings, 'buildings', result.counts);
+        // [new-city] The story starts where the player starts. Additive: the old
+        // story marker in the old town stays exactly where it is and still
+        // works. This is a second marker for the same mission, on the Corniche,
+        // so the first frame offers something to do instead of an empty street.
+        const storyRing = new THREE.Mesh(
+          new THREE.RingGeometry(2.4, 3.0, 24),
+          new THREE.MeshBasicMaterial({
+            color: 0xf59e0b,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.5,
+          }),
+        );
+        storyRing.rotation.x = -Math.PI / 2;
+        storyRing.position.set(-246.5, 0.34, 12);
+        this.scene.add(storyRing);
+        this.city.missionSpots.push({
+          id: 'story',
+          title: { en: 'Story', ar: 'القصة' },
+          description: {
+            en: 'Start the story from the Corniche',
+            ar: 'ابدأ القصة من الكورنيش',
+          },
+          x: -246.5,
+          z: 12,
+          reward: 0,
+          color: 0xf59e0b,
+          isStory: true,
+          ringMesh: storyRing,
+        });
+      })
+      .catch((err) => {
+        console.error('[new-city] failed', err);
+      });
 
     if (this.quality.postFx) {
       this.postFx = new PostFx(this.renderer, this.quality.msaa);
