@@ -153,6 +153,12 @@ export interface HudSnapshot {
   aimLocked: boolean;
   aimTargetName: string | null;
   aimTargetScreen: { x: number; y: number } | null;
+  /**
+   * Where the player's own body is on screen, in 0..1 units. A guard standing
+   * right in front of him projects onto his head, and a name chip drawn there
+   * reads as a label on the player instead of on the guard.
+   */
+  playerScreenBox: { left: number; right: number; top: number; bottom: number } | null;
   isAiming: boolean;
   driveCamMode: DriveCameraMode;
   damageFlash: number;
