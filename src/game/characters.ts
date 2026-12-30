@@ -21,7 +21,37 @@ export type CharacterModelId =
   | 'ped_beach'
   | 'ped_worker';
 
-export type CharacterPose = 'idle' | 'walk' | 'run' | 'seated';
+export type CharacterPose =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'seated'
+  | 'aim'
+  | 'fall'
+  | 'death'
+  | 'hit'
+  | 'interaction'
+  | 'punch'
+  | 'shoot';
+
+/**
+ * Ground speed each locomotion cycle covers, measured off the clips themselves as
+ * the foot's backward travel while it is planted. The old divisors (2.2 walk, 7.5
+ * run) assumed a stride roughly twice as long as Kimo's, which slid his feet about
+ * 5x at the game's walking speed. timeScale is now speed / clip speed, and the
+ * ceiling is raised so a sprint runs the cycle as fast as it can without looking
+ * silly; what is left at top speed is the ordinary sprint slide.
+ */
+const WALK_CLIP_SPEED = 1.15;
+const RUN_CLIP_SPEED = 1.3;
+const STRIDE_TIME_SCALE_MAX = 2.2;
+
+/**
+ * aim raises the arms, holds them up for about a second, then drops them on its
+ * final frame. Freezing the clip at 80% of its length keeps the arms up for as
+ * long as the player is aiming, without a second animation to blend into.
+ */
+const AIM_HOLD_FRACTION = 0.8;
 
 interface LoadedModel {
   scene: THREE.Group;
@@ -99,6 +129,8 @@ export interface CharacterInstance {
   update: (dt: number, speed: number) => void;
   /** Force a pose regardless of speed (used while entering vehicles etc.). */
   setPose: (pose: CharacterPose) => void;
+  /** Clear a held pose; with no argument, clear whichever one is held. */
+  clearPose: (pose?: CharacterPose) => void;
   /**
    * Hold the model in its own seated driving pose while it is mounted in a
    * vehicle. The mixer keeps running so the pose breathes, but movement speed
@@ -131,14 +163,38 @@ export function createCharacterInstance(
   // A rig that ships its own driving pose gets used as-is: folding the standing
   // body with joint rotations cannot reach a wheel that the clip already reaches.
   const seatedClip = clipFor(model.clips, 'drive_seated');
+  // Poses the rigs ship but the engine never bound. A model without one simply has
+  // no action for that state and keeps whatever pose it already had.
+  const aimClip = clipFor(model.clips, 'aim');
+  const fallClip = clipFor(model.clips, 'fall');
+  const deathClip = clipFor(model.clips, 'death');
+  const hitClip = clipFor(model.clips, 'hit');
+  const interactionClip = clipFor(model.clips, 'interaction');
+  const punchClip = clipFor(model.clips, 'punch');
+  const shootClip = clipFor(model.clips, 'shoot');
 
   const actions: Partial<Record<CharacterPose, THREE.AnimationAction>> = {};
   if (idleClip) actions.idle = mixer.clipAction(idleClip);
   if (walkClip) actions.walk = mixer.clipAction(walkClip);
   if (runClip) actions.run = mixer.clipAction(runClip);
   if (seatedClip) actions.seated = mixer.clipAction(seatedClip);
+  if (aimClip) actions.aim = mixer.clipAction(aimClip);
+  if (fallClip) actions.fall = mixer.clipAction(fallClip);
+  if (deathClip) actions.death = mixer.clipAction(deathClip);
+  if (hitClip) actions.hit = mixer.clipAction(hitClip);
+  if (interactionClip) actions.interaction = mixer.clipAction(interactionClip);
+  if (punchClip) actions.punch = mixer.clipAction(punchClip);
+  if (shootClip) actions.shoot = mixer.clipAction(shootClip);
 
   let current: CharacterPose = 'idle';
+  // punch, shoot, hit and interaction play once and hand control back. death and
+  // fall play once and clamp on their settled frame, because looping them reads as
+  // dying or falling over and over. aim holds until the caller clears it. None of
+  // these may be picked by speed, so they sit above the walk/run/idle choice.
+  const ONE_SHOT: readonly CharacterPose[] = ['punch', 'shoot', 'hit', 'interaction'];
+  const CLAMPED_HOLD: readonly CharacterPose[] = ['death', 'fall'];
+  let oneShot: CharacterPose | null = null;
+  let hold: CharacterPose | null = null;
   const play = (pose: CharacterPose) => {
     if (pose === current) return;
     const next = actions[pose];
@@ -154,8 +210,68 @@ export function createCharacterInstance(
 
   actions.idle?.play();
 
+  const setPose = (pose: CharacterPose) => {
+    const action = actions[pose];
+    if (!action) return;
+    if (ONE_SHOT.includes(pose) || CLAMPED_HOLD.includes(pose)) {
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+    }
+    if (ONE_SHOT.includes(pose)) {
+      oneShot = pose;
+      if (pose === current) {
+        // The same action twice in a row: restart it rather than letting play()'s
+        // early return swallow the second swing.
+        action.reset();
+        action.enabled = true;
+        action.setEffectiveWeight(1);
+        action.play();
+      } else {
+        play(pose);
+      }
+      return;
+    }
+    if (oneShot) {
+      // A swing in progress finishes first; remember what to return to.
+      hold = pose;
+      return;
+    }
+    if (pose === current) return;
+    hold = pose;
+    play(pose);
+  };
+
+  const clearPose = (pose?: CharacterPose) => {
+    if (pose && hold !== pose) return;
+    hold = null;
+    // Only a blanket clear cancels a swing that is still playing.
+    if (!pose) oneShot = null;
+  };
+
   let seated = false;
   const update = (dt: number, speed: number) => {
+    if (oneShot) {
+      const action = actions[oneShot];
+      play(oneShot);
+      mixer.update(dt);
+      // LoopOnce + clampWhenFinished parks the action on its last frame, so the
+      // finished pose shows for exactly one update and is then handed back.
+      if (action && action.time >= action.getClip().duration - 0.001) oneShot = null;
+      return;
+    }
+    if (hold) {
+      play(hold);
+      mixer.update(dt);
+      const held = actions[hold];
+      if (hold === 'aim' && held) {
+        const freezeAt = held.getClip().duration * AIM_HOLD_FRACTION;
+        if (held.time > freezeAt) {
+          held.time = freezeAt;
+          mixer.update(0);
+        }
+      }
+      return;
+    }
     if (seated) {
       play('seated');
       mixer.update(dt);
@@ -166,7 +282,8 @@ export function createCharacterInstance(
     // Match stride to movement so the feet do not skate.
     const action = actions[pose];
     if (action && pose !== 'idle') {
-      action.timeScale = THREE.MathUtils.clamp(speed / (pose === 'run' ? 7.5 : 2.2), 0.65, 1.6);
+      const clipSpeed = pose === 'run' ? RUN_CLIP_SPEED : WALK_CLIP_SPEED;
+      action.timeScale = THREE.MathUtils.clamp(speed / clipSpeed, 0.65, STRIDE_TIME_SCALE_MAX);
     }
     mixer.update(dt);
   };
@@ -193,7 +310,7 @@ export function createCharacterInstance(
     return Boolean(actions.seated);
   };
 
-  return { root, update, setPose: play, setSeated, setPrimitiveVisible, dispose };
+  return { root, update, setPose, clearPose, setSeated, setPrimitiveVisible, dispose };
 }
 
 /**

@@ -2669,6 +2669,9 @@ export class KtaGameEngine {
   }
 
   public handleInteractKey() {
+    // Reach-and-use pose, but only when something is actually in reach: lastInteract
+    // is what the HUD is offering right now.
+    if (this.lastInteract) this.heroCharacter?.setPose('interaction');
     if (this.tryUseTowerLift()) return;
     if (this.stealth && this.stealthStage === 'in' && this.mission09FileInReach()) {
       this.takeMission09File();
@@ -3187,6 +3190,9 @@ export class KtaGameEngine {
 
     soundEngine.playWeaponFire(this.activeWeapon);
     this.playerRig.rightArm.rotation.x = -1.48;
+    // The rig ships both; the primitive arm snap above stays as the fallback for
+    // characters whose model has no punch or shoot clip.
+    this.heroCharacter?.setPose(this.activeWeapon === 'melee' ? 'punch' : 'shoot');
 
     const dmgMul =
       (this.character.stats.damageMultiplier ?? 1.0) *
@@ -5271,6 +5277,10 @@ export class KtaGameEngine {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
 
     const aiming = this.isAimActive();
+    // There is no aim-while-walking clip in the rig, so the aim pose only holds
+    // while standing still; moving while aimed keeps the locomotion clip.
+    if (aiming && Math.hypot(moveX, moveZ) <= 0.05) this.heroCharacter?.setPose('aim');
+    else this.heroCharacter?.clearPose('aim');
     const sprinting = !aiming && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchInput.boost);
     const flashMul = this.activeCheats.has('flashrun') ? 2.05 : 1.0;
     const sizeSpeedBonus = this.activeCheats.has('giantheight') ? 1.28 : 1.0;
@@ -5409,6 +5419,11 @@ export class KtaGameEngine {
       this.playerY = groundY;
       this.playerVy = 0;
     }
+
+    // Falling has a clip of its own; it holds while the player is off the ground
+    // and coming down, and hands back to the locomotion pose on landing.
+    if (this.playerY > groundY + 0.25 && this.playerVy < -1.0) this.heroCharacter?.setPose('fall');
+    else this.heroCharacter?.clearPose('fall');
 
     // Water channel safety rescue (keeps player safely on bridges or beach!)
     if (this.isInWaterChannel(this.playerX, this.playerZ, this.playerY)) {
@@ -6149,6 +6164,7 @@ export class KtaGameEngine {
       }
       if (!near) continue;
       const speed = pos ? (pos.dead ? 0 : pos.speed) : 0;
+      if (pos?.dead) entry.instance.setPose('death');
       entry.instance.update(dt, speed);
     }
   }
@@ -6593,6 +6609,7 @@ export class KtaGameEngine {
   private damagePlayer(amt: number) {
     if (this.isWasted || amt <= 0 || this.activeCheats.has('godmode')) return;
     this.damageFlashTimer = 0.36;
+    this.heroCharacter?.setPose('hit');
     this.triggerCameraShake(0.22, 0.18);
     if (this.armor > 0) {
       const absorb = Math.min(this.armor, amt);
@@ -6606,6 +6623,8 @@ export class KtaGameEngine {
       this.deathX = this.getPlayerPosX();
       this.deathZ = this.getPlayerPosZ();
       this.isWasted = true;
+      // The death clip clamps on its last frame and holds it under the wasted screen.
+      this.heroCharacter?.setPose('death');
       soundEngine.stopEngine();
       soundEngine.setPoliceSiren(false);
       // Dying ends the run, not the mission: the mission ends with it.
