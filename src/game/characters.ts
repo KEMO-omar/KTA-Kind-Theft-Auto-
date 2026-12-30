@@ -11,6 +11,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
  */
 
 export type CharacterModelId =
+  | 'kimo'
   | 'asila'
   | 'ped_female_worker'
   | 'char_bouncer'
@@ -20,7 +21,7 @@ export type CharacterModelId =
   | 'ped_beach'
   | 'ped_worker';
 
-export type CharacterPose = 'idle' | 'walk' | 'run';
+export type CharacterPose = 'idle' | 'walk' | 'run' | 'seated';
 
 interface LoadedModel {
   scene: THREE.Group;
@@ -33,6 +34,7 @@ interface LoadedModel {
 const BASE = import.meta.env.BASE_URL || '/';
 
 const MODEL_URLS: Record<CharacterModelId, string> = {
+  kimo: `${BASE}models/kimo.glb`,
   asila: `${BASE}models/asila.glb`,
   ped_female_worker: `${BASE}models/ped_female_worker.glb`,
   char_bouncer: `${BASE}models/char_bouncer.glb`,
@@ -97,6 +99,12 @@ export interface CharacterInstance {
   update: (dt: number, speed: number) => void;
   /** Force a pose regardless of speed (used while entering vehicles etc.). */
   setPose: (pose: CharacterPose) => void;
+  /**
+   * Hold the model in its own seated driving pose while it is mounted in a
+   * vehicle. The mixer keeps running so the pose breathes, but movement speed
+   * no longer drives it.
+   */
+  setSeated: (seated: boolean) => boolean;
   /** Show or hide the primitive body this model replaced (far LOD / fallback). */
   setPrimitiveVisible: (visible: boolean) => void;
   dispose: () => void;
@@ -120,11 +128,15 @@ export function createCharacterInstance(
   const idleClip = clipFor(model.clips, 'Idle') ?? clipFor(model.clips, 'Idle_Neutral');
   const walkClip = clipFor(model.clips, 'Walk');
   const runClip = clipFor(model.clips, 'Run');
+  // A rig that ships its own driving pose gets used as-is: folding the standing
+  // body with joint rotations cannot reach a wheel that the clip already reaches.
+  const seatedClip = clipFor(model.clips, 'drive_seated');
 
   const actions: Partial<Record<CharacterPose, THREE.AnimationAction>> = {};
   if (idleClip) actions.idle = mixer.clipAction(idleClip);
   if (walkClip) actions.walk = mixer.clipAction(walkClip);
   if (runClip) actions.run = mixer.clipAction(runClip);
+  if (seatedClip) actions.seated = mixer.clipAction(seatedClip);
 
   let current: CharacterPose = 'idle';
   const play = (pose: CharacterPose) => {
@@ -142,7 +154,13 @@ export function createCharacterInstance(
 
   actions.idle?.play();
 
+  let seated = false;
   const update = (dt: number, speed: number) => {
+    if (seated) {
+      play('seated');
+      mixer.update(dt);
+      return;
+    }
     const pose: CharacterPose = speed > 6.5 ? 'run' : speed > 0.35 ? 'walk' : 'idle';
     play(pose);
     // Match stride to movement so the feet do not skate.
@@ -163,7 +181,19 @@ export function createCharacterInstance(
     root.remove(body);
   };
 
-  return { root, update, setPose: play, setPrimitiveVisible, dispose };
+  /** Returns true when the rig really is holding its own driving pose. */
+  const setSeated = (next: boolean): boolean => {
+    // A rig without a driving clip keeps its old behaviour and reports false, so
+    // the caller still knows it is looking at a standing body in a seat.
+    if (next && !actions.seated) return false;
+    if (next === seated) return Boolean(actions.seated);
+    seated = next;
+    play(next ? 'seated' : 'idle');
+    mixer.update(0);
+    return Boolean(actions.seated);
+  };
+
+  return { root, update, setPose: play, setSeated, setPrimitiveVisible, dispose };
 }
 
 /**
@@ -203,11 +233,22 @@ export interface CharacterLook {
   tints?: Record<string, number>;
   /** Build scaling on the whole body, [x, y, z]. */
   build?: [number, number, number];
+  /**
+   * Yaw the model needs so its own forward matches the engine's (+Z at yaw 0).
+   * Measured from the asset, not guessed: kimo.glb's nose sits 0.188 m along
+   * -Z from its head bone, so it ships facing the camera and needs a half turn.
+   */
+  facingYaw?: number;
   glasses?: boolean;
   /** Hide the model's hair meshes (Tamer is bald on the sheet). */
   bald?: boolean;
   /** Extra pieces parented to bones, so they move with the body. */
   props?: CharacterProps;
+  /**
+   * Which way the face points in bone space: +1 for the stock rigs, -1 for a
+   * model whose mesh faces -Z (kimo.glb). Props are placed along this axis.
+   */
+  propFacing?: 1 | -1;
 }
 
 /**
@@ -230,36 +271,24 @@ export interface CharacterProps {
 }
 
 export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
-  // The player. Broad and heavy with a full beard, per the corrected sheets.
-  // This is a stand-in built from stock parts until Kimo's own GLB lands: the
-  // build numbers and the beard are what make him read as Kimo at a distance,
-  // not the face, which is stock.
+  // Kimo now has his own sculpt (public/models/kimo.glb): the build scaling and
+  // the prop glasses existed to fake the design sheet out of a stock ped and
+  // would distort a model that was made to be him.
   kimo: {
-    modelId: 'ped_casual',
-    height: 1.82,
-    build: [1.3, 0.97, 1.27],
-    tints: {
-      Red_Dark: 0x2f3238,
-      LightBlue: 0x3a4048,
-      White: 0xdcd8cd,
-      Black: 0x141414,
-      Hair: 0x1a1512,
-      Skin: 0xbe8757,
-      Skin_Darker: 0xb37f52,
-      Eyebrows: 0x17120f,
-      LightBrown: 0x2a2e34,
-    },
-    props: { beard: 0x1c1712, eyes: 0x17120f },
-  },
-  // Abqarino: slim, glasses, olive hoodie. This look used to be attached to the
-  // player under the name kimo; the corrected sheets put it here, where it
-  // belongs, and the player's own look is above.
-  abqarino: {
-    modelId: 'ped_hoodie',
+    modelId: 'kimo',
     height: 1.78,
-    tints: { Purple: 0x96976c, LightBlue: 0x2f5fa8, White: 0xe2e0d8, Black: 0x1a1a1a },
-    build: [1.1, 0.97, 1.1],
-    glasses: true,
+    // kimo.glb is exported facing -Z and its bones are named head / hand_r.
+    facingYaw: Math.PI,
+    propFacing: -1,
+    // Prop glasses stay off: on this rig the frames land at the temples rather
+    // than over the eyes. The bone matcher below is fixed, so a future prop only
+    // needs its offsets tuned for this skull.
+  },
+  abqarino: {
+    modelId: 'ped_casual',
+    height: 1.85,
+    tints: { Red_Dark: 0x8a8a8c, LightBrown: 0x2c2c2c, White: 0xd5d5d5 },
+    build: [0.92, 1.03, 0.92],
   },
   aseela: { modelId: 'asila', height: 1.8 },
   tarek: { modelId: 'char_bouncer', height: 1.82 },
@@ -373,9 +402,31 @@ const CHEST_BONES = ['Chest', 'Spine', 'spine_03', 'spine_02', 'chest'] as const
 
 const GLASSES_RIM = 0x4a4e57;
 
+/**
+ * Bones are not named consistently across the rigs we load: the Quaternius peds
+ * use Head / Head_end / WristR, kimo.glb uses head / hand_r. A missing bone
+ * silently drops a prop (glasses, a watch) and nothing looks broken, so try
+ * every name we know, then the same names case-insensitively.
+ */
+function boneNamed(root: THREE.Object3D, ...names: string[]): THREE.Object3D | null {
+  for (const name of names) {
+    const hit = root.getObjectByName(name);
+    if (hit) return hit;
+  }
+  for (const name of names) {
+    const lower = name.toLowerCase();
+    let hit: THREE.Object3D | null = null;
+    root.traverse((child) => {
+      if (!hit && child.name.toLowerCase() === lower) hit = child;
+    });
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /** Round metal glasses, parented to the head bone so they survive a head turn. */
-function addGlasses(root: THREE.Object3D, radiusMetres: number) {
-  const head = findBone(root, ...HEAD_BONES);
+function addGlasses(root: THREE.Object3D, radiusMetres: number, faceForward = 1) {
+  const head = boneNamed(root, 'Head', 'head');
   if (!head) return false;
   root.updateMatrixWorld(true);
   const boneScale = head.getWorldScale(new THREE.Vector3()).x || 1;
@@ -383,9 +434,11 @@ function addGlasses(root: THREE.Object3D, radiusMetres: number) {
   // offset puts the glasses on the jaw. Measure the skull from Head -> Head_end
   // and hang them off that instead.
   let r = radiusMetres / boneScale;
-  let upMetres = 0.075;
-  let forwardMetres = 0.05;
-  const headEnd = findBone(root, ...HEAD_END_BONES);
+  // Fallback for a rig with no Head_end: the head bone sits at the neck, so the
+  // eyes are about 0.10 m above it and the face about 0.12 m in front.
+  let upMetres = 0.1;
+  let forwardMetres = 0.12;
+  const headEnd = boneNamed(root, 'Head_end', 'head_end');
   if (headEnd) {
     const base = head.getWorldPosition(new THREE.Vector3());
     const top = headEnd.getWorldPosition(new THREE.Vector3());
@@ -421,7 +474,7 @@ function addGlasses(root: THREE.Object3D, radiusMetres: number) {
     arm.position.set(side * r * 1.05, r * 0.02, -r * 0.4);
     group.add(arm);
   });
-  group.position.set(0, upMetres / boneScale, forwardMetres / boneScale);
+  group.position.set(0, upMetres / boneScale, (forwardMetres * faceForward) / boneScale);
   group.rotation.x = -0.06;
   head.add(group);
   return true;
@@ -429,6 +482,7 @@ function addGlasses(root: THREE.Object3D, radiusMetres: number) {
 
 /** Apply a character look to a freshly built instance. */
 export function applyLook(instance: CharacterInstance, look: CharacterLook) {
+  if (look.facingYaw) instance.root.rotation.y = look.facingYaw;
   if (look.build) {
     const [bx, by, bz] = look.build;
     instance.root.scale.set(bx, by, bz);
@@ -458,8 +512,9 @@ export function applyLook(instance: CharacterInstance, look: CharacterLook) {
       if (names.some((n) => /hair/i.test(n)) || /hair/i.test(mesh.name || '')) mesh.visible = false;
     });
   }
-  if (look.glasses) addGlasses(instance.root, 0.036);
-  if (look.props) addProps(instance.root, look.props);
+  const faceForward = look.propFacing ?? 1;
+  if (look.glasses) addGlasses(instance.root, 0.036, faceForward);
+  if (look.props) addProps(instance.root, look.props, faceForward);
 }
 
 const HEAD_RADIUS = 0.105;
@@ -504,8 +559,8 @@ function boneScaleOf(bone: THREE.Object3D): number {
 }
 
 /** Facial hair and worn pieces, sized in metres and divided by the bone scale. */
-function addProps(root: THREE.Object3D, props: CharacterProps) {
-  const head = findBone(root, ...HEAD_BONES);
+function addProps(root: THREE.Object3D, props: CharacterProps, faceForward = 1) {
+  const head = boneNamed(root, 'Head', 'head');
   if (!head) return;
   root.updateMatrixWorld(true);
   const hs = boneScaleOf(head);
@@ -513,7 +568,7 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
   // same on a stock ped as on the bouncer body instead of shrinking with the
   // bone scale.
   let r = HEAD_RADIUS / hs;
-  const headEnd = root.getObjectByName('Head_end');
+  const headEnd = boneNamed(root, 'Head_end', 'head_end');
   let skullMetres = 0.24;
   if (headEnd) {
     const measured = head
@@ -526,7 +581,7 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
   // lift its face pieces by a measured number of metres.
   const lift = (props.faceLift ?? 0) / hs;
   const up = (f: number) => lift + f * r;
-  const fwd = (f: number) => f * r;
+  const fwd = (f: number) => f * r * faceForward;
 
   if (props.moustache !== undefined) {
     const mat = new THREE.MeshStandardMaterial({ color: props.moustache, roughness: 0.85 });
@@ -606,7 +661,7 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
   }
 
   if (props.watch !== undefined) {
-    const wrist = findBone(root, ...WRIST_R_BONES);
+    const wrist = boneNamed(root, 'WristR', 'RightHand', 'RightHand_End', 'hand_r');
     if (wrist) {
       const ws = boneScaleOf(wrist);
       // Low metalness on purpose: this scene has no environment map, so a
@@ -631,7 +686,7 @@ function addProps(root: THREE.Object3D, props: CharacterProps) {
   }
 
   if (props.shmagh !== undefined) {
-    const chest = findBone(root, ...CHEST_BONES);
+    const chest = boneNamed(root, 'Chest', 'chest', 'Spine', 'spine_03', 'spine_02');
     if (chest) {
       const cs = boneScaleOf(chest);
       const mat = new THREE.MeshStandardMaterial({

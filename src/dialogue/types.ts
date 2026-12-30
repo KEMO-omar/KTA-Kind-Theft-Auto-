@@ -123,6 +123,8 @@ export interface DialogueFrame {
   echo: boolean;
   /** True once the script has no more lines. */
   finished: boolean;
+  /** Seconds this line holds before the scene moves on by itself, when set. */
+  hold?: number;
   /** Position in the script, for the thin progress rule. */
   index: number;
   total: number;

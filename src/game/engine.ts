@@ -15,6 +15,9 @@ import {
   WeaponId,
 } from '../types/game';
 import { CityTextures, createCityTextures } from './textures';
+import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
+import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
+import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import {
   BLOCK_CENTERS,
   buildCityWorld,
@@ -297,6 +300,17 @@ export class KtaGameEngine {
   private deathX = Number.NaN;
   private deathZ = Number.NaN;
   private playerYaw = 0;
+  // A mission can ask for a closer, tighter camera without touching how the
+  // city or a car follows the player. Null means the built-in behaviour.
+  private cameraProfile: { trail: number; height: number } | null = null;
+  // [mission-9] The officer's office: new geometry from `office.ts`, and the
+  // furniture's solid parts join the city's collision list.
+  private officerOffice: OfficerOffice | null = null;
+  // Mission 9's attempt: the guards, their eyes, and where a restart puts him.
+  private stealth: StealthRun | null = null;
+  private stealthStage: 'in' | 'scene' | 'out' = 'in';
+  private stealthClock = 0;
+  private stealthGuards: Array<{ guard: StealthGuard; ped: PedEntity }> = [];
   private walkPhase = 0;
   private health = 100;
   private maxHealth = 100;
@@ -357,6 +371,7 @@ export class KtaGameEngine {
   private isAimingToggle = false;
   private aimTarget: { x: number; y: number; z: number; label: string; isEnemy: boolean } | null = null;
   private aimTargetScreen: { x: number; y: number } | null = null;
+  private playerScreenBox: { left: number; right: number; top: number; bottom: number } | null = null;
   private activeCampaign: CampaignMission | null = null;
   /** [dialogue-hook] The mission whose scene the dialogue layer is playing. */
   private dialogueMission: CampaignMission | null = null;
@@ -486,6 +501,11 @@ export class KtaGameEngine {
     });
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
     this.initObjectPools();
+
+    // [mission-9] The officer's office in the HQ's north-west room. Built here
+    // so nothing in the city files has to know the mission exists.
+    this.officerOffice = buildOfficerOffice(this.scene);
+    this.city.buildings.push(...this.officerOffice.colliders);
 
     if (this.quality.postFx) {
       this.postFx = new PostFx(this.renderer, this.quality.msaa);
@@ -1704,6 +1724,15 @@ export class KtaGameEngine {
     }
   }
 
+  /**
+   * A mission's own camera: a shorter trail and a lower height while it runs,
+   * or null to hand the camera back to the built-in behaviour. Missions set it
+   * on start and clear it when they close, so nothing else changes.
+   */
+  public setCameraProfile(profile: { trail: number; height: number } | null) {
+    this.cameraProfile = profile;
+  }
+
   public setLanguage(lang: Language) {
     this.language = lang;
     this.vehicles.forEach((v) => {
@@ -2319,6 +2348,10 @@ export class KtaGameEngine {
 
   public handleInteractKey() {
     if (this.tryUseTowerLift()) return;
+    if (this.stealth && this.stealthStage === 'in' && this.mission09FileInReach()) {
+      this.takeMission09File();
+      return;
+    }
     const prompt = this.getActiveInteriorPrompt();
     if (prompt && prompt.options.length > 0) {
       this.executeShopOption(prompt.shopId, prompt.options[0].id);
@@ -2484,6 +2517,16 @@ export class KtaGameEngine {
       mount.add(this.playerRig.group);
       const seatScale = v.kind === 'tank' ? 0.85 : v.kind === 'heli' ? 0.82 : 0.84;
       this.poseRigSeated(this.playerRig, v.kind, seatScale);
+      // A model with its own driving clip is already folded and at real size, so
+      // the 0.84 that compensates for a folded standing body is not applied to it.
+      const clipped = this.heroCharacter?.setSeated(v.kind !== 'bike') ?? false;
+      if (clipped) {
+        this.playerRig.group.scale.setScalar(1);
+        // No vehicle in this game has an interior: the seated body would be drawn
+        // inside a solid shell. The pose still runs underneath, so a cockpit or
+        // cutscene camera later only has to make this body visible again.
+        this.heroCharacter!.root.visible = false;
+      }
     } else {
       this.playerRig.group.visible = false;
     }
@@ -2495,6 +2538,10 @@ export class KtaGameEngine {
       v.rig.passengerMount.add(this.buddyNpc.rig.group);
       const seatScale = v.kind === 'tank' ? 0.85 : v.kind === 'heli' ? 0.82 : 0.84;
       this.poseRigSeated(this.buddyNpc.rig, v.kind, seatScale);
+      const buddyModel = this.npcModels.find((entry) => entry.rig === this.buddyNpc?.rig);
+      if (buddyModel && buddyModel.instance.setSeated(v.kind !== 'bike')) {
+        this.buddyNpc.rig.group.scale.setScalar(1);
+      }
       if (v.kind === 'bike') {
         this.buddyNpc.rig.leftArm.rotation.set(-0.92, 0, 0.14);
         this.buddyNpc.rig.rightArm.rotation.set(-0.92, 0, -0.14);
@@ -2513,6 +2560,7 @@ export class KtaGameEngine {
       this.scene.add(this.buddyNpc.rig.group);
     }
     this.resetRigPose(this.buddyNpc.rig);
+    this.npcModels.find((entry) => entry.rig === this.buddyNpc?.rig)?.instance.setSeated(false);
     this.buddyNpc.rig.weaponMeshes.smg.visible = true;
     const col = this.resolveBuildingCollision(
       refX + Math.cos(refYaw) * 2.2,
@@ -2534,6 +2582,8 @@ export class KtaGameEngine {
       this.scene.add(this.playerRig.group);
     }
     this.resetRigPose(this.playerRig);
+    this.heroCharacter?.setSeated(false);
+    if (this.heroCharacter) this.heroCharacter.root.visible = true;
     this.playerRig.group.visible = true;
     this.playerRig.group.rotation.set(0, this.playerYaw, 0);
     this.syncEquippedWeaponMesh();
@@ -3580,6 +3630,11 @@ export class KtaGameEngine {
     const mission = this.dialogueMission;
     this.dialogueMission = null;
     if (!this.activeMission) return;
+    // Mission 9: the scene is the middle of the attempt, not the end of it.
+    if (this.stealth && this.activeMission.id === 'name-in-file') {
+      this.beginMission09Escape();
+      return;
+    }
     const gameplay = resolveMissionGameplay(mission, result.flags);
     if (gameplay) {
       this.beginCampaignFight(gameplay);
@@ -3588,7 +3643,181 @@ export class KtaGameEngine {
     this.completeMission();
   }
 
+  /**
+   * Mission 9, first half: the officers go on the floor and the attempt starts.
+   * The scene does not open here - it opens when the file is in Kimo's hand,
+   * which is where the writing puts it.
+   */
+  private beginMission09() {
+    this.stealthStage = 'in';
+    this.stealthClock = 0;
+    this.setCameraProfile(MISSION_09.camera);
+    this.activeMission = {
+      id: 'name-in-file',
+      isStory: false,
+      title: { en: 'A Name in a File', ar: 'اسم في ملف' },
+      objective: MISSION_09.objective.steal,
+      progress: 0,
+      total: 1,
+      timeLeft: 0,
+      rewardCash: 1600,
+    };
+    // The city spawns a police officer inside the HQ, and one of them stands in
+    // this room: he ends up inside the follow camera, a head in the near plane.
+    // The room is the mission's, so the mission moves him out to the hall.
+    for (const ped of this.peds) {
+      if (
+        ped.x > OFFICE_ROOM.minX && ped.x < OFFICE_ROOM.maxX &&
+        ped.z > OFFICE_ROOM.minZ && ped.z < OFFICE_ROOM.maxZ
+      ) {
+        ped.x = -28.5;
+        ped.z = 86.5;
+        ped.rig.group.position.set(ped.x, 0.02, ped.z);
+      }
+    }
+
+    const run = new StealthRun();
+    this.stealthGuards = [];
+    MISSION_09.guards.forEach((spec, i) => {
+      const guard = { x: spec.x, z: spec.z, yaw: spec.yaw, vision: guardVision(spec), detection: 0 };
+      const cone = createConeMesh(guard.vision);
+      this.scene.add(cone);
+      const patrol = spec.patrol
+        ? {
+            route: { points: spec.patrol.points, speed: spec.patrol.speed, waitAt: spec.patrol.waitAt },
+            index: 0,
+            waitLeft: 0,
+            lookYaw: spec.yaw,
+          }
+        : undefined;
+      const sg = run.add(guard, cone, patrol);
+      const ped = this.spawnSingleNpc(900 + i, {
+        isPolice: true,
+        nearX: spec.x,
+        nearZ: spec.z,
+        nearY: 0,
+        yaw: spec.yaw,
+        stationed: true,
+      });
+      this.stealthGuards.push({ guard: sg, ped });
+    });
+    this.stealth = run;
+  }
+
+  /** Whether the drawer is within reach of the interact button. */
+  private mission09FileInReach(): boolean {
+    const d = Math.hypot(this.getPlayerPosX() - MISSION_09.file.x, this.getPlayerPosZ() - MISSION_09.file.z);
+    return d <= MISSION_09.fileRadius;
+  }
+
+  /** The file is taken: the scene plays, then the way out starts. */
+  private takeMission09File() {
+    this.stealthStage = 'scene';
+    this.showBanner(this.language === 'ar' ? MISSION_09.banners.taken.ar : MISSION_09.banners.taken.en, 'success', 2.4);
+    if (this.startMissionDialogue('name-in-file', null)) return;
+    // No script is a content fault, not a gameplay one: fall through to the way
+    // out rather than stranding the player in a room with no next step.
+    this.beginMission09Escape();
+  }
+
+  /** After the scene: two minutes and the car. The clock is Abqarino's own. */
+  private beginMission09Escape() {
+    this.stealthStage = 'out';
+    this.stealthClock = MISSION_09.escapeSeconds;
+    if (this.activeMission) {
+      this.activeMission.objective = MISSION_09.objective.escape;
+      this.activeMission.timeLeft = Math.ceil(this.stealthClock);
+    }
+    this.emitHud();
+  }
+
+  /** Spotted or out of time: back to the last checkpoint, scene never replayed. */
+  private failMission09(banner: { en: string; ar: string }) {
+    const run = this.stealth;
+    if (!run) return;
+    run.reset();
+    MISSION_09.guards.forEach((spec, i) => {
+      const sg = this.stealthGuards[i];
+      if (!sg) return;
+      sg.guard.guard.x = spec.x;
+      sg.guard.guard.z = spec.z;
+      sg.guard.guard.yaw = spec.yaw;
+      sg.guard.guard.detection = 0;
+      if (sg.guard.patrol) {
+        sg.guard.patrol.index = 0;
+        sg.guard.patrol.waitLeft = 0;
+      }
+    });
+    const spot = this.stealthStage === 'out' ? MISSION_09.checkpointOut : MISSION_09.checkpointIn;
+    this.playerX = spot.x;
+    this.playerZ = spot.z;
+    this.playerY = 0;
+    this.playerYaw = spot.yaw;
+    this.playerRig.group.position.set(spot.x, 0, spot.z);
+    this.playerRig.group.rotation.set(0, spot.yaw, 0);
+    if (this.stealthStage === 'out') {
+      this.stealthClock = MISSION_09.escapeSeconds;
+      if (this.activeMission) this.activeMission.timeLeft = Math.ceil(this.stealthClock);
+    }
+    this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 2.6);
+    this.emitHud();
+  }
+
+  /** The car: pay, clear the guards' eyes and hand the camera back. */
+  private finishMission09() {
+    const run = this.stealth;
+    if (run) run.guards.forEach((g) => this.scene.remove(g.cone));
+    this.stealth = null;
+    this.stealthGuards = [];
+    this.setCameraProfile(null);
+    this.completeMission();
+  }
+
+  /** One frame of the attempt: the guards' eyes, the alarm, the clock. */
+  private updateMission09(dt: number) {
+    const run = this.stealth;
+    if (!run || !this.activeMission || this.paused) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    // The cones lie on the floor the player is standing on: passing 0 put them
+    // under the HQ's raised floor, where nobody could see what a guard could see.
+    const frame = run.update(dt, { x: px, z: pz }, this.city.buildings, this.playerY);
+    for (const g of this.stealthGuards) {
+      const guard = g.guard.guard;
+      g.ped.x = guard.x;
+      g.ped.z = guard.z;
+      g.ped.yaw = guard.yaw;
+      g.ped.rig.group.position.set(guard.x, 0.02, guard.z);
+      g.ped.rig.group.rotation.y = guard.yaw;
+    }
+    if (frame.alarmState === 'ringing') {
+      this.failMission09(MISSION_09.banners.alarm);
+      return;
+    }
+    // The file is taken with the interact button, like every other thing in the
+    // game: standing near it is not enough, or a player could take it by
+    // accident on the way past the desk.
+    if (this.stealthStage === 'in') return;
+    if (this.stealthStage === 'out') {
+      this.stealthClock = Math.max(0, this.stealthClock - dt);
+      this.activeMission.timeLeft = Math.ceil(this.stealthClock);
+      if (this.stealthClock <= 0) {
+        this.failMission09(MISSION_09.banners.outOfTime);
+        return;
+      }
+      const dx = px - MISSION_09.exit.x;
+      const dz = pz - MISSION_09.exit.z;
+      if (Math.hypot(dx, dz) <= MISSION_09.exit.radius) this.finishMission09();
+    }
+  }
+
   private startMission(id: string) {
+    // Whatever the game was saying when it loaded - the welcome line, a tip -
+    // comes down here. On a phone that bubble sits over the movement stick, and
+    // a player who starts a mission straight after loading would be steering
+    // through it.
+    this.subtitle = null;
+    this.subtitleTimer = 0;
     if (!missionIsUnlocked(id, this.completedMissionIds)) {
       this.showBanner(
         this.language === 'ar' ? 'المهمة دي لسه مش وقته. خلّص اللي قبلها.' : 'Not yet. Finish the one before this.',
@@ -3688,8 +3917,8 @@ export class KtaGameEngine {
     }
 
     if (id === 'name-in-file') {
-      // Mission 9, "A Name in a File": the officer hands over what he has, then
-      // Refa'i and Bilal talk it through. Every line is Kimo's own recording.
+      // Mission 9, "A Name in a File": the attempt comes first, the scene
+      // second, the way out last. The scene is unchanged when it plays.
       if (!this.storyActors.length) {
         this.spawnStoryActor('tamer', -28.4, 78.2, Math.PI);
         this.spawnStoryActor('refai', -26.6, 77.4, Math.PI * 0.85);
@@ -3710,9 +3939,9 @@ export class KtaGameEngine {
         timeLeft: 0,
         rewardCash: 1600,
       };
-      // [dialogue-hook] Mission 9 has a script of its own now.
-      if (this.startMissionDialogue('name-in-file', null)) return;
-      this.startStoryScene([...MISSION_9_OFFICE, ...MISSION_9_BACKROOM]);
+      // The scene opens later, when the file is in his hand. Until then this
+      // is a room with two officers in it and a drawer to reach.
+      this.beginMission09();
       this.emitHud();
       return;
     }
@@ -4339,6 +4568,7 @@ export class KtaGameEngine {
   }
 
   private update(dt: number) {
+    this.updateMission09(dt);
     if (this.actionCooldown > 0) this.actionCooldown -= dt;
     if (this.interactHoldTimer > 0) this.interactHoldTimer = Math.max(0, this.interactHoldTimer - dt);
     if (this.buddyCalloutCooldown > 0) this.buddyCalloutCooldown -= dt;
@@ -4578,6 +4808,20 @@ export class KtaGameEngine {
       }
     }
 
+    // A target behind a wall is not a target. Without this the reticle names a
+    // tank parked on the far side of the building the player is standing in,
+    // and inside a room that label is the only thing on screen.
+    if (best) {
+      const steps = 12;
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        if (this.pointInsideBuilding(ox + (best.x - ox) * t, oy + (best.y - oy) * t, oz + (best.z - oz) * t)) {
+          best = null;
+          break;
+        }
+      }
+    }
+
     this.aimTarget = best;
   }
 
@@ -4602,8 +4846,15 @@ export class KtaGameEngine {
       }
     }
 
+    // Mission 9 is a stealth attempt: the welcome toast and the vehicle prompt
+    // have no business on screen while he is sneaking past an officer. The shop
+    // itself stays shut for the same reason.
+    const quietInterior = Boolean(this.stealth);
     if (found && found.id !== this.announcedInteriorId) {
       this.announcedInteriorId = found.id;
+      if (quietInterior) {
+        this.currentInterior = found;
+      } else
       if (found.isSafehouse) {
         this.speak(
           this.character.name[this.language],
@@ -4833,6 +5084,9 @@ export class KtaGameEngine {
 
   private updateDrivenVehicle(dt: number) {
     const v = this.drivenVehicle!;
+    // The on-foot loop is the one that advances the hero's mixer, so a mounted
+    // driver would freeze on frame 0 of its driving clip without this.
+    this.heroCharacter?.update(dt, 0);
 
     // Flyable Armed Gunship Helicopter Flight Physics
     if (v.kind === 'heli') {
@@ -5100,6 +5354,7 @@ export class KtaGameEngine {
 
     v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.8));
     v.rig.frontSteerPivots.forEach((p) => (p.rotation.y = steer * 0.42));
+    if (v.rig.steeringSpin) v.rig.steeringSpin.rotation.z = steer * 0.55;
 
     this.playerX = v.x;
     this.playerY = v.y;
@@ -6127,8 +6382,10 @@ export class KtaGameEngine {
     this.camera.updateProjectionMatrix();
 
     const scaleCamMul = indoors ? 1.0 : 0.6 + 0.4 * this.currentPlayerScale;
-    const dist = (indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4) * scaleCamMul;
-    const height = (indoors ? 1.85 : aiming ? 1.78 : 2.65) * scaleCamMul;
+    // A mission that asked for its own camera gets it, and only while it runs.
+    const profile = this.cameraProfile;
+    const dist = (profile ? profile.trail : indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4) * scaleCamMul;
+    const height = (profile ? profile.height : indoors ? 1.85 : aiming ? 1.78 : 2.65) * scaleCamMul;
     const rightX = Math.cos(this.cameraOrbitYaw);
     const rightZ = -Math.sin(this.cameraOrbitYaw);
     const shoulderOffset = (aiming ? 0.62 : 0.22) * scaleCamMul;
@@ -6193,6 +6450,9 @@ export class KtaGameEngine {
     if (this.liftZone() !== 0) {
       return { kind: 'lift', label: { en: 'Service lift', ar: 'المصعد' } };
     }
+    if (this.stealth && this.stealthStage === 'in' && this.mission09FileInReach()) {
+      return { kind: 'file', label: { en: 'Take the file', ar: 'خد الملف' } };
+    }
     if (interiorPrompt && interiorPrompt.options.length > 0) {
       return { kind: 'shop', label: { en: 'Enter', ar: 'ادخل' } };
     }
@@ -6213,7 +6473,7 @@ export class KtaGameEngine {
     // corridor it used to offer the police car parked out on the street.
     const playerIndoors = this.pointInsideBuilding(px, this.playerY + 1.0, pz);
     let nearbyVehiclePrompt: string | null = null;
-    if (!this.drivenVehicle && !playerIndoors) {
+    if (!this.drivenVehicle && !playerIndoors && !this.stealth) {
       for (const v of this.vehicles) {
         if (!v.exploded && Math.hypot(v.x - px, v.z - pz) < 4.8) {
           nearbyVehiclePrompt = v.name;
@@ -6222,7 +6482,9 @@ export class KtaGameEngine {
       }
     }
 
-    const interiorPrompt = this.getActiveInteriorPrompt();
+    // Mission 9 is a stealth attempt: the shop panel and its "enter" prompt
+    // have no business covering the middle of the screen while he is sneaking.
+    const interiorPrompt = this.stealth ? null : this.getActiveInteriorPrompt();
 
     let nearbyRestaurantPrompt: HudSnapshot['nearbyRestaurantPrompt'] = null;
     if (!this.drivenVehicle && !interiorPrompt) {
@@ -6243,6 +6505,24 @@ export class KtaGameEngine {
         if (sx > 0.02 && sx < 0.98 && sy > 0.02 && sy < 0.98) {
           this.aimTargetScreen = { x: sx, y: sy };
         }
+      }
+    }
+
+    // Where the player's own body sits on screen. A guard standing right in
+    // front of him projects onto his head, and the name chip for that guard was
+    // drawn there too - a red "شرطي" sitting on Kimo's own head, which reads as
+    // a label on the player. The HUD moves the name clear of this box.
+    this.playerScreenBox = null;
+    if (!this.drivenVehicle) {
+      _vec3B.set(px, this.playerY + 1.78, pz).project(this.camera);
+      const headX = _vec3B.x * 0.5 + 0.5;
+      const headY = 0.5 - _vec3B.y * 0.5;
+      _vec3B.set(px, this.playerY + 0.02, pz).project(this.camera);
+      const footY = 0.5 - _vec3B.y * 0.5;
+      const bodyH = footY - headY;
+      if (headY > -0.3 && footY < 1.3 && bodyH > 0.01) {
+        const halfW = bodyH * 0.17;
+        this.playerScreenBox = { left: headX - halfW, right: headX + halfW, top: headY, bottom: footY };
       }
     }
 
@@ -6346,6 +6626,7 @@ export class KtaGameEngine {
       buddyActive: this.buddyActive,
       completedMissionIds: [...this.completedMissionIds],
       activeMission: this.activeMission ? { ...this.activeMission } : null,
+      alarm: this.stealth ? { level: this.stealth.alarm.level, state: this.stealth.alarm.state } : null,
       availableMissionPrompt,
       nearbyRestaurantPrompt,
       interact,
@@ -6355,6 +6636,7 @@ export class KtaGameEngine {
       aimLocked: Boolean(this.aimTarget),
       aimTargetName: this.aimTarget?.label ?? null,
       aimTargetScreen: this.aimTargetScreen,
+      playerScreenBox: this.playerScreenBox,
       isAiming: this.isAimActive(),
       driveCamMode: this.driveCamMode,
       activeCheats: Array.from(this.activeCheats),

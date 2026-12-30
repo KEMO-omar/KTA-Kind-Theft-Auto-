@@ -229,6 +229,7 @@ export class DialogueRunner {
       text: pickText(this.current, this.language),
       via: this.current.via,
       voice: this.current.voice,
+      hold: this.current.hold,
       choices,
       canAdvance: choices.length === 0,
       echo: false,

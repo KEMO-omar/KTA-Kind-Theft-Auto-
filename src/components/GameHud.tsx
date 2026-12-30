@@ -95,6 +95,14 @@ export const GameHud: React.FC<GameHudProps> = ({
     }
   }, []);
 
+  // Landscape phones come in two heights that matter here: 390 and 360.
+  const [shortScreen, setShortScreen] = useState(() => (typeof window !== 'undefined' ? window.innerHeight < 380 : false));
+  useEffect(() => {
+    const onResize = () => setShortScreen(window.innerHeight < 380);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   const t = STRINGS[language];
   const isRtl = language === 'ar';
 
@@ -107,8 +115,42 @@ export const GameHud: React.FC<GameHudProps> = ({
   const TimeIcon = hud.timeOfDay === 'day' ? Sun : hud.timeOfDay === 'night' ? Moon : Sunset;
   const ActiveWeaponIcon = WEAPON_ICONS[hud.activeWeapon];
 
+  // The name of the aimed-at thing goes under the reticle. When the target is
+  // standing right in front of the player, the reticle itself lands on the
+  // player's own body, and the name was drawn there too - a red "شرطي" on
+  // Kimo's head, which reads as his name. If the name would land on him, it
+  // goes above his head instead, where the target's own head is.
+  const aimScreenX = hud.aimTargetScreen?.x ?? 0.5;
+  const aimScreenY = hud.aimTargetScreen?.y ?? 0.5;
+  const aimChip = (() => {
+    if (!hud.aimTargetName) return null;
+    const box = hud.playerScreenBox;
+    const chipHalfW = 0.07;
+    const below = aimScreenY + 0.012;
+    const overPlayer =
+      box !== null &&
+      aimScreenX + chipHalfW > box.left &&
+      aimScreenX - chipHalfW < box.right &&
+      below + 0.05 > box.top &&
+      below < box.bottom;
+    if (overPlayer && box) return { x: aimScreenX, y: box.top - 0.012, above: true };
+    // Near the top of the screen there is no room below either.
+    if (aimScreenY < 0.16) return { x: aimScreenX, y: aimScreenY - 0.012, above: true };
+    return { x: aimScreenX, y: below, above: false };
+  })();
+
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5">
+      {/* The radar, on the physical left edge in both directions: under the
+          stats card, above the movement stick, clear of the right-hand controls
+          whether or not the contextual button is showing. */}
+      <div className="pointer-events-none absolute left-2.5 z-10" style={{ top: shortScreen ? 147 : 150 }}>
+        {/* A 360-tall landscape phone has 67 px between the stats card and the
+            stick, so the map drops to 60 there rather than overlapping the
+            stick. Small and legible in the corner beats full size in the way. */}
+        <MinimapCanvas hud={hud} size={showTouch ? (shortScreen ? 60 : 88) : 132} range={88} />
+      </div>
+
       {hud.damageFlash > 0 && (
         <div
           className="pointer-events-none fixed inset-0 z-0"
@@ -193,12 +235,15 @@ export const GameHud: React.FC<GameHudProps> = ({
             </button>
           </div>
 
-          {/* Top-Left Radar + Contextual Action Prompts Side-by-Side so Bottom-Left stays 100% open for Joystick */}
-          <div className="flex items-start gap-2.5">
-            <div className="shrink-0">
-              <MinimapCanvas hud={hud} size={showTouch ? 88 : 132} range={88} />
-            </div>
-
+          {/* Contextual Action Prompts. The radar used to sit here too, which
+              put it in the same corner as the touch controls: on a landscape
+              phone the aim and interact buttons landed on top of it. It now
+              lives on the physical left edge, under the stats card, where no
+              thumb needs to be. */}
+          {/* On a touch screen the right edge belongs to the buttons: interact,
+              then aim, then the 2x2 grid. The prompt cards keep that much room
+              clear so the contextual button never lands on the objective. */}
+          <div className="flex items-start gap-2.5" style={showTouch ? { paddingRight: 184 } : undefined}>
             <div className="flex flex-col gap-1.5 min-w-0">
               {hud.activeMission && (
                 <div
@@ -240,6 +285,31 @@ export const GameHud: React.FC<GameHudProps> = ({
                       <span className="text-emerald-400">+${hud.activeMission.rewardCash}</span>
                     )}
                   </div>
+                  {/* The alarm lives in the mission card. The card already sits
+                      clear of both thumbs, so the bar inherits that instead of
+                      hunting its own corner and landing on a control. */}
+                  {hud.alarm && hud.alarm.state !== 'calm' && (
+                    <div className="mt-1.5" data-alarm={hud.alarm.state}>
+                      <div className="flex items-center justify-between text-[10px] font-hud mb-0.5">
+                        <span className={hud.alarm.state === 'ringing' ? 'text-red-400' : 'text-amber-300'}>
+                          {hud.alarm.state === 'ringing'
+                            ? language === 'ar' ? 'الإنذار رن' : 'Alarm'
+                            : language === 'ar' ? 'الإنذار بيعد' : 'Alarm counting'}
+                        </span>
+                        <span dir="ltr" className="text-neutral-400 tabular-nums">
+                          {Math.round(hud.alarm.level * 100)}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-neutral-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            hud.alarm.state === 'ringing' ? 'bg-red-500' : 'bg-amber-400'
+                          }`}
+                          style={{ width: `${Math.round(hud.alarm.level * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -272,11 +342,11 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
 
               {hud.insideBuildingName && !hud.inVehicle && (
-                <div className="px-2.5 py-1.5 rounded-lg bg-neutral-950/95 border border-teal-400/50 text-xs font-bold text-teal-300 flex items-center gap-1.5 max-w-[245px]">
-                  <Home className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
-                    {t.insideLabel} {hud.insideBuildingName[language]}
-                  </span>
+                <div className="px-2 py-1 rounded-lg bg-neutral-950/95 border border-teal-400/50 text-[11px] font-bold text-teal-300 flex items-center gap-1.5 max-w-[210px]">
+                  <Home className="w-3 h-3 shrink-0" />
+                  {/* The name only. With the label in front of it the line ran
+                      out of room and cut the building's name in half. */}
+                  <span className="truncate">{hud.insideBuildingName[language]}</span>
                 </div>
               )}
 
@@ -449,12 +519,24 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <line x1="27" y1="17" x2="32" y2="17" stroke="currentColor" strokeWidth="1.5" />
               </svg>
             </div>
-            {hud.aimTargetName && (
-              <span className="absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40">
-                {hud.aimTargetName}
-              </span>
-            )}
           </div>
+          {/* The name of what is locked, on whichever side of the reticle has
+              room. A target near the top of the screen used to have its label
+              drawn off the top edge, which read as a label belonging to
+              nothing; a target right in front of the player had it drawn on
+              the player's own head. */}
+          {aimChip && (
+            <span
+              className="absolute whitespace-nowrap px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40"
+              style={{
+                left: `${aimChip.x * 100}%`,
+                top: `${aimChip.y * 100}%`,
+                transform: `translate(-50%, ${aimChip.above ? '-100%' : '0'})`,
+              }}
+            >
+              {hud.aimTargetName}
+            </span>
+          )}
         </div>
       )}
 

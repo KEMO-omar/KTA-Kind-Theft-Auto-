@@ -140,6 +140,11 @@ export interface HudSnapshot {
   buddyActive: boolean;
   completedMissionIds: string[];
   activeMission: MissionInfo | null;
+  /**
+   * The alarm, while a stealth mission is running: how far it has counted and
+   * whether it has started ringing. Null when no mission is watching.
+   */
+  alarm: { level: number; state: 'calm' | 'counting' | 'ringing' } | null;
   availableMissionPrompt: {
     title: { en: string; ar: string };
     reward: number;
@@ -153,13 +158,19 @@ export interface HudSnapshot {
    * nothing. Held for a moment after the target goes, so it does not flicker
    * as the player walks past a door.
    */
-  interact: { kind: 'lift' | 'shop' | 'food' | 'mission'; label: { en: string; ar: string } } | null;
+  interact: { kind: 'lift' | 'shop' | 'food' | 'mission' | 'file'; label: { en: string; ar: string } } | null;
   nearbyVehiclePrompt: string | null;
   insideBuildingName: { en: string; ar: string } | null;
   interiorPrompt: InteriorInteractPrompt | null;
   aimLocked: boolean;
   aimTargetName: string | null;
   aimTargetScreen: { x: number; y: number } | null;
+  /**
+   * Where the player's own body is on screen, in 0..1 units. A guard standing
+   * right in front of him projects onto his head, and a name chip drawn there
+   * reads as a label on the player instead of on the guard.
+   */
+  playerScreenBox: { left: number; right: number; top: number; bottom: number } | null;
   isAiming: boolean;
   driveCamMode: DriveCameraMode;
   damageFlash: number;
