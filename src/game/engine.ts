@@ -69,6 +69,24 @@ const CAFE_AMBUSH = {
   spreadX: 20,
   spreadZ: 12,
 };
+
+/**
+ * The cafe's apron, its kitchen annex and its two terrace rails, as offsets
+ * from CORNICHE_CAFE.
+ *
+ * These were absolute metres written beside the constant, which is the same
+ * trap as the ambush one level down: the cafe moves, the apron stays behind,
+ * and the player walks to a door with no pavement in front of it. The offsets
+ * are the shape; the constant is the position. Every number below reproduces
+ * the metres the cafe was built to, so this commit changes no pixel.
+ */
+const CAFE_PARTS = {
+  /** The apron: 16 by 15.6 m, stopping 5.5 m west of the cafe's centre. */
+  apron: { minX: -5.5, maxX: 10.5, minZ: -6, maxZ: 9.6 },
+  annex: { dx: 7.5, dz: -2.5 },
+  railEast: { dx: 10.2, dz: 1.8, w: 0.18, d: 15.4 },
+  railBack: { dx: 2.35, dz: -5.9, w: 15.7, d: 0.18 },
+} as const;
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import {
@@ -1864,17 +1882,22 @@ export class KtaGameEngine {
     // and the walk to it are at the same level as the street the player arrives
     // on. Registered as a surface, not just drawn: a player standing on it has
     // his feet at 0.2 instead of sunk to the terrain under it.
-    // The apron's west edge is the imported block's own east wall at x -235.5:
-    // it stops there rather than running under a building that is already
-    // standing, and its south edge meets the connector's pavement at z -10.4.
+    // The apron's west edge is 5.5 m west of the cafe's centre, which at this
+    // position is the imported block's own east wall: it stops there rather
+    // than running under a building that is already standing, and its south
+    // edge meets the connector's pavement.
+    const apronMinX = CX + CAFE_PARTS.apron.minX;
+    const apronMaxX = CX + CAFE_PARTS.apron.maxX;
+    const apronMinZ = CZ + CAFE_PARTS.apron.minZ;
+    const apronMaxZ = CZ + CAFE_PARTS.apron.maxZ;
     const apron = new THREE.Mesh(
-      new THREE.BoxGeometry(16, 0.2, 15.6),
+      new THREE.BoxGeometry(apronMaxX - apronMinX, 0.2, apronMaxZ - apronMinZ),
       new THREE.MeshStandardMaterial({ color: 0x9a9186, roughness: 0.88 }),
     );
-    apron.position.set(-227.5, 0.1, -18.2);
+    apron.position.set((apronMinX + apronMaxX) / 2, 0.1, (apronMinZ + apronMaxZ) / 2);
     apron.receiveShadow = true;
     this.scene.add(apron);
-    registerSurfaceRect({ minX: -235.5, maxX: -219.5, minZ: -26, maxZ: -10.4, y: 0.2 });
+    registerSurfaceRect({ minX: apronMinX, maxX: apronMaxX, minZ: apronMinZ, maxZ: apronMaxZ, y: 0.2 });
 
     const cafe = createEnterableInteriorBuilding({
       id: 'aseela-cafe-corniche',
@@ -1919,8 +1942,8 @@ export class KtaGameEngine {
     // own collider, and no door of its own.
     const annexW = 4.0;
     const annexD = 3.6;
-    const annexX = -222.5;
-    const annexZ = -22.5;
+    const annexX = CX + CAFE_PARTS.annex.dx;
+    const annexZ = CZ + CAFE_PARTS.annex.dz;
     const annex = new THREE.Mesh(
       new THREE.BoxGeometry(annexW, 3.2, annexD),
       new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82 }),
@@ -1952,8 +1975,18 @@ export class KtaGameEngine {
     // East and back only. The west side is the imported block's wall and the
     // south side is the open entrance from the pavement.
     const railRuns: Array<{ x: number; z: number; w: number; d: number }> = [
-      { x: -219.8, z: -18.2, w: 0.18, d: 15.4 },
-      { x: -227.65, z: -25.9, w: 15.7, d: 0.18 },
+      {
+        x: CX + CAFE_PARTS.railEast.dx,
+        z: CZ + CAFE_PARTS.railEast.dz,
+        w: CAFE_PARTS.railEast.w,
+        d: CAFE_PARTS.railEast.d,
+      },
+      {
+        x: CX + CAFE_PARTS.railBack.dx,
+        z: CZ + CAFE_PARTS.railBack.dz,
+        w: CAFE_PARTS.railBack.w,
+        d: CAFE_PARTS.railBack.d,
+      },
     ];
     railRuns.forEach((run) => {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(run.w, 1.0, run.d), railMat);
