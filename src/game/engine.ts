@@ -290,6 +290,9 @@ export class KtaGameEngine {
   private deathX = Number.NaN;
   private deathZ = Number.NaN;
   private playerYaw = 0;
+  // A mission can ask for a closer, tighter camera without touching how the
+  // city or a car follows the player. Null means the built-in behaviour.
+  private cameraProfile: { trail: number; height: number } | null = null;
   // [mission-9] The officer's office: new geometry from `office.ts`, and the
   // furniture's solid parts join the city's collision list.
   private officerOffice: OfficerOffice | null = null;
@@ -1669,6 +1672,15 @@ export class KtaGameEngine {
       soundEngine.stopEngine();
       this.triggerAutoSave();
     }
+  }
+
+  /**
+   * A mission's own camera: a shorter trail and a lower height while it runs,
+   * or null to hand the camera back to the built-in behaviour. Missions set it
+   * on start and clear it when they close, so nothing else changes.
+   */
+  public setCameraProfile(profile: { trail: number; height: number } | null) {
+    this.cameraProfile = profile;
   }
 
   public setLanguage(lang: Language) {
@@ -6082,8 +6094,10 @@ export class KtaGameEngine {
     this.camera.updateProjectionMatrix();
 
     const scaleCamMul = indoors ? 1.0 : 0.6 + 0.4 * this.currentPlayerScale;
-    const dist = (indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4) * scaleCamMul;
-    const height = (indoors ? 1.85 : aiming ? 1.78 : 2.65) * scaleCamMul;
+    // A mission that asked for its own camera gets it, and only while it runs.
+    const profile = this.cameraProfile;
+    const dist = (profile ? profile.trail : indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4) * scaleCamMul;
+    const height = (profile ? profile.height : indoors ? 1.85 : aiming ? 1.78 : 2.65) * scaleCamMul;
     const rightX = Math.cos(this.cameraOrbitYaw);
     const rightZ = -Math.sin(this.cameraOrbitYaw);
     const shoulderOffset = (aiming ? 0.62 : 0.22) * scaleCamMul;
