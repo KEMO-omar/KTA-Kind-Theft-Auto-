@@ -7,7 +7,8 @@ import { PauseMenu } from './components/PauseMenu';
 import { CheatModal } from './components/CheatModal';
 import { DialogueOverlay } from './components/DialogueOverlay';
 import { CinematicOverlay } from './components/CinematicOverlay';
-import { KtaGameEngine } from './game/engine';
+import { LoadingScreen } from './components/LoadingScreen';
+import { KtaGameEngine, type BuildProgress } from './game/engine';
 import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
 
 export function App() {
@@ -18,6 +19,9 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [cheatsOpen, setCheatsOpen] = useState(false);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
+  // The world build, as the engine measures it, until the first playable frame.
+  const [building, setBuilding] = useState(false);
+  const [build, setBuild] = useState<BuildProgress | null>(null);
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<KtaGameEngine | null>(null);
@@ -33,6 +37,10 @@ export function App() {
 
     const initialSave = pendingInitialSaveRef.current;
     pendingInitialSaveRef.current = null;
+
+    // The loading screen goes up with the engine, before it has built anything.
+    setBuild(null);
+    setBuilding(true);
 
     const engine = new KtaGameEngine({
       container: canvasMountRef.current,
@@ -69,6 +77,7 @@ export function App() {
     return () => {
       engine.dispose();
       engineRef.current = null;
+      setBuilding(false);
     };
     // Intentionally keyed only on character/sessionSeed so language toggles do not tear down WebGL
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,6 +86,22 @@ export function App() {
   useEffect(() => {
     engineRef.current?.setLanguage(language);
   }, [language]);
+
+  // The bar reads the engine's own count of finished build steps. Polling is
+  // cheap and keeps the engine free of React callbacks; 120 ms is enough for a
+  // bar that also animates its width.
+  useEffect(() => {
+    if (!building) return;
+    const tick = () => {
+      const next = engineRef.current?.buildProgress();
+      if (!next) return;
+      setBuild(next);
+      if (next.phase === 'ready' || next.phase === 'failed') setBuilding(false);
+    };
+    tick();
+    const id = window.setInterval(tick, 120);
+    return () => window.clearInterval(id);
+  }, [building]);
 
   const handleResume = () => {
     setPaused(false);
@@ -197,6 +222,9 @@ export function App() {
       )}
 
       {/* Mission dialogue: plays over the paused game, owns its own input. */}
+      {/* The build's own screen: over everything, until the first playable frame. */}
+      {building && <LoadingScreen progress={build} language={language} />}
+
       <DialogueOverlay language={language} />
 
       {/* The film in front of a mission: bars, the line, and the control lock. */}

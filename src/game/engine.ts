@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { maybeYield, resetSlice } from './cooperative';
+import { maybeYield, resetSlice, workStepCount } from './cooperative';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -154,6 +154,7 @@ import {
   CHARACTER_LOOKS,
   type CharacterLook,
   loadCharacterModel,
+  prefetchCharacterModel,
 } from './characters';
 import { calculateLevel } from './saveSystem';
 import {
@@ -204,7 +205,7 @@ import { playWeaponFire, playWeaponReload, updateWeaponAnimations } from './weap
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
 import { PlanarReflection } from './reflection';
-import { AdaptiveQuality, createQualityProfile, QualityProfile } from './quality';
+import { AdaptiveQuality, createQualityProfile, isHandheldDevice, QualityProfile } from './quality';
 import { CHEAT_CODES, CheatId, findCheatByInput } from '../data/cheats';
 
 interface VehicleEntity {
@@ -361,15 +362,59 @@ const _cullSphere = new THREE.Sphere(new THREE.Vector3(), 5.5);
 const _projScreenMatrix = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 
+/** Which part of the world build is running, for the loading screen. */
+export type BuildPhase = 'fetch' | 'textures' | 'city' | 'pools' | 'player' | 'shaders' | 'ready' | 'failed';
+
+/** How far the build has got, as the engine actually measures it. */
+export interface BuildProgress {
+  phase: BuildPhase;
+  /** 0-1 through the current phase. */
+  fraction: number;
+  /** 0-1 through the whole build. */
+  overall: number;
+}
+
 export class KtaGameEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private isSoftwareGl: boolean;
+  /** Phone or tablet: the profile that keeps the frame rate above the picture. */
+  public readonly isHandheld: boolean;
   private clock = new THREE.Clock();
   private frameId = 0;
   private disposed = false;
+  /**
+   * The build, as work done rather than time passed.
+   *
+   * The texture and city passes call cooperative.maybeYield() once per step, so
+   * counting those calls counts finished steps. The two totals are read off the
+   * files (65 yields in textures.ts, 350 in city.ts): if either gains or loses
+   * yields the bar finishes early or late, never backwards, and the phase change
+   * still carries it on to the next phase.
+   */
+  private static readonly BUILD_PHASES: Array<{ phase: BuildPhase; weight: number; steps: number }> = [
+    { phase: 'fetch', weight: 0.05, steps: 7 },
+    { phase: 'textures', weight: 0.2, steps: 65 },
+    { phase: 'city', weight: 0.6, steps: 350 },
+    { phase: 'pools', weight: 0.04, steps: 0 },
+    { phase: 'player', weight: 0.08, steps: 0 },
+    { phase: 'shaders', weight: 0.08, steps: 0 },
+  ];
+  private buildPhase: BuildPhase = 'fetch';
+  private prefetchDone = 0;
+  private buildPhaseStart = 0;
+  /** True once the loop is running: work held back for the first frame may start. */
+  private worldReady = false;
+  private pendingNpcModels: Array<{
+    rig: CharacterRig;
+    modelId: CharacterModelId;
+    height: number;
+    ped?: PedEntity;
+    look?: CharacterLook;
+  }> = [];
+  private deferredBuilds: Array<() => void> = [];
   /** The build-failure notice, when the world failed to build. */
   private buildErrorEl: HTMLElement | null = null;
 
@@ -643,7 +688,17 @@ export class KtaGameEngine {
     this.maxHealth = options.character.stats.maxHealth;
     this.health = this.maxHealth;
 
-    this.isSoftwareGl = (() => {
+    this.isHandheld = isHandheldDevice();
+    // ?gl=hardware exercises the desktop/handheld rendering path on a software
+    // renderer, so the measurement harness can see what a phone would get.
+    const forceHardware = (() => {
+      try {
+        return new URLSearchParams(window.location.search).get('gl') === 'hardware';
+      } catch {
+        return false;
+      }
+    })();
+    this.isSoftwareGl = forceHardware ? false : (() => {
       try {
         const probe = document.createElement('canvas').getContext('webgl2');
         if (!probe) return true;
@@ -657,7 +712,7 @@ export class KtaGameEngine {
       }
     })();
 
-    this.quality = createQualityProfile(this.isSoftwareGl);
+    this.quality = createQualityProfile(this.isSoftwareGl, this.isHandheld);
     this.renderScale = this.quality.renderScale;
     setModelDetail(this.quality.modelDetail);
 
@@ -668,19 +723,24 @@ export class KtaGameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    // Cap pixel ratio at 1.5 for locked 60+ FPS on mobile & high-DPI screens
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+    // A phone at devicePixelRatio 3 draws nine times the pixels of one at 1 for
+    // the same picture, and on a handheld that is the whole budget. Handhelds
+    // render at 1; desktops keep the cap they had.
+    this.renderer.setPixelRatio(this.isSoftwareGl || this.isHandheld ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
+    // A handheld draws half the distance: everything past it is hidden by the
+    // fog anyway, and the far plane is what decides how much of the city the
+    // renderer has to consider at all.
     this.camera = new THREE.PerspectiveCamera(
       62,
       (this.container.clientWidth || window.innerWidth) / (this.container.clientHeight || window.innerHeight),
       0.2,
-      480,
+      this.isHandheld ? 260 : 480,
     );
 
     this.sky = new SkySystem(this.renderer);
@@ -690,6 +750,83 @@ export class KtaGameEngine {
     // A rejected build is the one failure the player cannot report and the
     // console cannot show by itself, so it is caught and put on screen.
     void this.buildWorld(options).catch((err: unknown) => this.reportBuildFailure(err));
+  }
+
+  /**
+   * How far the world build has got.
+   *
+   * Read by the loading screen; it reflects finished work, so a slow phone
+   * shows a slow bar rather than a bar on a timer.
+   */
+  public buildProgress(): BuildProgress {
+    if (this.buildPhase === 'ready') return { phase: 'ready', fraction: 1, overall: 1 };
+    const plan = KtaGameEngine.BUILD_PHASES;
+    const idx = plan.findIndex((entry) => entry.phase === this.buildPhase);
+    const entry = plan[idx < 0 ? 0 : idx];
+    const done = entry.phase === 'fetch' ? this.prefetchDone : workStepCount() - this.buildPhaseStart;
+    const fraction = entry.steps > 0 ? Math.min(0.99, Math.max(0, done / entry.steps)) : 0;
+    let overall = 0;
+    for (const phase of plan) {
+      if (phase.phase === entry.phase) break;
+      overall += phase.weight;
+    }
+    return { phase: this.buildPhase, fraction, overall: Math.min(1, overall + entry.weight * fraction) };
+  }
+
+  /**
+   * Download the models the world will need, without parsing them.
+   *
+   * Each finished download counts as a build step, so the loading screen shows
+   * this work instead of hiding it behind the city.
+   */
+  private startCharacterPrefetch() {
+    const look = CHARACTER_LOOKS[this.character.id] ?? CHARACTER_LOOKS.aseela;
+    const ids = new Set<CharacterModelId>([look.modelId, ...KtaGameEngine.NPC_MODEL_IDS]);
+    // Aseela is mission 9's, but her file is small and her scene is a load
+    // screen of its own if it has to fetch then.
+    ids.add('asila');
+    for (const id of ids) {
+      void prefetchCharacterModel(id)
+        .then(() => {
+          this.prefetchDone += 1;
+        })
+        .catch(() => {
+          // A failed download is not a failed build: the loader will try again
+          // when the model is actually needed.
+          this.prefetchDone += 1;
+        });
+    }
+  }
+
+  private beginBuildPhase(phase: BuildPhase) {
+    this.buildPhase = phase;
+    this.buildPhaseStart = workStepCount();
+  }
+
+  /**
+   * Everything that was kept off the critical path, run once the player can see
+   * the world: the interiors nobody is standing in, and the character models for
+   * the street. Nothing here blocks the first frame.
+   */
+  private flushDeferredWork() {
+    if (this.disposed) return;
+    const builds = this.deferredBuilds;
+    this.deferredBuilds = [];
+    for (const run of builds) {
+      try {
+        run();
+      } catch (err) {
+        console.error('[build] deferred world build failed', err);
+      }
+    }
+    // The deferred interiors and the print works added colliders after the
+    // first grid was built.
+    this.rebuildBuildingGrid();
+    const models = this.pendingNpcModels;
+    this.pendingNpcModels = [];
+    for (const queued of models) {
+      this.loadNpcModel(queued.rig, queued.modelId, queued.height, queued.ped, queued.look);
+    }
   }
 
   /**
@@ -735,9 +872,15 @@ export class KtaGameEngine {
     onAutoSave?: (state: SavedGameState) => void;
   }): Promise<void> {
     resetSlice();
+    // The bytes for the cast download while the city is built: the network is
+    // idle through all of it, and the parse still waits for the first frame.
+    this.beginBuildPhase('fetch');
+    this.startCharacterPrefetch();
+    this.beginBuildPhase('textures');
     this.textures = await createCityTextures(this.renderer);
     await maybeYield();
     if (this.disposed) return;
+    this.beginBuildPhase('city');
     this.city = await buildCityWorld(this.scene, this.textures, {
       normalMaps: this.quality.normalMaps,
       decals: this.quality.decals,
@@ -749,6 +892,8 @@ export class KtaGameEngine {
     await maybeYield();
     if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
+    this.rebuildBuildingGrid();
+    this.beginBuildPhase('pools');
     await this.initObjectPools();
     await maybeYield();
 
@@ -839,21 +984,27 @@ export class KtaGameEngine {
         // [plan] The three interiors section 10 specifies: the island wing's
         // shaft and landing, block 87's lobby and corridor, block 95's room.
         // Geometry only; no mission logic moves with them.
-        await maybeYield();
-        const interiors = buildPlanMissionInteriors(this.scene);
-        this.city.buildings.push(...interiors.colliders);
-        this.city.rooftops.push(...interiors.rooftops);
-        this.planMissionSpots = interiors.spots;
-        console.info('[plan] mission interiors', interiors.colliders.length, 'walls');
-
+        //
         // [campaign] The print works on block 72: missions 2, 6 and 7 all stand
         // in this building, so its main door, back door, mezzanine and roof are
         // built here and registered as the same walkable world as the plan's.
-        const printWorks = buildPrintWorks(this.scene);
-        this.city.buildings.push(...printWorks.colliders);
-        this.city.rooftops.push(...printWorks.rooftops);
-        this.printWorksSpots = printWorks.spots;
-        console.info('[campaign] print works', printWorks.colliders.length, 'walls', printWorks.rooftops.length, 'surfaces');
+        //
+        // Neither is needed to reach the first playable frame: nothing reads the
+        // spots, and colliders can join the world later without moving anything
+        // that already exists. Both wait for flushDeferredWork().
+        this.deferredBuilds.push(() => {
+          const interiors = buildPlanMissionInteriors(this.scene);
+          this.city.buildings.push(...interiors.colliders);
+          this.city.rooftops.push(...interiors.rooftops);
+          this.planMissionSpots = interiors.spots;
+          console.info('[plan] mission interiors', interiors.colliders.length, 'walls');
+
+          const printWorks = buildPrintWorks(this.scene);
+          this.city.buildings.push(...printWorks.colliders);
+          this.city.rooftops.push(...printWorks.rooftops);
+          this.printWorksSpots = printWorks.spots;
+          console.info('[campaign] print works', printWorks.colliders.length, 'walls', printWorks.rooftops.length, 'surfaces');
+        });
         // The district's surfaces, in world coordinates, so the player stands on
         // the pavement instead of 18 cm inside it. Values are the heights the
         // strip was built at: pavement and promenade 0.2, carriageway 0.1.
@@ -864,6 +1015,9 @@ export class KtaGameEngine {
         registerSurfaceRect({ minX: -260, maxX: -174, minZ: -7, maxZ: 7, y: 0.1 });
         registerSurfaceRect({ minX: -260, maxX: -174, minZ: -10.4, maxZ: -7, y: 0.2 });
         registerSurfaceRect({ minX: -260, maxX: -174, minZ: 7, maxZ: 10.4, y: 0.2 });
+        // The plan just added colliders to the city: the collision grid has to
+        // be rebuilt before anything queries it again.
+        this.buildingGrid = null;
         console.info('[new-city] built', result.buildings, 'buildings', result.counts);
         // [new-city] The story starts where the player starts. Additive: the old
         // story marker in the old town stays exactly where it is and still
@@ -934,16 +1088,19 @@ export class KtaGameEngine {
       this.applyTimeOfDay(this.timeOfDay);
     }
 
+    this.beginBuildPhase('player');
     this.spawnPlayer();
     this.spawnPartnerCharacter();
     this.spawnBuddyCharacter();
     this.spawnInitialVehicles();
     this.spawnPedestrians();
-    this.spawnAseelaInWard();
+    // Aseela in the hospital bed is mission 9's, not the street's: she is
+    // spawned when that mission starts instead of on the way to the first frame.
     await maybeYield();
     this.bindEvents();
     await maybeYield();
 
+    this.beginBuildPhase('shaders');
     if (!this.isSoftwareGl) {
       // Every program compiled up front: on a phone this is the last long block
       // before play. The parallel-compile path builds them while the thread stays
@@ -951,10 +1108,20 @@ export class KtaGameEngine {
       const compilable = this.renderer as THREE.WebGLRenderer & {
         compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<unknown>;
       };
+      // compile(scene) walks every material in the city in one task. That task
+      // was the longest single block in the build - seconds with no yield in it,
+      // which is exactly what a phone shows as a frozen screen. Compile a few
+      // scene children at a time and hand the thread back between batches.
+      // compileAsync after that only waits: every program it would build has
+      // already been built here.
+      const roots = [...this.scene.children];
+      for (let i = 0; i < roots.length; i += 4) {
+        for (const root of roots.slice(i, i + 4)) this.renderer.compile(root, this.camera);
+        await maybeYield();
+        if (this.disposed) return;
+      }
       if (typeof compilable.compileAsync === 'function') {
         await compilable.compileAsync(this.scene, this.camera);
-      } else {
-        this.renderer.compile(this.scene, this.camera);
       }
     }
 
@@ -970,6 +1137,11 @@ export class KtaGameEngine {
     );
     this.emitHud();
     this.startLoop();
+    // Playable. What was held back starts now, after one painted frame, so the
+    // player is looking at the city while the rest of it arrives.
+    this.worldReady = true;
+    this.buildPhase = 'ready';
+    requestAnimationFrame(() => window.setTimeout(() => this.flushDeferredWork(), 0));
   }
 
   private async initObjectPools() {
@@ -1235,7 +1407,9 @@ export class KtaGameEngine {
     }
 
     this.sunLight.position.copy(this.sunOffset);
-    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+    // The handheld's shorter far plane has to be hidden by haze, or the city
+    // visibly ends at a hard line.
+    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity * (this.isHandheld ? 1.8 : 1));
     this.scene.background = new THREE.Color(fogColor);
 
     this.sky.apply(palette, this.sunDir.set(this.sunOffset.x, this.sunOffset.y, this.sunOffset.z).normalize(), fogColor);
@@ -1382,6 +1556,23 @@ export class KtaGameEngine {
    * hidden underneath as the far LOD and as the fallback if a model cannot load.
    */
   private attachNpcModel(
+    rig: CharacterRig,
+    modelId: CharacterModelId,
+    height = 1.78,
+    ped?: PedEntity,
+    look?: CharacterLook,
+  ) {
+    // Nothing on the street needs a rigged body to reach the first frame, and
+    // the street asks for six models at once. They load behind the player
+    // instead of in front of him; the primitive body is what shows until then.
+    if (!this.worldReady) {
+      this.pendingNpcModels.push({ rig, modelId, height, ped, look });
+      return;
+    }
+    this.loadNpcModel(rig, modelId, height, ped, look);
+  }
+
+  private loadNpcModel(
     rig: CharacterRig,
     modelId: CharacterModelId,
     height = 1.78,
@@ -4862,6 +5053,8 @@ export class KtaGameEngine {
    * which is where the writing puts it.
    */
   private beginMission09() {
+    // The patient in the ward is this mission's, so she arrives with it.
+    this.spawnAseelaInWard();
     this.stealthStage = 'in';
     this.stealthClock = 0;
     this.spottedWarned = false;
@@ -5658,11 +5851,73 @@ export class KtaGameEngine {
     return this.drivenVehicle ? this.drivenVehicle.z : this.playerZ;
   }
 
+  /**
+   * Every building, bucketed by the 24 m squares it covers.
+   *
+   * The old resolve walked all 682 colliders on every call, and it is called
+   * for the player, the traffic and every bullet, every frame. A point query
+   * now touches the handful of buckets its own square has.
+   */
+  private buildingGrid: Map<string, BuildingCollider[]> | null = null;
+  private static readonly GRID_CELL = 24;
+
+  private rebuildBuildingGrid() {
+    if (!this.city) {
+      this.buildingGrid = null;
+      return;
+    }
+    const cell = KtaGameEngine.GRID_CELL;
+    const grid = new Map<string, BuildingCollider[]>();
+    for (const b of this.city.buildings) {
+      const x0 = Math.floor((b.x - b.w / 2) / cell);
+      const x1 = Math.floor((b.x + b.w / 2) / cell);
+      const z0 = Math.floor((b.z - b.d / 2) / cell);
+      const z1 = Math.floor((b.z + b.d / 2) / cell);
+      for (let cx = x0; cx <= x1; cx++) {
+        for (let cz = z0; cz <= z1; cz++) {
+          const key = `${cx},${cz}`;
+          const bucket = grid.get(key);
+          if (bucket) bucket.push(b);
+          else grid.set(key, [b]);
+        }
+      }
+    }
+    this.buildingGrid = grid;
+  }
+
+  /** The buildings a circle of this radius can touch. Linear scan if unbuilt. */
+  private buildingsNear(x: number, z: number, radius: number): BuildingCollider[] {
+    if (!this.buildingGrid) this.rebuildBuildingGrid();
+    const grid = this.buildingGrid;
+    if (!grid) return this.city.buildings;
+    const cell = KtaGameEngine.GRID_CELL;
+    const x0 = Math.floor((x - radius) / cell);
+    const x1 = Math.floor((x + radius) / cell);
+    const z0 = Math.floor((z - radius) / cell);
+    const z1 = Math.floor((z + radius) / cell);
+    const out: BuildingCollider[] = [];
+    const seen = new Set<BuildingCollider>();
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const bucket = grid.get(`${cx},${cz}`);
+        if (!bucket) continue;
+        for (const b of bucket) {
+          if (seen.has(b)) continue;
+          seen.add(b);
+          out.push(b);
+        }
+      }
+    }
+    return out;
+  }
+
   private resolveBuildingCollision(x: number, z: number, radius: number, y = 0): { x: number; z: number; hit: boolean } {
     let rx = x;
     let rz = z;
     let hit = false;
-    for (const b of this.city.buildings) {
+    // The widest collider is under 60 m, so a 3x3 query window around the point
+    // covers everything that can reach it.
+    for (const b of this.buildingsNear(rx, rz, radius + 30)) {
       const roofTop = b.roofY ?? b.h + 0.6;
       // Allow walking/driving cleanly on top of any building roof without side collision push
       if (y >= roofTop - 0.55) continue;

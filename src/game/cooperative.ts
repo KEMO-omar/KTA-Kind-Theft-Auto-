@@ -33,8 +33,23 @@ export function resetSlice(): void {
   sliceStart = typeof performance !== 'undefined' ? performance.now() : 0;
 }
 
+/** How many build steps have been taken, for the loading screen. */
+let workSteps = 0;
+
+/**
+ * Count of maybeYield() calls so far.
+ *
+ * The texture and city passes call maybeYield() once per step they finish, so
+ * this counter is a real count of finished work, not a clock. The engine reads
+ * it to draw progress.
+ */
+export function workStepCount(): number {
+  return workSteps;
+}
+
 /** Yield only if the current slice has used its budget. */
 export async function maybeYield(): Promise<void> {
+  workSteps += 1;
   if (typeof performance === 'undefined') return;
   if (performance.now() - sliceStart < SLICE_MS) return;
   await yieldToMain();

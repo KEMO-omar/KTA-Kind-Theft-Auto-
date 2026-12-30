@@ -340,7 +340,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {hud.availableMissionPrompt.title[language]}
                     {hud.availableMissionPrompt.reward > 0 ? ` · +$${hud.availableMissionPrompt.reward}` : ''}
                   </div>
-                  <div className="text-[11px] text-neutral-200">{t.startMissionHint}</div>
+                  <div className="text-[11px] text-neutral-200">
+                    {/* A mission that pays puts "· +$900" at the end of the
+                        title, which separated the two lines. One that pays
+                        nothing left the title running straight into this hint,
+                        so the separator is supplied here instead. */}
+                    {hud.availableMissionPrompt.reward > 0 ? null : <span className="text-neutral-500">· </span>}
+                    {t.startMissionHint}
+                  </div>
                 </button>
               )}
 

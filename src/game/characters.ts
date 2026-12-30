@@ -138,10 +138,67 @@ function queueCharacterLoad<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * Bytes only: start the download now, parse it later.
+ *
+ * A GLB is 1.4 MB and its parse is main-thread work, but the download is not.
+ * Fetching during the city build costs nothing the player can feel, and the
+ * parse then happens after the first frame from memory instead of after a
+ * round trip. loadCharacterModel() uses whatever this left behind.
+ */
+const prefetched = new Map<CharacterModelId, Promise<ArrayBuffer>>();
+
+export function prefetchCharacterModel(id: CharacterModelId): Promise<ArrayBuffer> {
+  const hit = prefetched.get(id);
+  if (hit) return hit;
+  const run = fetch(MODEL_URLS[id]).then((res) => {
+    if (!res.ok) throw new Error(`model ${id}: HTTP ${res.status}`);
+    return res.arrayBuffer();
+  });
+  prefetched.set(id, run);
+  return run;
+}
+
+function parseBuffer(buffer: ArrayBuffer): Promise<LoadedModel> {
+  return new Promise<LoadedModel>((resolve, reject) => {
+    loader.parse(
+      buffer,
+      '',
+      (gltf) => {
+        const scene = gltf.scene as THREE.Group;
+        scene.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            const mat = mesh.material as THREE.MeshStandardMaterial;
+            if (mat) {
+              mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
+              mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
+            }
+          }
+        });
+        resolve({ scene, clips: gltf.animations ?? [], height: measureHeight(scene) });
+      },
+      (err) => reject(err),
+    );
+  });
+}
+
 export function loadCharacterModel(id: CharacterModelId): Promise<LoadedModel> {
   const hit = cache.get(id);
   if (hit) return hit;
   const promise = queueCharacterLoad(async () => {
+    // Already in memory from the boot prefetch: parse it, no round trip.
+    const ready = prefetched.get(id);
+    if (ready) {
+      try {
+        return await parseBuffer(await ready);
+      } catch {
+        prefetched.delete(id);
+      }
+    }
     const gltf = await loader.loadAsync(MODEL_URLS[id]);
     const scene = gltf.scene as THREE.Group;
     scene.traverse((o) => {

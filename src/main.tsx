@@ -8,3 +8,7 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// The app has taken over the screen: the pre-script splash in index.html has
+// done its job and must not sit on top of the intro or the loading screen.
+document.getElementById('boot')?.remove();
