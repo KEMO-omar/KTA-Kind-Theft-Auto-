@@ -13,6 +13,19 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 export type CharacterModelId =
   | 'kimo'
   | 'asila'
+  | 'abqarino'
+  | 'mostashar'
+  | 'rafai'
+  | 'tamer'
+  | 'hag'
+  | 'baqal'
+  | 'shopowner'
+  | 'guard1'
+  | 'guard2'
+  | 'bawab'
+  | 'batgy1'
+  | 'batgy2'
+  | 'batgy3'
   | 'ped_female_worker'
   | 'char_bouncer'
   | 'char_bruiser'
@@ -66,6 +79,19 @@ const BASE = import.meta.env.BASE_URL || '/';
 const MODEL_URLS: Record<CharacterModelId, string> = {
   kimo: `${BASE}models/kimo.glb`,
   asila: `${BASE}models/asila.glb`,
+  abqarino: `${BASE}models/abqarino.glb`,
+  mostashar: `${BASE}models/mostashar.glb`,
+  rafai: `${BASE}models/rafai.glb`,
+  tamer: `${BASE}models/tamer.glb`,
+  hag: `${BASE}models/hag.glb`,
+  baqal: `${BASE}models/baqal.glb`,
+  shopowner: `${BASE}models/shopowner.glb`,
+  guard1: `${BASE}models/guard1.glb`,
+  guard2: `${BASE}models/guard2.glb`,
+  bawab: `${BASE}models/bawab.glb`,
+  batgy1: `${BASE}models/batgy1.glb`,
+  batgy2: `${BASE}models/batgy2.glb`,
+  batgy3: `${BASE}models/batgy3.glb`,
   ped_female_worker: `${BASE}models/ped_female_worker.glb`,
   char_bouncer: `${BASE}models/char_bouncer.glb`,
   char_bruiser: `${BASE}models/char_bruiser.glb`,
@@ -405,64 +431,16 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
     // than over the eyes. The bone matcher below is fixed, so a future prop only
     // needs its offsets tuned for this skull.
   },
-  abqarino: {
-    modelId: 'ped_casual',
-    height: 1.85,
-    tints: { Red_Dark: 0x8a8a8c, LightBrown: 0x2c2c2c, White: 0xd5d5d5 },
-    build: [0.92, 1.03, 0.92],
-  },
-  aseela: { modelId: 'asila', height: 1.8 },
+  abqarino: { modelId: 'abqarino', height: 1.802 },
+  aseela: { modelId: 'asila', height: 1.657 },
   tarek: { modelId: 'char_bouncer', height: 1.82 },
   // Tamer El-Gayyar: heavy, wide, bald, navy sweater, white shmagh on one
   // shoulder, dark jeans, silver watch.
-  tamer: {
-    modelId: 'ped_casual',
-    height: 1.79,
-    build: [1.34, 0.96, 1.3],
-    tints: {
-      Red_Dark: 0x232833,
-      LightBlue: 0x2b3138,
-      White: 0xcfccc2,
-      Hair: 0xbe8757,
-      Skin: 0xbe8757,
-      Skin_Darker: 0xb37f52,
-      Eyebrows: 0x17120f,
-      LightBrown: 0x3a3f47,
-    },
-    bald: true,
-    props: { moustache: 0x241f1c, eyes: 0x17120f, watch: 0xc9ccd2, shmagh: 0xeceae2 },
-  },
+  tamer: { modelId: 'tamer', height: 1.737 },
   // Master Refa'i El-Desouki: older, heavy, suit and tie, big moustache.
-  refai: {
-    modelId: 'char_bouncer',
-    height: 1.76,
-    build: [1.26, 0.97, 1.22],
-    tints: {
-      Suit: 0x4a3a2e,
-      White: 0xe4e1d8,
-      Tie: 0x4a2b2b,
-      Black: 0x141414,
-      Hair: 0x8f8d88,
-      Skin: 0xb88153,
-      Eyebrows: 0x6f6d68,
-    },
-    props: { moustache: 0x241f1c },
-  },
+  refai: { modelId: 'rafai', height: 1.756 },
   // His Excellency the Counsellor: older, white hair, suit and glasses.
-  mostashar: {
-    modelId: 'char_bouncer',
-    height: 1.78,
-    tints: {
-      Suit: 0x2b2e34,
-      White: 0xe8e6df,
-      Tie: 0x33363c,
-      Black: 0x15171b,
-      Hair: 0xdedcd4,
-      Skin: 0xc08f66,
-      Eyebrows: 0xcfcdc6,
-    },
-    props: { moustache: 0x8d8a84, eyes: 0x6f6a62, glasses: 0x2b3038 },
-  },
+  mostashar: { modelId: 'mostashar', height: 1.816 },
   // Bilal: he speaks in mission 9 and leads the gang in mission 7. His face was
   // cancelled, so this is a temporary stand-in body - an ordinary man - until
   // Kimo decides what he looks like. Nothing here is his final design.
