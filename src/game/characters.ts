@@ -393,6 +393,52 @@ export function attachInstanceToRig(
   });
   instance.setPrimitiveVisible = (visible: boolean) => hidden.forEach((m) => (m.visible = visible));
   rigGroup.add(instance.root);
+  if (weaponMount) attachWeaponMountToHand(weaponMount, instance.root);
+}
+
+/**
+ * Bones that hold a weapon, by rig family: our cast rigs name it hand_r, the
+ * Quaternius pedestrian rigs Wrist.R. A rig with none of these keeps its weapon
+ * on the primitive arm, which is where it used to live for every rig.
+ */
+const WEAPON_HAND_BONES = ['hand_r', 'Wrist.R', 'WristR', 'RightHand', 'wrist_r', 'hand.R'] as const;
+
+/**
+ * Where the weapon sits in the palm, in metres relative to the hand bone, and how
+ * it turns to point along the hand. Authored for a rig whose hand bone points
+ * down the forearm with +Z; every model we ship shares that convention.
+ */
+export const WEAPON_HAND_OFFSET = {
+  position: [0, 0.02, 0.03] as [number, number, number],
+  rotation: [-Math.PI / 2, 0, 0] as [number, number, number],
+};
+
+/**
+ * Re-parent a rig's weapon mount from the hidden primitive arm onto the visible
+ * model's right hand, so the weapon follows the animated hand instead of the
+ * code-driven placeholder limb.
+ *
+ * The mount's scale is compensated for the bone's world scale: the pedestrian
+ * rigs carry a 100x bone scale, so anything parented to them without this comes
+ * out a hundred times too big. Offsets are given in metres and divided by the
+ * same factor, so a rig's internal units never leak into the numbers.
+ */
+export function attachWeaponMountToHand(
+  weaponMount: THREE.Object3D,
+  modelRoot: THREE.Object3D,
+  offset: { position: [number, number, number]; rotation: [number, number, number] } = WEAPON_HAND_OFFSET,
+): boolean {
+  const hand = boneNamed(modelRoot, ...WEAPON_HAND_BONES);
+  if (!hand) return false;
+  modelRoot.updateWorldMatrix(true, true);
+  const worldScale = new THREE.Vector3();
+  hand.getWorldScale(worldScale);
+  const unit = Math.max(1e-6, Math.abs(worldScale.x));
+  hand.add(weaponMount);
+  weaponMount.position.set(offset.position[0] / unit, offset.position[1] / unit, offset.position[2] / unit);
+  weaponMount.rotation.set(offset.rotation[0], offset.rotation[1], offset.rotation[2]);
+  weaponMount.scale.setScalar(1 / unit);
+  return true;
 }
 
 /**

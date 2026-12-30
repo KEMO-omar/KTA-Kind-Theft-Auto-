@@ -5868,6 +5868,10 @@ export class KtaGameEngine {
         aiming ? -1.42 : -0.22 + idleBreath,
         0.2,
       );
+      // A standing player still has a mixer to advance: without this the model
+      // freezes on whatever frame it stopped on, so the idle never breathes and
+      // the aim pose is set but never plays.
+      this.heroCharacter?.update(dt, 0);
     }
 
     const groundY = this.getSupportingSurfaceY(this.playerX, this.playerZ, this.playerY, 1.35);
