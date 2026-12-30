@@ -77,6 +77,7 @@ const views: Record<string, { pos: [number, number, number]; look: [number, numb
   office3: { pos: [4.5, 1.7, -7.1], look: [3.4, 2.3, -8.7] },
   left3: { pos: [-3.9, 1.7, 5.4], look: [-5.6, 1.2, 2.4] },
   exitv: { pos: [-1.9, 1.75, -4.6], look: [-2.0, 2.4, 1.2] },
+  interro4: { pos: [-5.0, 1.6, -6.2], look: [-9.9, 1.6, -5.9] },
   plan: { pos: [0.01, 20.5, 0.01], look: [0, 0, 0] },
 };
 const v = views[view] ?? views.door;

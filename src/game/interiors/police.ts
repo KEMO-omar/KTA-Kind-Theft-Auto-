@@ -90,6 +90,10 @@ export function buildPolicePlan(ctx: PoliceFitOutCtx): void {
   const ceilMat = new THREE.MeshStandardMaterial({ color: 0xe8e6e1, roughness: 0.97 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.42, metalness: 0.65 });
   const floorMat = new THREE.MeshStandardMaterial({ color: 0x5f5546, roughness: 0.26, metalness: 0.2 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.45, metalness: 0.6 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: BRASS, roughness: 0.28, metalness: 0.9 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1efe8, roughness: 0.6 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.6 });
 
   const wall = (x: number, z: number, w: number, d: number, h: number, mat = wallMat) => {
     b.box(mat, w, h, d, x, h / 2, z);
@@ -197,6 +201,14 @@ export function buildPolicePlan(ctx: PoliceFitOutCtx): void {
   for (const x of [C.x0 + T / 2 + 0.005, C.x1 - T / 2 - 0.005]) {
     b.box(bandMat, 0.01, 0.12, C.z1 - C.z0, x, 1.06, (C.z0 + C.z1) / 2);
   }
+  // A chair in the corridor, outside the far rooms.
+  b.box(new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.6 }), 0.42, 0.05, 0.42, C.x1 - 0.4, 0.45, -5.5);
+  b.box(darkSteel, 0.04, 0.42, 0.04, C.x1 - 0.6, 0.22, -5.7);
+  b.box(darkSteel, 0.04, 0.42, 0.04, C.x1 - 0.2, 0.22, -5.7);
+  b.box(darkSteel, 0.04, 0.42, 0.04, C.x1 - 0.6, 0.22, -5.3);
+  b.box(darkSteel, 0.04, 0.42, 0.04, C.x1 - 0.2, 0.22, -5.3);
+  b.box(darkSteel, 0.05, 0.5, 0.42, C.x1 - 0.16, 0.72, -5.5);
+
   // Back wall: fire hose cabinet, a bench, and a clock.
   const benchWood = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.6 });
   const hoseMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5, metalness: 0.2 });
@@ -624,6 +636,10 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   b.cyl(glassMat, 0.17, 0.17, 0.44, 14, lx + 0.26, 1.22, 5.7);
   ctx.collider(lx + 0.26, 5.7, 0.44, 0.42, 1.4);
 
+  // Split AC unit high on the left wall.
+  b.box(whiteMat, 0.26, 0.62, 1.15, lx + 0.16, 3.05, 5.0);
+  for (let av = 0; av < 5; av += 1) b.box(steelMat, 0.02, 0.05, 1.0, lx + 0.3, 2.84 + av * 0.06, 5.0);
+
   // Clock, extinguisher, plants.
   const clock = new THREE.Mesh(new THREE.CircleGeometry(0.21, 24), new THREE.MeshBasicMaterial({ map: makeClockTexture() }));
   clock.position.set(lx + 0.02, 3.15, 3.9);
@@ -822,6 +838,7 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.3, metalness: 0.85 });
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.7 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.6 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1efe8, roughness: 0.6 });
   const stripMat = new THREE.MeshStandardMaterial({ color: 0xf7f3e7, emissive: 0xfff2d2, emissiveIntensity: 1.0, roughness: 0.5 });
   const brassMat = new THREE.MeshStandardMaterial({ color: BRASS, roughness: 0.28, metalness: 0.9 });
 
@@ -944,6 +961,11 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   b.box(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 }), 0.02, 0.2, 0.07, ax0 + 0.16, 1.6, -3.5);
   b.box(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 }), 0.02, 0.07, 0.2, ax0 + 0.16, 1.6, -3.5);
 
+  // Mop and bucket in the corner.
+  b.cyl(darkSteel, 0.17, 0.15, 0.34, 12, cx0 + 0.45, 0.17, -1.55);
+  b.cyl(brassMat, 0.02, 0.02, 1.3, 8, cx0 + 0.45, 0.85, -1.55, { z: 0.14 });
+  b.box(whiteMat, 0.16, 0.08, 0.14, cx0 + 0.54, 1.45, -1.55);
+
   // Duty board in the cells room, on the corridor-side wall.
   const duty = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), new THREE.MeshBasicMaterial({ map: makeNoticeBoardTexture() }));
   duty.position.set(cx1 - 0.035, 2.05, -1.7);
@@ -966,6 +988,14 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
     b.box(steelMat, 0.02, 0.16, 0.02, ax0 + 0.06, 1.36, -2.74 + k * 0.22);
     b.box(brassMat, 0.03, 0.06, 0.04, ax0 + 0.06, 1.24, -2.74 + k * 0.22);
   }
+
+  // Steel weapon safe against the corridor-side wall.
+  b.box(darkSteel, 0.75, 1.7, 0.62, ax0 + 0.55, 0.85, -1.75);
+  b.box(steelMat, 0.03, 1.5, 0.26, ax0 + 0.93, 0.9, -1.62);
+  b.box(steelMat, 0.03, 1.5, 0.26, ax0 + 0.93, 0.9, -1.88);
+  b.cyl(steelMat, 0.08, 0.08, 0.05, 14, ax0 + 0.96, 1.0, -1.75, { z: Math.PI / 2 });
+  b.box(brassMat, 0.04, 0.28, 0.04, ax0 + 0.95, 1.0, -1.55);
+  ctx.collider(ax0 + 0.55, -1.75, 0.8, 0.66, 1.7);
 
   // --- Interrogation room, far left ---------------------------------------
   shell(cx0, cx1, -8.8, -5.2, -1);
@@ -990,6 +1020,15 @@ export function buildPoliceRooms(ctx: PoliceFitOutCtx): void {
   // One-way mirror on the far wall.
   b.box(new THREE.MeshPhysicalMaterial({ color: 0x1b2733, roughness: 0.05, metalness: 0.9 }), 0.06, 1.1, 2.4, cx0 + 0.2, 1.9, -7.0);
   b.box(steelMat, 0.06, 1.22, 2.52, cx0 + 0.16, 1.9, -7.0);
+
+  // Intercom beside the mirror, and the room's plate inside the door.
+  b.box(darkSteel, 0.06, 0.16, 0.22, cx0 + 0.2, 1.45, -5.62);
+  b.box(steelMat, 0.02, 0.1, 0.14, cx0 + 0.24, 1.45, -5.62);
+  const irPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.28), new THREE.MeshBasicMaterial({ map: makePlateTexture('غرفة التحقيق') }));
+  irPlate.position.set(cx1 - 0.035, 2.5, -6.4);
+  irPlate.rotation.y = -Math.PI / 2;
+  ctx.group.add(irPlate);
+  b.box(woodMat, 0.03, 0.34, 0.88, cx1 - 0.015, 2.5, -6.4);
 
   // Corner camera, watching the table.
   b.box(darkSteel, 0.16, 0.16, 0.16, cx1 - 0.2, H - 0.22, -5.45);
