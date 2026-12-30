@@ -18,6 +18,11 @@ import type { BuildingCollider, RooftopSurface } from '../city';
  */
 
 const WALL = 0xe9d7bc;
+// A roof has to read as a roof from above. These interiors used to be closed
+// with a slab in the wall colour, so from a rooftop they were pale plates the
+// same colour as the walls under them, with no edge and no parapet, and they
+// read as panels hanging in the air. Darker than the walls, with a lip.
+const ROOF = 0x8a8073;
 const FLOOR = 0x9a9384;
 const DOOR = 0x3f2d1e;
 const BED = 0xd6d3ca;
@@ -47,6 +52,7 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
   const rooftops: RooftopSurface[] = [];
 
   const wallMat = new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.88 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: ROOF, roughness: 0.95 });
   const floorMat = new THREE.MeshStandardMaterial({ color: FLOOR, roughness: 0.92 });
   const doorMat = new THREE.MeshStandardMaterial({ color: DOOR, roughness: 0.8 });
 
@@ -68,6 +74,30 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
     mesh.receiveShadow = true;
     group.add(mesh);
     colliders.push({ x: cx, z: cz, w, d, h: base + h });
+  };
+
+  /**
+   * Close a room with a roof instead of a ceiling: a roof-coloured slab inset by
+   * the wall thickness, and a parapet lip standing 0.35 m proud of it in the wall
+   * colour, so the edge of the roof is visible from above and from the street.
+   */
+  const addRoof = (cx: number, cz: number, w: number, d: number, top: number) => {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), roofMat);
+    slab.position.set(cx, top - 0.15, cz);
+    slab.receiveShadow = true;
+    group.add(slab);
+    const lipH = 0.35;
+    const lipW = 0.3;
+    const lip = (lx: number, lz: number, lw: number, ld: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(lw, lipH, ld), wallMat);
+      mesh.position.set(lx, top + lipH / 2, lz);
+      mesh.castShadow = true;
+      group.add(mesh);
+    };
+    lip(cx, cz - d / 2 + lipW / 2, w, lipW);
+    lip(cx, cz + d / 2 - lipW / 2, w, lipW);
+    lip(cx - w / 2 + lipW / 2, cz, lipW, d);
+    lip(cx + w / 2 - lipW / 2, cz, lipW, d);
   };
 
   // West wall in two pieces, leaving the door gap.
@@ -127,9 +157,7 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
   const lockerBox = new THREE.Mesh(new THREE.BoxGeometry(locker, 2.1, 0.7), doorMat);
   lockerBox.position.set(corridorX + 3.2, 1.55, b87.z - b87D / 2 + wall + lobby + corridor - 1);
   group.add(lockerBox);
-  const b87Ceiling = new THREE.Mesh(new THREE.BoxGeometry(b87W - wall * 2, 0.3, b87D - wall * 2), wallMat);
-  b87Ceiling.position.set(b87.x, b87H - 0.15, b87.z);
-  group.add(b87Ceiling);
+  addRoof(b87.x, b87.z, b87W, b87D, b87H + 0.5);
   rooftops.push({ x: b87.x, z: b87.z, w: b87W, d: b87D, y: b87H + 0.5 });
 
   // --- 3. block 95, mission 12: the room with its bed, 0.98 m across.
@@ -151,9 +179,7 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
   bed.position.set(b95.x, 0.78, b95.z);
   bed.castShadow = true;
   group.add(bed);
-  const b95Ceiling = new THREE.Mesh(new THREE.BoxGeometry(b95W - wall * 2, 0.3, b95D - wall * 2), wallMat);
-  b95Ceiling.position.set(b95.x, b95H - 0.15, b95.z);
-  group.add(b95Ceiling);
+  addRoof(b95.x, b95.z, b95W, b95D, b95H + 0.5);
   rooftops.push({ x: b95.x, z: b95.z, w: b95W, d: b95D, y: b95H + 0.5 });
 
   scene.add(group);
