@@ -2965,8 +2965,8 @@ export function buildCityWorld(
       id: 'name-in-file',
       title: { en: 'A Name in a File', ar: 'اسم في ملف' },
       description: {
-        en: 'Meet the officer outside Metro Police HQ.',
-        ar: 'قابل المأمور قدام مقر قيادة الشرطة.',
+        en: "Get into the officer's office at Metro Police HQ, after dark.",
+        ar: 'ادخل مكتب المأمور في مقر قيادة الشرطة بالليل.',
       },
       x: -28,
       z: 76,
