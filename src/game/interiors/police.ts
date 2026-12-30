@@ -662,6 +662,15 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   mat.rotation.x = -Math.PI / 2;
   mat.position.set(0, 0.145, frontZ - 0.85);
   ctx.group.add(mat);
+  // The eagle printed on the mat, the way the concept has it.
+  const matEmblem = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 1.1),
+    new THREE.MeshBasicMaterial({ map: loadTex('/tex/police-emblem.png'), transparent: true, alphaTest: 0.35, depthWrite: false, opacity: 0.55 }),
+  );
+  matEmblem.rotation.x = -Math.PI / 2;
+  matEmblem.rotation.z = Math.PI;
+  matEmblem.position.set(0, 0.152, frontZ - 0.85);
+  ctx.group.add(matEmblem);
   const matRing = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 1.25), new THREE.MeshStandardMaterial({ color: 0x22304a, roughness: 0.95 }));
   matRing.rotation.x = -Math.PI / 2;
   matRing.position.set(0, 0.146, frontZ - 0.85);
