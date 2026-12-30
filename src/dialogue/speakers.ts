@@ -48,6 +48,7 @@ export const SPEAKERS: Record<SpeakerId, SpeakerStyle> = {
   mostashar: storySpeaker('mostashar'),
   selim: storySpeaker('selim'),
   bilal: storySpeaker('bilal'),
+  grocer: storySpeaker('grocer'),
   scene: {
     id: 'scene',
     name: { ar: 'المشهد', en: 'Scene' },

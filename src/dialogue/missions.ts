@@ -11,11 +11,12 @@
  */
 
 import type { CampaignContext, CampaignGameplay, CampaignMission } from '../data/campaignMission';
+import type { ScriptLine } from '../data/voiceLines';
 import { MISSION_9_DIALOGUE } from './scripts/mission09NameInFile';
 import { MISSION_10_DIALOGUE } from './scripts/mission10TowerKeeper';
 import { MISSION_11_DIALOGUE } from './scripts/mission11HajSelim';
 import { MISSION_12_DIALOGUE } from './scripts/mission12SecondPulse';
-import type { DialogueScript, Flags } from './types';
+import type { DialogueScript, Flags, SpeakerId } from './types';
 
 /** Every scene in the game, by script id. */
 export const DIALOGUE_SCRIPTS: Record<string, DialogueScript> = {
@@ -58,6 +59,33 @@ export const MISSION_PREREQUISITE: Record<string, string> = {
   'haj-selim': 'tower-keeper',
   'second-pulse': 'haj-selim',
 };
+
+/**
+ * A script for a mission that has lines but no hand-written scene.
+ *
+ * Missions 9-12 have a DialogueScript each and play in the dialogue runner.
+ * The campaign missions that arrived later carry plain ScriptLine arrays, and
+ * without this they fell through to the flat subtitle path: no overlay, no
+ * paused world, and a scene the player cannot advance. The lines are the
+ * mission's own, in its own order; nothing is added.
+ */
+export function scriptFromLines(
+  missionId: string,
+  mission: CampaignMission | null,
+  lines: readonly ScriptLine[],
+): DialogueScript | null {
+  if (lines.length === 0) return null;
+  return {
+    id: `${missionId}-scene`,
+    missionId,
+    title: mission?.title ?? { ar: missionId, en: missionId },
+    nodes: lines.map((line) => ({
+      who: line.speaker as SpeakerId,
+      ar: line.text,
+      voice: line.voice?.line,
+    })),
+  };
+}
 
 export function missionIsUnlocked(missionId: string, completed: readonly string[]): boolean {
   const needed = MISSION_PREREQUISITE[missionId];
