@@ -74,6 +74,30 @@ const LAWN_HALF = 19;
 const onLawn = (x: number, z: number) =>
   Math.abs(x - PARK_X) <= LAWN_HALF && Math.abs(z - PARK_Z) <= LAWN_HALF;
 export const groundTopAt = (x: number, z: number) => (onLawn(x, z) ? LAWN_TOP : PAVEMENT_TOP);
+
+// The surface the city actually draws at a point. groundTopAt answers "what do
+// props sit on" and treats the whole mainland as pavement; this knows the
+// carriageway is cut below the block pads, and that the island's sand, lawn and
+// asphalt are three different heights. Vehicles, pedestrians and the player read
+// this one, so a surface added here is right everywhere instead of only where
+// someone remembered to update a second table.
+export const PAD_TOP = PAVEMENT_TOP; // block pad: 0.24 thick, laid at 0.08
+export const ISLAND_LAWN_TOP = 0.16; // lawn plate: 0.2 thick, laid at 0.06
+export const ISLAND_SAND_TOP = 0.1; // sand plate: 0.4 thick, laid at -0.1
+export const ISLAND_ROAD_TOP = 0.19; // island asphalt: 0.14 thick, laid at 0.12
+const BLOCK_HALF = 22;
+export const surfaceTopAt = (x: number, z: number): number => {
+  if (x >= ISLAND_BOUNDS.minX && x <= ISLAND_BOUNDS.maxX && z >= ISLAND_BOUNDS.minZ && z <= ISLAND_BOUNDS.maxZ) {
+    if (Math.abs(x - 264) <= 6 && Math.abs(z) <= 117) return ISLAND_ROAD_TOP;
+    if (Math.abs(x - 276) <= 28 && Math.abs(z) <= 123) return ISLAND_LAWN_TOP;
+    return ISLAND_SAND_TOP;
+  }
+  if (onLawn(x, z)) return LAWN_TOP;
+  const onBlock =
+    BLOCK_CENTERS.some((bx) => Math.abs(x - bx) <= BLOCK_HALF) &&
+    BLOCK_CENTERS.some((bz) => Math.abs(z - bz) <= BLOCK_HALF);
+  return onBlock ? PAD_TOP : ROAD_SURFACE_Y;
+};
 export const WORLD_LIMIT = 188;
 export const WORLD_MIN_X = -188;
 export const WORLD_MAX_X = 310;

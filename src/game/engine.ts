@@ -22,6 +22,7 @@ import {
   ISLAND_BOUNDS,
   MAINLAND_SHORE_X,
   ROAD_CENTERS,
+  surfaceTopAt,
   TOWER_LIFT,
   WORLD_LIMIT,
   WORLD_LIMIT_Z,
@@ -4039,12 +4040,11 @@ export class KtaGameEngine {
   }
 
   private getSupportingSurfaceY(x: number, z: number, currentY: number, stepLimit = 1.25): number {
-    const onIsland =
-      x >= ISLAND_BOUNDS.minX &&
-      x <= ISLAND_BOUNDS.maxX &&
-      z >= ISLAND_BOUNDS.minZ &&
-      z <= ISLAND_BOUNDS.maxZ;
-    let baseY = onIsland ? 0.16 : 0;
+    // Ask the city what it draws here instead of keeping a second copy of the
+    // heights. The old copy said 0 on the mainland and 0.16 on the island, so
+    // every vehicle and pedestrian on a block stood 20 cm inside the pavement
+    // and everything on the park lawn stood 28 cm inside the grass.
+    let baseY = surfaceTopAt(x, z);
     if (this.currentInterior && currentY < 2.2) {
       baseY = Math.max(baseY, 0.34);
     }
