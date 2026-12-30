@@ -33,6 +33,27 @@ const NEW_CITY_ORIGIN = { x: -260, z: 0 };
 const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
 
 /**
+ * The district's own channel, in world metres: from its seawall out to its far
+ * bank, along the length of its Corniche.
+ *
+ * It is water, and the player's box now reaches it on both flanks, so the
+ * deep-water rule has to know about it or the player can walk out over it from
+ * either end of the run. It is temporary: the plan puts land here, and stage
+ * two lays that ground down.
+ */
+const NEW_CITY_SEA = (() => {
+  const lines = cornicheLines();
+  const near = NEW_CITY_TO_WORLD(0, lines.seawallZ).x;
+  const far = NEW_CITY_TO_WORLD(0, lines.waterFarZ).x;
+  return {
+    minX: Math.min(near, far),
+    maxX: Math.max(near, far),
+    minZ: CORNICHE.fromX,
+    maxZ: CORNICHE.toX,
+  };
+})();
+
+/**
  * [new-city] Aseela's café on the Corniche, and the spot chapter 1 sends the
  * player to.
  *
@@ -57,6 +78,7 @@ import {
   BLOCK_CENTERS,
   buildCityWorld,
   BuiltCity,
+  CITY_BOUNDS,
   ISLAND_BOUNDS,
   MAINLAND_SHORE_X,
   ROAD_CENTERS,
@@ -68,6 +90,7 @@ import {
   WORLD_MAX_X,
   WORLD_MIN_X,
 } from './city';
+import { CORNICHE, cornicheLines } from './newCity/layout';
 import { applyEdgeWear } from './materials';
 import { VoicePlayer, type VoiceCharacterId } from './voices';
 
@@ -3482,8 +3505,11 @@ export class KtaGameEngine {
     for (let i = activeCruisers.length; i < neededCruisers; i++) {
       const angle = (i / Math.max(1, neededCruisers)) * Math.PI * 2 + 0.45;
       const dist = 48 + (i % 3) * 14;
-      const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * dist, WORLD_MIN_X + 12, MAINLAND_SHORE_X - 12);
-      const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * dist, -WORLD_LIMIT_Z + 12, WORLD_LIMIT_Z - 12);
+      // Placed inside the built city, not the player's box: the box is 300 m
+      // wider than the streets, and a cruiser spawned against it would land on
+      // empty ground and drive at nothing.
+      const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * dist, CITY_BOUNDS.minX + 12, CITY_BOUNDS.maxX - 12);
+      const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * dist, CITY_BOUNDS.minZ + 12, CITY_BOUNDS.maxZ - 12);
       const col = this.resolveBuildingCollision(sx, sz, 2.0);
       this.createVehicle(`cop-${Date.now()}-${i}`, 'police', 0x0f172a, col.x, col.z, Math.atan2(px - col.x, pz - col.z), false);
     }
@@ -3494,8 +3520,8 @@ export class KtaGameEngine {
       const neededTanks = 2;
       for (let i = activeTanks; i < neededTanks; i++) {
         const angle = (i === 0 ? 0.2 : Math.PI + 0.2);
-        const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * 62, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
-        const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * 62, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+        const sx = THREE.MathUtils.clamp(px + Math.cos(angle) * 62, CITY_BOUNDS.minX + 14, CITY_BOUNDS.maxX - 14);
+        const sz = THREE.MathUtils.clamp(pz + Math.sin(angle) * 62, CITY_BOUNDS.minZ + 14, CITY_BOUNDS.maxZ - 14);
         const col = this.resolveBuildingCollision(sx, sz, 2.5);
         this.createVehicle(
           `army-tank-${Date.now()}-${i}`,
@@ -4748,8 +4774,35 @@ export class KtaGameEngine {
   private isInWaterChannel(x: number, z: number, y: number): boolean {
     if (y > 0.25) return false;
     if (x > MAINLAND_SHORE_X + 1.5 && x < ISLAND_BOUNDS.minX - 1.5) return true;
-    if (x >= ISLAND_BOUNDS.minX - 1.5 && (z < ISLAND_BOUNDS.minZ - 1 || z > ISLAND_BOUNDS.maxZ + 1)) return true;
+    // The island's flanks, and now the open sea beyond its far edge as well:
+    // the player's box reaches x 650, and without the last term the 17 m of
+    // water past the island would be walkable.
+    if (
+      x >= ISLAND_BOUNDS.minX - 1.5 &&
+      (z < ISLAND_BOUNDS.minZ - 1 || z > ISLAND_BOUNDS.maxZ + 1 || x > ISLAND_BOUNDS.maxX + 1)
+    ) {
+      return true;
+    }
+    if (x > NEW_CITY_SEA.minX && x < NEW_CITY_SEA.maxX && z > NEW_CITY_SEA.minZ && z < NEW_CITY_SEA.maxZ) return true;
     return false;
+  }
+
+  /**
+   * Where a body that went into the water is put back on dry land: the side it
+   * fell in from. The mainland channel returns you to the beach or the island;
+   * the district's channel returns you to its promenade; the sea past the
+   * island returns you to the island's far shore.
+   */
+  private waterRecoverySpot(x: number, z: number, inset: number): { x: number; z: number } {
+    const span = (lo: number, hi: number) => THREE.MathUtils.clamp(z, lo, hi);
+    if (x < NEW_CITY_SEA.maxX) {
+      return { x: NEW_CITY_SEA.maxX + inset, z: span(NEW_CITY_SEA.minZ + 12, NEW_CITY_SEA.maxZ - 12) };
+    }
+    if (x < 215) return { x: MAINLAND_SHORE_X - 2 - inset, z: span(-120, 120) };
+    if (x > ISLAND_BOUNDS.maxX) {
+      return { x: ISLAND_BOUNDS.maxX - inset, z: span(ISLAND_BOUNDS.minZ + 8, ISLAND_BOUNDS.maxZ - 8) };
+    }
+    return { x: ISLAND_BOUNDS.minX + inset, z: span(-120, 120) };
   }
 
   private startLoop() {
@@ -5344,8 +5397,9 @@ export class KtaGameEngine {
     // Water channel safety rescue (keeps player safely on bridges or beach!)
     if (this.isInWaterChannel(this.playerX, this.playerZ, this.playerY)) {
       this.spawnBurst(this.playerX, 0.4, this.playerZ, 0x38bdf8, 10, 6);
-      this.playerX = this.playerX < 215 ? MAINLAND_SHORE_X - 8 : ISLAND_BOUNDS.minX + 6;
-      this.playerZ = THREE.MathUtils.clamp(this.playerZ, -120, 120);
+      const spot = this.waterRecoverySpot(this.playerX, this.playerZ, 6);
+      this.playerX = spot.x;
+      this.playerZ = spot.z;
       this.playerY = 0.25;
       this.playerVy = 0;
       this.showBanner(this.language === 'ar' ? 'الميه عميقة! رجعت للشط' : 'Deep water! Back to shore', 'info', 1.8);
@@ -5598,8 +5652,9 @@ export class KtaGameEngine {
     // Water channel safety rescue if vehicle drives off into the sea
     if (this.isInWaterChannel(v.x, v.z, v.y)) {
       this.spawnBurst(v.x, 0.5, v.z, 0x38bdf8, 12, 8);
-      v.x = v.x < 215 ? MAINLAND_SHORE_X - 10 : ISLAND_BOUNDS.minX + 8;
-      v.z = THREE.MathUtils.clamp(v.z, -110, 110);
+      const spot = this.waterRecoverySpot(v.x, v.z, 8);
+      v.x = spot.x;
+      v.z = spot.z;
       v.y = 0.3;
       v.vy = 0;
       v.speed *= 0.25;
@@ -5700,8 +5755,8 @@ export class KtaGameEngine {
 
         if (dist > 140) {
           const flankAngle = Math.random() * Math.PI * 2;
-          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 64, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
-          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 64, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 64, CITY_BOUNDS.minX + 14, CITY_BOUNDS.maxX - 14);
+          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 64, CITY_BOUNDS.minZ + 14, CITY_BOUNDS.maxZ - 14);
           const col = this.resolveBuildingCollision(sx, sz, 2.5, 0);
           v.x = col.x;
           v.z = col.z;
@@ -5783,8 +5838,8 @@ export class KtaGameEngine {
         // Spread patrol cars around the player ("في كل حتة") instead of queueing 20 cars behind
         if (dist > 135) {
           const flankAngle = Math.random() * Math.PI * 2;
-          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 58, WORLD_MIN_X + 12, MAINLAND_SHORE_X - 12);
-          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 58, -WORLD_LIMIT_Z + 12, WORLD_LIMIT_Z - 12);
+          const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 58, CITY_BOUNDS.minX + 12, CITY_BOUNDS.maxX - 12);
+          const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 58, CITY_BOUNDS.minZ + 12, CITY_BOUNDS.maxZ - 12);
           const col = this.resolveBuildingCollision(sx, sz, 2.0, 0);
           v.x = col.x;
           v.z = col.z;
@@ -5835,10 +5890,12 @@ export class KtaGameEngine {
         v.speed = 11.0;
         const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
         const nz = v.z + Math.cos(v.yaw) * v.speed * dt;
-        if (nx < WORLD_MIN_X + 12 || nx > MAINLAND_SHORE_X - 12 || Math.abs(nz) > WORLD_LIMIT_Z - 12) {
+        // The kerb this bounces off is the city's edge, not the world's. Bound
+        // to the world box it would turn round 300 m out over empty ground.
+        if (nx < CITY_BOUNDS.minX + 12 || nx > CITY_BOUNDS.maxX - 12 || nz < CITY_BOUNDS.minZ + 12 || nz > CITY_BOUNDS.maxZ - 12) {
           v.yaw += Math.PI;
-          v.x = THREE.MathUtils.clamp(v.x, WORLD_MIN_X + 14, MAINLAND_SHORE_X - 14);
-          v.z = THREE.MathUtils.clamp(v.z, -WORLD_LIMIT_Z + 14, WORLD_LIMIT_Z - 14);
+          v.x = THREE.MathUtils.clamp(v.x, CITY_BOUNDS.minX + 14, CITY_BOUNDS.maxX - 14);
+          v.z = THREE.MathUtils.clamp(v.z, CITY_BOUNDS.minZ + 14, CITY_BOUNDS.maxZ - 14);
         } else {
           const col = this.resolveBuildingCollision(nx, nz, 1.8, v.y);
           if (col.hit) v.yaw += Math.PI / 2;
@@ -6207,7 +6264,7 @@ export class KtaGameEngine {
       const hitSeaEdge =
         (nx > MAINLAND_SHORE_X - 8 && nx < ISLAND_BOUNDS.minX + 4) ||
         (nx >= ISLAND_BOUNDS.minX && (Math.abs(nz) > ISLAND_BOUNDS.maxZ - 8 || nx > ISLAND_BOUNDS.maxX - 4));
-      if (col.hit || hitSeaEdge || nx < WORLD_MIN_X + 10 || Math.abs(nz) > WORLD_LIMIT_Z - 10) {
+      if (col.hit || hitSeaEdge || nx < CITY_BOUNDS.minX + 10 || nz < CITY_BOUNDS.minZ + 10 || nz > CITY_BOUNDS.maxZ - 10) {
         ped.yaw += Math.PI * 0.75;
       } else {
         ped.x = col.x;
@@ -6958,17 +7015,16 @@ export class KtaGameEngine {
     this.sharedRocketGeo.dispose();
     this.sharedFireballGeo.dispose();
     this.sharedShockRingGeo.dispose();
-    this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
-    this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
-    this.shockwavePool.forEach((s) => {
-      (s.fireball.material as THREE.Material).dispose();
-      (s.ring.material as THREE.Material).dispose();
-    });
-    this.city.pool.dispose();
-    this.textures.dispose();
-    this.renderer.dispose();
-    if (this.renderer.domElement.parentNode === this.container) {
-      this.container.removeChild(this.renderer.domElement);
-    }
+    this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());    this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
+        this.shockwavePool.forEach((s) => {
+                (s.fireball.material as THREE.Material).dispose();
+                (s.ring.material as THREE.Material).dispose();
+        });
+        this.city.pool.dispose();
+        this.textures.dispose();
+        this.renderer.dispose();
+        if (this.renderer.domElement.parentNode === this.container) {
+                this.container.removeChild(this.renderer.domElement);
+        }
   }
 }
