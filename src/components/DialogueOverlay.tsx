@@ -238,8 +238,16 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
     >
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20" />
 
-      <div className="relative mx-auto w-full max-w-3xl px-2.5 pb-2.5 sm:px-5 sm:pb-5 [@media(max-height:520px)]:px-1.5 [@media(max-height:520px)]:pb-1.5">
-        <div className="max-h-[86vh] overflow-y-auto rounded-xl border border-white/12 bg-neutral-950/94 shadow-2xl backdrop-blur">
+      {/*
+        A phone held upright is a supported way to play, so the box has to get
+        out of the way of the touch controls rather than sit on top of them: the
+        fire and jump buttons live in the bottom band of the screen, and this
+        layer is above them, so in portrait the box used to cover them and take
+        their taps. In portrait it now sits above that band and stops at 45vh, so
+        the scene and the controls are both reachable. Landscape is unchanged.
+      */}
+      <div className="relative mx-auto w-full max-w-3xl px-2.5 pb-2.5 sm:px-5 sm:pb-5 [@media(max-height:520px)]:px-1.5 [@media(max-height:520px)]:pb-1.5 [@media(orientation:portrait)]:pb-[24vh]">
+        <div className="max-h-[86vh] overflow-y-auto rounded-xl border border-white/12 bg-neutral-950/94 shadow-2xl backdrop-blur [@media(orientation:portrait)]:max-h-[45vh]">
           <div
             className="h-[3px] w-full"
             style={{ background: `linear-gradient(90deg, ${speaker.color}, transparent 85%)` }}
