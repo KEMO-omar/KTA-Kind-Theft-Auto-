@@ -643,7 +643,7 @@ export class KtaGameEngine {
         // Golden hour, not an orange wash. Blue overhead grading to a warm but
         // desaturated band at the horizon: the sun does the warming on the
         // surfaces, the sky does not tint the whole frame.
-        zenith: 0x1b4a86,
+        zenith: 0x35699f,
         // The dome's visible band takes the horizon colour almost everywhere at
         // eye level, so the horizon itself has to be cool: the warmth belongs to
         // the sun's halo, which is directional, not to a full-sky wash.
@@ -663,9 +663,11 @@ export class KtaGameEngine {
       this.sunLight.color.setHex(0xffd7b4);
       this.sunLight.intensity = 2.9;
       // Sunset keeps a real fill: the street is still readable, not a silhouette.
-      this.hemiLight.color.setHex(0x9fb4cc);
-      this.hemiLight.groundColor.setHex(0x453a2e);
-      this.hemiLight.intensity = 0.7;
+      // Shade at golden hour is sky-lit and generous: at 0.7 a street facing
+      // away from the sun went nearly black and read as night.
+      this.hemiLight.color.setHex(0xa9bed6);
+      this.hemiLight.groundColor.setHex(0x50433a);
+      this.hemiLight.intensity = 1.25;
       this.setGrade({
         exposure: 1.2,
         bloom: 0.22,
