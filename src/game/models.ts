@@ -2733,11 +2733,14 @@ export function createCityOverpass(
   const asphaltMat = pool?.tireMat ?? new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.78 });
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  // Dark steel, not neon. At 0x38bdf8 with an emissive the guard rails read as a
+  // pale blue slab dropped into the street from a low camera.
   const railMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.35,
-    roughness: 0.35,
+    color: 0x59636e,
+    emissive: 0x1b232b,
+    emissiveIntensity: 0.15,
+    roughness: 0.55,
+    metalness: 0.35,
   });
 
   const halfFlat = flatLen / 2;
@@ -2746,6 +2749,13 @@ export function createCityOverpass(
   flatDeck.castShadow = true;
   flatDeck.receiveShadow = true;
   g.add(flatDeck);
+
+  // Soffit: the underside of the deck. Without it the deck read as a slab with a
+  // face that caught sky colour on the wrong side.
+  const soffitMat = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.92, emissive: 0x22282e, emissiveIntensity: 0.3 });
+  const soffit = new THREE.Mesh(new THREE.BoxGeometry(flatLen - 1.2, 0.1, width - 0.8), soffitMat);
+  soffit.position.set(0, deckY - 0.66, 0);
+  g.add(soffit);
 
   const flatLine = new THREE.Mesh(new THREE.BoxGeometry(flatLen - 1.5, 0.04, 0.26), stripeMat);
   flatLine.position.set(0, deckY + 0.03, 0);
