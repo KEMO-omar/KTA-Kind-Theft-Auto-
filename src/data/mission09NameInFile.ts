@@ -62,7 +62,7 @@ export interface Mission09Spec {
 /** The hall, the door, and the office: the three places that matter. */
 export const MISSION_09: Mission09Spec = {
   // Outside the HQ's front door, on the pavement, facing it.
-  checkpointIn: { x: -28, z: 74.5, yaw: 0 },
+  checkpointIn: { x: -28, z: 74.5, yaw: Math.PI },
   // Just inside the office door, facing the desk.
   checkpointOut: { x: -34.4, z: 90.6, yaw: -Math.PI / 2 },
   // Abqarino's car, parked on the corner the scene talks about.
@@ -106,13 +106,14 @@ export const MISSION_09: Mission09Spec = {
       },
       vision: { range: 13, halfAngle: Math.PI / 6.5 },
     },
-    // Inside the office itself, at the filing cabinet, facing the desk. The
-    // player has to come through the door behind him or time the patrol.
+    // Inside the office, in the far corner by the shelf, facing the door. He
+    // used to stand behind the desk, which put him inside the follow camera
+    // whenever the player faced the drawer - a head in the near plane.
     {
       key: 'office',
-      x: -38.6,
-      z: 92.6,
-      yaw: Math.PI * 0.75,
+      x: -39.4,
+      z: 98.2,
+      yaw: Math.PI / 2.2,
       vision: { range: 7, halfAngle: Math.PI / 6 },
     },
   ],
