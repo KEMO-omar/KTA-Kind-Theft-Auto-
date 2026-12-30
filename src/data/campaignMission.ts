@@ -20,14 +20,18 @@ export interface CampaignMission {
   /** The ring in the world, and the prompt shown before the mission starts. */
   spot: CampaignSpot;
   /** Story cast to stand in the scene, wearing their own clothes. */
-  cast: CampaignCast[];
+  cast: CampaignCast[] | ((ctx: CampaignContext) => CampaignCast[]);
   /** The lines, in play order. */
   lines: (ctx: CampaignContext) => ScriptLine[];
   /**
    * What the player does once the scene has played. Without this a campaign
    * mission is only a scene, which is how 10-12 shipped at first.
+   *
+   * A mission whose two paths fight differently (mission 2: the fight on Kimo's
+   * route, the timed hack on Abqarino's) returns the fight for the character the
+   * run started as. The engine resolves it once, at mission start, and keeps it.
    */
-  gameplay?: CampaignGameplay;
+  gameplay?: CampaignGameplay | ((ctx: CampaignContext) => CampaignGameplay);
 }
 
 /** The fight that follows a campaign scene, run with the engine's own machinery. */
@@ -38,6 +42,16 @@ export interface CampaignGameplay {
   hostiles?: { count: number; x: number; z: number; spread: number };
   /** Or: a place the player has to get to before the clock runs out. */
   reach?: { x: number; z: number; y?: number; radius?: number };
+  /**
+   * Or: a place the player has to hold, on foot, for a stretch of time.
+   *
+   * Mission 2's Abqarino route is written as «متضربش. الهاك إن حد يفضل واقف»:
+   * three minutes standing at the car while the line opens, with no fight at
+   * all. The clock only runs while he is inside the radius; stepping out stops
+   * it where it stands rather than starting it again, so a player who wanders
+   * off loses the time he spent walking, not the whole attempt.
+   */
+  hold?: { x: number; z: number; radius: number; seconds: number };
   /** Seconds on the clock once the fight starts; 0 means no clock. */
   timeLimit?: number;
   /** Said on the banner when the fight starts. */
@@ -89,6 +103,8 @@ export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[
  */
 export const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
 export const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
+// The neighbourhood grocer, mission 5: no recorded takes, text only.
+export const grocer = (text: string): ScriptLine => ({ speaker: 'grocer', text });
 // The Counsellor's L01 to L19 are recorded takes written with explicit numbers
 // elsewhere; the lines in these scenes carry on from 20, numbered in the order
 // the scene is written, so each one plays the take it was recorded as.

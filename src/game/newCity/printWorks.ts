@@ -59,6 +59,51 @@ const PRESS = 0x2f3439;
 const PAPER = 0xe6e0d2;
 const TRIM = 0x4a4038;
 
+/**
+ * The print works' walk points, as constants.
+ *
+ * `buildPrintWorks` computes the same numbers from the same site constants and
+ * returns them; this table exists so a mission data file, which is a module
+ * constant and cannot read the engine's instance, can aim at the building
+ * without repeating the geometry. If the site moves, both move together.
+ */
+const PW_CX = -125;
+const PW_CZ = -28;
+const PW_OUTER = 22;
+const PW_WALL = 0.6;
+const PW_GROUND_Y = 0.2;
+const PW_FLOOR_TOP = 0.5;
+const PW_STOREY = 4.2;
+const PW_INNER = PW_OUTER - PW_WALL * 2;
+
+export const PRINT_WORKS_SPOTS: PrintWorksSpots = (() => {
+  const mezzY = PW_GROUND_Y + PW_STOREY + 0.1;
+  const roofY = PW_GROUND_Y + PW_STOREY * 2 + 0.2;
+  const eastX = PW_CX + PW_OUTER / 2 - PW_WALL / 2;
+  const southZ = PW_CZ + PW_OUTER / 2 - PW_WALL / 2;
+  const backZ = PW_CZ + 4;
+  const outX = PW_CX - PW_OUTER / 2 - 1.0;
+  const pressX = PW_CX - 3;
+  const pressZ = PW_CZ - 4;
+  const roomW = 9;
+  const roomD = 8;
+  const roomCX = PW_CX - PW_INNER / 2 + roomW / 2;
+  const roomCZ = PW_CZ - PW_INNER / 2 + roomD / 2;
+  const mezzD = 13;
+  const mezzZ = PW_CZ - PW_INNER / 2 + mezzD / 2;
+  return {
+    street: { x: PW_CX, z: PW_CZ + PW_OUTER / 2 + 6, y: PW_GROUND_Y },
+    mainDoor: { x: PW_CX, z: southZ, y: PW_FLOOR_TOP },
+    warehouse: { x: PW_CX, z: PW_CZ + 3, y: PW_FLOOR_TOP },
+    press: { x: pressX, z: pressZ + 1.6, y: PW_FLOOR_TOP },
+    pressRoom: { x: roomCX, z: roomCZ, y: PW_FLOOR_TOP },
+    mezzanine: { x: PW_CX + 2, z: mezzZ, y: mezzY },
+    roof: { x: PW_CX, z: PW_CZ + 2, y: roofY },
+    backDoor: { x: eastX, z: backZ, y: PW_FLOOR_TOP },
+    stairFoot: { x: outX, z: PW_CZ + PW_OUTER / 2 - 0.6, y: PW_GROUND_Y },
+  };
+})();
+
 export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   const group = new THREE.Group();
   group.name = 'print-works';
@@ -322,17 +367,9 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
 
   scene.add(group);
 
-  const spots: PrintWorksSpots = {
-    street: { x: cx, z: cz + outer / 2 + 6, y: groundY },
-    mainDoor: { x: cx, z: southZ, y: floorTop },
-    warehouse: { x: cx, z: cz + 3, y: floorTop },
-    press: { x: pressX, z: pressZ + 1.6, y: floorTop },
-    pressRoom: { x: roomCX, z: roomCZ, y: floorTop },
-    mezzanine: { x: cx + 2, z: mezzZ, y: mezzY },
-    roof: { x: cx, z: cz + 2, y: roofY },
-    backDoor: { x: eastX, z: backZ, y: floorTop },
-    stairFoot: { x: outX, z: cz + outer / 2 - 0.6, y: groundY },
-  };
+  // One table, computed from the site constants above, so a mission that aims
+  // at this building and the building itself can never disagree.
+  const spots = PRINT_WORKS_SPOTS;
 
   return { group, colliders, rooftops, spots };
 }

@@ -611,6 +611,9 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
   // Bilal: he speaks in mission 9 and leads the gang in mission 7. His face was
   // cancelled, so this is a temporary stand-in body - an ordinary man - until
   // Kimo decides what he looks like. Nothing here is his final design.
+  // The neighbourhood grocer, mission 5: sixty, sits behind his counter. His
+  // own model was delivered for the part (public/models/baqal.glb).
+  grocer: { modelId: 'baqal', height: 1.68 },
   bilal: {
     modelId: 'ped_casual',
     height: 1.74,
