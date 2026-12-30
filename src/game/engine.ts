@@ -3323,7 +3323,7 @@ export class KtaGameEngine {
     const rig = this.storyActors[this.storyActors.length - 1];
     if (!rig) return;
     const wrapper = new THREE.Group();
-    wrapper.position.set(-86.2, 1.02, 11.6);
+    wrapper.position.set(-88.3, 0.98, 11.6);
     wrapper.rotation.y = -Math.PI / 2;
     this.scene.remove(rig);
     rig.rotation.set(-Math.PI / 2, 0, 0);
