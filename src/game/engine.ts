@@ -363,6 +363,7 @@ export class KtaGameEngine {
   private isAimingToggle = false;
   private aimTarget: { x: number; y: number; z: number; label: string; isEnemy: boolean } | null = null;
   private aimTargetScreen: { x: number; y: number } | null = null;
+  private playerScreenBox: { left: number; right: number; top: number; bottom: number } | null = null;
   private activeCampaign: CampaignMission | null = null;
   /** [dialogue-hook] The mission whose scene the dialogue layer is playing. */
   private dialogueMission: CampaignMission | null = null;
@@ -6432,6 +6433,24 @@ export class KtaGameEngine {
       }
     }
 
+    // Where the player's own body sits on screen. A guard standing right in
+    // front of him projects onto his head, and the name chip for that guard was
+    // drawn there too - a red "شرطي" sitting on Kimo's own head, which reads as
+    // a label on the player. The HUD moves the name clear of this box.
+    this.playerScreenBox = null;
+    if (!this.drivenVehicle) {
+      _vec3B.set(px, this.playerY + 1.78, pz).project(this.camera);
+      const headX = _vec3B.x * 0.5 + 0.5;
+      const headY = 0.5 - _vec3B.y * 0.5;
+      _vec3B.set(px, this.playerY + 0.02, pz).project(this.camera);
+      const footY = 0.5 - _vec3B.y * 0.5;
+      const bodyH = footY - headY;
+      if (headY > -0.3 && footY < 1.3 && bodyH > 0.01) {
+        const halfW = bodyH * 0.17;
+        this.playerScreenBox = { left: headX - halfW, right: headX + halfW, top: headY, bottom: footY };
+      }
+    }
+
     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
     if (!this.activeMission) {
       for (const m of this.city.missionSpots) {
@@ -6542,6 +6561,7 @@ export class KtaGameEngine {
       aimLocked: Boolean(this.aimTarget),
       aimTargetName: this.aimTarget?.label ?? null,
       aimTargetScreen: this.aimTargetScreen,
+      playerScreenBox: this.playerScreenBox,
       isAiming: this.isAimActive(),
       driveCamMode: this.driveCamMode,
       activeCheats: Array.from(this.activeCheats),
