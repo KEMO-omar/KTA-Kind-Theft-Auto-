@@ -141,7 +141,7 @@ export interface HudSnapshot {
    * nothing. Held for a moment after the target goes, so it does not flicker
    * as the player walks past a door.
    */
-  interact: { kind: 'lift' | 'shop' | 'food' | 'mission'; label: { en: string; ar: string } } | null;
+  interact: { kind: 'lift' | 'shop' | 'food' | 'mission' | 'file'; label: { en: string; ar: string } } | null;
   nearbyVehiclePrompt: string | null;
   insideBuildingName: { en: string; ar: string } | null;
   interiorPrompt: InteriorInteractPrompt | null;
