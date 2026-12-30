@@ -1494,9 +1494,11 @@ export function buildCityWorld(
   );
   const shopFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.6, metalness: 0.3 }));
   const shopPlinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x5b5750, roughness: 0.94 }));
-  const fasciaMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.85 }));
+  const fasciaMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xc8bfae, roughness: 0.88 }));
   const copingMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb9b2a6, roughness: 0.9 }));
-  const awningMats = [0xb4442f, 0x2f6b53, 0x9c6b23].map((c) =>
+  // Two muted tones and one accent, not three competing colours: at street
+  // distance three saturated awnings read as a market stall.
+  const awningMats = [0x8f3b2c, 0x2f5d4a, 0x9c7328].map((c) =>
     pool.trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 })),
   );
   const addShopTerrace = (cx: number, cz: number, width: number, facing: 'north' | 'south' | 'east' | 'west') => {
@@ -1535,11 +1537,11 @@ export function buildCityWorld(
       place(sill, off, 0.6, 0.16);
       // Awning over every second bay, tilted out over the pavement.
       if (i % 2 === 0) {
-        const awning = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.3, 0.1, 1.25), awningMats[(i / 2) % awningMats.length]);
-        const m = place(awning, off, 2.82, 0.72);
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.3, 0.12, 1.45), awningMats[(i / 2) % awningMats.length]);
+        const m = place(awning, off, 2.78, 0.82);
         m.rotation.x = -0.22 * out;
-        const valance = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.3, 0.26, 0.06), awningMats[(i / 2) % awningMats.length]);
-        place(valance, off, 2.58, 1.3);
+        const valance = new THREE.Mesh(new THREE.BoxGeometry(bay - 0.3, 0.34, 0.07), awningMats[(i / 2) % awningMats.length]);
+        place(valance, off, 2.5, 1.52);
       }
     }
     // A recessed doorway at one end of the run.
