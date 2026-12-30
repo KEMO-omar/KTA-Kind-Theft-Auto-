@@ -89,7 +89,14 @@ export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[
  */
 export const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
 export const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
-export const mostashar = (text: string): ScriptLine => ({ speaker: 'mostashar', text });
+// The Counsellor's L01 to L19 are recorded takes written with explicit numbers
+// elsewhere; the lines in these scenes carry on from 20, numbered in the order
+// the scene is written, so each one plays the take it was recorded as.
+let mostasharLine = 19;
+export const mostashar = (text: string, line?: number): ScriptLine => {
+  mostasharLine = line ?? mostasharLine + 1;
+  return { speaker: 'mostashar', text, voice: { character: 'mostashar', line: mostasharLine } };
+};
 // Asila's mission-12 takes arrived as aseela_001 to aseela_012, in script order,
 // so the helper numbers them as the scene is written rather than at each call.
 let aseelaLine = 0;
@@ -97,4 +104,9 @@ export const aseela = (text: string, line?: number): ScriptLine => {
   aseelaLine = line ?? aseelaLine + 1;
   return { speaker: 'aseela', text, voice: { character: 'aseela', line: aseelaLine } };
 };
-export const selim = (text: string): ScriptLine => ({ speaker: 'selim', text });
+// Selim's L01 to L07 are already recorded, so these carry on from 8.
+let selimLine = 7;
+export const selim = (text: string, line?: number): ScriptLine => {
+  selimLine = line ?? selimLine + 1;
+  return { speaker: 'selim', text, voice: { character: 'selim', line: selimLine } };
+};

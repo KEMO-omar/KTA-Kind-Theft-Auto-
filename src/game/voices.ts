@@ -18,8 +18,8 @@ export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bila
 export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
   tamer: 7,
   rafai: 9,
-  mostashar: 19,
-  selim: 7,
+  mostashar: 26,
+  selim: 11,
   bilal: 7,
   aseela: 12,
 };
