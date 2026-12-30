@@ -952,7 +952,19 @@ export function buildCityWorld(
   const hospGlassMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0xbcd6de, emissive: 0x8fb8c4, emissiveIntensity: 0.18, roughness: 0.25, metalness: 0.1 }),
   );
-  const hospSignMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const revealMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x151b22, roughness: 0.95 }));
+  const hospFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2a333d, roughness: 0.45, metalness: 0.5 }));
+  const doorGlassMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x8fb6c2,
+      emissive: 0x33474e,
+      emissiveIntensity: 0.3,
+      roughness: 0.16,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.66,
+    }),
+  );
   const hospH = 8.6;
   const shellWall = (w: number, h: number, d: number, x: number, y: number, z: number, mat = hospWallMat) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -982,36 +994,60 @@ export function buildCityWorld(
   // Window bands on the street facade, clear of the ward's own window.
   [-89.3, -78.7].forEach((wx) => {
     [2.2, 4.4, 6.6].forEach((wy) => {
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.1), hospGlassMat);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(3.86, 1.34, 0.14), hospFrameMat);
+      frame.position.set(wx, wy, 11.86);
+      scene.add(frame);
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 1.02), hospGlassMat);
       win.position.set(wx, wy, 11.78);
       win.rotation.y = Math.PI;
       scene.add(win);
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.12, 0.16), hospTrimMat);
-      sill.position.set(wx, wy - 0.62, 11.8);
+      // Two lights per band, so the glazing reads as windows and not as pale panels.
+      [-1.17, 0, 1.17].forEach((mx) => {
+        const mull = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.06, 0.1), hospFrameMat);
+        mull.position.set(wx + mx, wy, 11.77);
+        scene.add(mull);
+      });
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(3.94, 0.14, 0.24), hospTrimMat);
+      sill.position.set(wx, wy - 0.72, 11.82);
       scene.add(sill);
     });
   });
-  // The entrance: doors, canopy and a lit sign, on the street side.
-  const doorMat2 = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x2b3644, roughness: 0.4, metalness: 0.3 }));
-  [-80.9, -79.5].forEach((dx) => {
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 0.12), hospGlassMat);
-    leaf.position.set(dx, 1.5, 11.76);
+  // The entrance: a recess with depth, two glazed leaves with frames and a
+  // mullion between them, and a canopy lit from underneath. The old front was
+  // one dark opening with a bright pool on it and a red bar above, which read as
+  // a hole with a light-sabre over it rather than a hospital door.
+  const reveal = new THREE.Mesh(new THREE.BoxGeometry(4.0, 3.1, 0.6), revealMat);
+  reveal.position.set(-80.2, 1.55, 12.06);
+  scene.add(reveal);
+  [-80.92, -79.48].forEach((dx) => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.42, 0.05), doorGlassMat);
+    leaf.position.set(dx, 1.3, 11.74);
     scene.add(leaf);
+    const bar = (w: number, h: number, ox: number, oy: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), hospFrameMat);
+      m.position.set(dx + ox, 1.3 + oy, 11.72);
+      scene.add(m);
+    };
+    bar(1.44, 0.1, 0, 1.24);
+    bar(1.44, 0.14, 0, -1.24);
+    bar(0.1, 2.58, -0.67, 0);
+    bar(0.1, 2.58, 0.67, 0);
+    bar(1.44, 0.07, 0, 0.52);
   });
-  const doorJambs = new THREE.Mesh(new THREE.BoxGeometry(4.0, 3.2, 0.2), doorMat2);
-  doorJambs.position.set(-80.2, 1.6, 11.72);
-  scene.add(doorJambs);
-  const canopy2 = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.22, 2.6), hospTrimMat);
-  canopy2.position.set(-80.2, 3.5, 10.6);
+  const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.17, 2.7, 0.16), hospFrameMat);
+  mullion.position.set(-80.2, 1.35, 11.7);
+  scene.add(mullion);
+  const canopy2 = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.24, 2.6), hospTrimMat);
+  canopy2.position.set(-80.2, 3.52, 10.6);
   canopy2.castShadow = true;
   scene.add(canopy2);
-  const hospSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.6), hospSignMat);
-  hospSign.position.set(-80.2, 3.05, 11.7);
-  hospSign.rotation.y = Math.PI;
-  scene.add(hospSign);
-  const hospSignLight = new THREE.PointLight(0xffe4e6, 60, 12, 2);
-  hospSignLight.position.set(-80.2, 3.2, 10.2);
-  scene.add(hospSignLight);
+  // The canopy's own lit soffit carries the entrance light: an emissive panel
+  // under it, not a point light, because this engine's point lights ignore walls
+  // and one here would wash the ward out through its east wall.
+  const canopySoffit = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 2.2), new THREE.MeshBasicMaterial({ color: 0xfdf1de }));
+  canopySoffit.position.set(-80.2, 3.39, 10.6);
+  canopySoffit.rotation.x = Math.PI / 2;
+  scene.add(canopySoffit);
   // A plinth across the base, so the facade is not one pale slab top to bottom.
   const plinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8e979e, roughness: 0.9 }));
   // The plinth runs either side of the ward, not across it: the ward's window
@@ -1038,9 +1074,47 @@ export function buildCityWorld(
     new THREE.PlaneGeometry(6.2, 0.97),
     new THREE.MeshBasicMaterial({ map: nameTex }),
   );
-  nameBoard.position.set(-80.2, 4.45, 11.74);
+  // A fascia for the board to sit on, rather than a plane floating on the wall.
+  const nameFascia = new THREE.Mesh(
+    new THREE.BoxGeometry(6.9, 1.34, 0.3),
+    pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x1c2833, roughness: 0.68 })),
+  );
+  nameFascia.position.set(-80.2, 4.45, 11.9);
+  nameFascia.castShadow = true;
+  scene.add(nameFascia);
+  nameBoard.position.set(-80.2, 4.45, 11.72);
   nameBoard.rotation.y = Math.PI;
   scene.add(nameBoard);
+  // A crescent panel above the fascia: from across the road the building says
+  // hospital before the lettering is readable.
+  const crescentCanvas = document.createElement('canvas');
+  crescentCanvas.width = 256;
+  crescentCanvas.height = 256;
+  const cctx = crescentCanvas.getContext('2d');
+  if (cctx) {
+    cctx.fillStyle = '#b91c1c';
+    cctx.fillRect(0, 0, 256, 256);
+    cctx.fillStyle = '#f8fafc';
+    cctx.beginPath();
+    cctx.arc(128, 128, 88, 0, Math.PI * 2);
+    cctx.fill();
+    cctx.fillStyle = '#b91c1c';
+    cctx.beginPath();
+    cctx.arc(162, 118, 76, 0, Math.PI * 2);
+    cctx.fill();
+  }
+  const crescentTex = new THREE.CanvasTexture(crescentCanvas);
+  crescentTex.colorSpace = THREE.SRGBColorSpace;
+  const crescentPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.6, 1.6, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }),
+  );
+  crescentPanel.position.set(-80.2, 6.35, 11.9);
+  scene.add(crescentPanel);
+  const crescentFace = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: crescentTex }));
+  crescentFace.position.set(-80.2, 6.35, 11.8);
+  crescentFace.rotation.y = Math.PI;
+  scene.add(crescentFace);
   // Behind the doors: a lit reception, so the doorway reads as a way in.
   const lobbyBack = new THREE.Mesh(
     new THREE.BoxGeometry(6.4, 3.0, 0.2),
@@ -1064,6 +1138,60 @@ export function buildCityWorld(
   lobbyBackGlow.position.set(-80.2, 1.6, 14.05);
   lobbyBackGlow.rotation.y = Math.PI;
   scene.add(lobbyBackGlow);
+
+  // West flank. A blank pale wall from the side reads as an unfinished building,
+  // so it gets a service door, a drainpipe, a band at each floor line, a vent
+  // stack on the roof and one small sign.
+  const flankDoor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.2, 1.25), hospFrameMat);
+  flankDoor.position.set(-92.28, 1.2, 20.0);
+  scene.add(flankDoor);
+  const flankStep = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 1.6), hospTrimMat);
+  flankStep.position.set(-92.4, 0.3, 20.0);
+  scene.add(flankStep);
+  [2.95, 5.75].forEach((by) => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 23.6), hospTrimMat);
+    band.position.set(-92.26, by, 24);
+    scene.add(band);
+  });
+  const drainpipeMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6b7378, roughness: 0.55, metalness: 0.35 }));
+  const drainpipe = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 8.5, 8), drainpipeMat);
+  drainpipe.position.set(-92.32, 4.35, 12.7);
+  scene.add(drainpipe);
+  const ventStack = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.6, 10), hospTrimMat);
+  ventStack.position.set(-90.6, hospH + 1.3, 30.4);
+  ventStack.castShadow = true;
+  scene.add(ventStack);
+  const ventCap = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.16, 10), hospFrameMat);
+  ventCap.position.set(-90.6, hospH + 2.62, 30.4);
+  scene.add(ventCap);
+  const flankSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.34),
+    new THREE.MeshBasicMaterial({ map: labelTexture('خدمات', '#f8fafc', '#334155') }),
+  );
+  flankSign.position.set(-92.28, 2.5, 25.6);
+  flankSign.rotation.y = -Math.PI / 2;
+  scene.add(flankSign);
+
+  // The forecourt: a paved apron with a kerb line and joints, so the approach
+  // reads as pavement a hospital stands on and not as a field of snow.
+  const forecourtMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x74797c, roughness: 0.96 }));
+  const forecourt = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.07, 5.4), forecourtMat);
+  forecourt.position.set(-80.2, 0.235, 9.3);
+  forecourt.receiveShadow = true;
+  scene.add(forecourt);
+  const kerbLipMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x6e7073, roughness: 0.92 }));
+  const kerbLip = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.26, 0.34), kerbLipMat);
+  kerbLip.position.set(-80.2, 0.13, 6.75);
+  scene.add(kerbLip);
+  const jointMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x5b6063, roughness: 0.98 }));
+  [-87.2, -84.4, -81.6, -78.8, -76.0].forEach((jx) => {
+    const joint = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 5.2), jointMat);
+    joint.position.set(jx, 0.272, 9.3);
+    scene.add(joint);
+  });
+  const jointZ = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.012, 0.06), jointMat);
+  jointZ.position.set(-80.2, 0.272, 9.3);
+  scene.add(jointZ);
 
   // An ambulance bay stripe and a ramp so the doors read as a way in.
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 2.2), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.9 })));
@@ -1307,7 +1435,9 @@ export function buildCityWorld(
       scene.add(pad);
 
       const curb = new THREE.Mesh(curbGeo, curbMat);
-      curb.position.set(bx, 0.06, bz);
+      // Proud of the pad by a lip: at 0.06 the kerb was buried under it and no
+      // block had a kerb line.
+      curb.position.set(bx, 0.14, bz);
       scene.add(curb);
 
       // LOD Streetlamps + Poster-1 / Poster-2 on poles!
