@@ -2914,11 +2914,25 @@ export async function buildCityWorld(
 
       // 8e. Neighbourhood grocery ("بقالة النور") at (-140, -28)
       if (bx === -140 && bz === -28) {
+        /**
+         * The shop stands 5.3 m west of its block's centre, and that number is a
+         * measurement, not a taste. Its east wall was at x -134.9, which put the
+         * building across the print works' west stair: the stair's bottom tread
+         * is at z -18.2, the shop's back wall was at z -18.2, and the block's own
+         * exported stair foot (-137, -17.6) sat inside the shop. The stair's
+         * outer stringer is at x -138.06; a player is 1.3 m across, so the shop's
+         * east wall has to stand at or west of x -139.4 before the stair can be
+         * entered at all. Moving the centre to -145.3 puts that wall at -140.0,
+         * which leaves 1.94 m between the shop and the stair - the 1.3 m a body
+         * needs plus 0.64 m of margin. Everything on this frontage moves with it,
+         * and mission 05's ring and grocer move with the frontage.
+         */
+        const gx = bx - 5.3;
         const plaza = new THREE.Mesh(
           new THREE.BoxGeometry(15, 0.05, 3.2),
           new THREE.MeshStandardMaterial({ color: 0x8b867e, roughness: 0.9 }),
         );
-        plaza.position.set(bx, 0.205, bz + 17.9);
+        plaza.position.set(gx, 0.205, bz + 17.9);
         plaza.receiveShadow = true;
         scene.add(plaza);
 
@@ -2926,7 +2940,7 @@ export async function buildCityWorld(
           createEnterableInteriorBuilding({
             id: 'alnour-market-interior',
             kind: 'market',
-            cx: bx,
+            cx: gx,
             cz: bz + 14,
             facing: 'south',
             name: { en: 'Al Nour Market', ar: 'بقالة النور' },
@@ -2962,23 +2976,23 @@ export async function buildCityWorld(
         const produceMat = new THREE.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 0.8 });
         for (let c = 0; c < 3; c += 1) {
           const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 0.7), crateMat);
-          crate.position.set(bx - 4.2 + c * 0.9, 0.36, bz + 17.6);
+          crate.position.set(gx - 4.2 + c * 0.9, 0.36, bz + 17.6);
           crate.castShadow = true;
           const top = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), produceMat);
           top.scale.set(1.2, 0.5, 1);
-          top.position.set(bx - 4.2 + c * 0.9, 0.6, bz + 17.6);
+          top.position.set(gx - 4.2 + c * 0.9, 0.6, bz + 17.6);
           scene.add(crate, top);
         }
         const chairMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.7 });
         for (const cxo of [2.6, 3.6]) {
           const seat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.44), chairMat);
-          seat.position.set(bx + cxo, 0.45, bz + 17.8);
+          seat.position.set(gx + cxo, 0.45, bz + 17.8);
           const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.5, 0.06), chairMat);
-          back.position.set(bx + cxo, 0.7, bz + 18.0);
+          back.position.set(gx + cxo, 0.7, bz + 18.0);
           scene.add(seat, back);
         }
-        addProp('cone', bx - 6.5, bz + 19.2);
-        addProp('cone', bx + 6.5, bz + 19.2);
+        addProp('cone', gx - 6.5, bz + 19.2);
+        addProp('cone', gx + 6.5, bz + 19.2);
         return;
       }
 

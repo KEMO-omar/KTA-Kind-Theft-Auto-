@@ -114,8 +114,10 @@ export const MISSION_05: CampaignMission = {
     },
     // In front of the neighbourhood grocery, بقالة النور, which is now a real
     // enterable interior on block (-140, -28): its door faces south at z -9.6,
-    // so the ring sits three metres out from it on the street.
-    x: -140,
+    // so the ring sits three metres out from it on the street. The shop stands
+    // 5.3 m west of the block centre (city.ts says why), so the ring stands in
+    // front of the shop, not in front of the empty middle of the block.
+    x: -145.3,
     z: -6.5,
     reward: 1100,
     color: 0xef4444,
@@ -125,7 +127,7 @@ export const MISSION_05: CampaignMission = {
     // Inside his own shop, two metres behind the door, facing out at the
     // player. The shop is enterable and has its own vendor behind the counter;
     // this is the mission's grocer, in the scene the document writes him in.
-    { key: 'grocer', x: -140, z: -11.2, yaw: Math.PI },
+    { key: 'grocer', x: -145.3, z: -11.2, yaw: Math.PI },
   ],
   lines: () => [MISSION_05_STREET, MISSION_05_ALLEY, MISSION_05_GROCER].flat(),
   gameplay: {
