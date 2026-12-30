@@ -226,14 +226,17 @@ export const GameHud: React.FC<GameHudProps> = ({
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] sm:text-xs text-neutral-200 leading-snug mb-1">
+                  <p className="text-[11px] sm:text-xs text-neutral-200 leading-snug mb-1 break-words">
                     {hud.activeMission.objective[language]}
                   </p>
                   <div className="flex items-center justify-between text-[11px] text-neutral-400 font-hud tabular-nums">
-                    <span>
+                    {/* Left to right, or Arabic wraps it into "1 / 0". */}
+                    <span dir="ltr" className="inline-block">
                       {hud.activeMission.progress} / {hud.activeMission.total}
                     </span>
-                    <span className="text-emerald-400">+${hud.activeMission.rewardCash}</span>
+                    {hud.activeMission.rewardCash > 0 && (
+                      <span className="text-emerald-400">+${hud.activeMission.rewardCash}</span>
+                    )}
                   </div>
                 </div>
               )}
@@ -259,7 +262,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                           : 'text-teal-300'
                     }`}
                   >
-                    {hud.availableMissionPrompt.title[language]} · +${hud.availableMissionPrompt.reward}
+                    {hud.availableMissionPrompt.title[language]}
+                    {hud.availableMissionPrompt.reward > 0 ? ` · +$${hud.availableMissionPrompt.reward}` : ''}
                   </div>
                   <div className="text-[11px] text-neutral-200">{t.startMissionHint}</div>
                 </button>
