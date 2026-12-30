@@ -2903,11 +2903,28 @@ export function createGuardBooth(pool?: ModelAssetPool): THREE.Group {
   handle.position.set(0.12, 1.02, D / 2 + 0.08);
   g.add(handle);
 
-  // Roof with an overhang, and a small sign board over the window.
+  // Roof with an overhang, a sign board over the window, and the ceiling light
+  // a guard post actually has on.
   const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, 0.16, D + 0.5), trimMat);
   roof.position.y = H + 0.08;
   roof.castShadow = true;
   g.add(roof);
+  const signBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.3, 1.8),
+    new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.6 }),
+  );
+  signBoard.position.set(-W / 2 - 0.04, head + 0.2, 0);
+  g.add(signBoard);
+  const signStripe = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.09), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+  signStripe.position.set(-W / 2 - 0.1, head + 0.2, 0);
+  signStripe.rotation.y = -Math.PI / 2;
+  g.add(signStripe);
+  const ceilLamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.55), glowMat);
+  ceilLamp.position.set(0, H - 0.07, 0);
+  g.add(ceilLamp);
+  const boothLight = new THREE.PointLight(0xfff2d8, 7, 5.5, 2);
+  boothLight.position.set(0, H - 0.3, 0);
+  g.add(boothLight);
 
   return g;
 }
@@ -2987,12 +3004,12 @@ export function createServiceLift(height = 32): THREE.Group {
   g.add(base);
 
   // Machine room on the roof of the shaft.
-  const machine = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.5, 3.6), wallMat);
-  machine.position.y = height + 0.75;
+  const machine = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.2, 3.4), wallMat);
+  machine.position.y = height + 0.6;
   machine.castShadow = true;
   g.add(machine);
-  const machineCap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 3.8), seamMat);
-  machineCap.position.y = height + 1.57;
+  const machineCap = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.1, 3.5), wallMat);
+  machineCap.position.y = height + 1.25;
   g.add(machineCap);
 
   const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.7, 2.3), trimMat);

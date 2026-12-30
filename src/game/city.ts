@@ -47,16 +47,16 @@ import {
  * landing it opens onto at the 16th floor, and where the stairs deliver you.
  */
 export const TOWER_LIFT = {
-  doorX: 277.6,
-  doorZ: -89.0,
-  groundX: 276.2,
+  doorX: 290.0,
+  doorZ: -101.9,
+  groundX: 290.0,
   groundY: 0.28,
-  groundZ: -89.0,
-  topX: 278.9,
-  topZ: -87.4,
-  landingX: 278.9,
+  groundZ: -101.4,
+  topX: 290.0,
+  topZ: -101.0,
+  landingX: 290.0,
   landingY: 30.02,
-  landingZ: -84.6,
+  landingZ: -100.6,
 };
 
 export const ROAD_CENTERS = [-168, -112, -56, 0, 56, 112, 168];
@@ -544,19 +544,39 @@ export function buildCityWorld(
   const driveMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0x3f4550, roughness: 0.95, metalness: 0.0 }),
   );
-  const driveway = new THREE.Mesh(new THREE.BoxGeometry(34, 0.12, 9.0), driveMat);
+  const driveway = new THREE.Mesh(new THREE.BoxGeometry(36, 0.12, 9.0), driveMat);
   driveway.position.set(263.0, 0.26, -86);
   driveway.receiveShadow = true;
   scene.add(driveway);
-  // Kerbs down both sides of the driveway.
+  // Kerbs down both sides of the approach, stopping at the gate so the apron
+  // beyond it is open tarmac a car can turn on.
   [-90.6, -81.4].forEach((kz) => {
     const kerb = new THREE.Mesh(
-      new THREE.BoxGeometry(34, 0.16, 0.4),
+      new THREE.BoxGeometry(23, 0.16, 0.4),
       pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.9 })),
     );
-    kerb.position.set(263.0, 0.28, kz);
+    kerb.position.set(256.5, 0.28, kz);
     scene.add(kerb);
   });
+  // The apron in front of the tower: the drive continues past the barrier to the
+  // building's west face, so the gate is a gate and not a wall.
+  const apronMat = pool.trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.95, metalness: 0.0 }),
+  );
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(13, 0.12, 20), apronMat);
+  apron.position.set(274.5, 0.26, -86);
+  apron.receiveShadow = true;
+  scene.add(apron);
+  // Service yard behind the tower's north face, reached from the apron, where
+  // the lift stands out of the drive.
+  const yard = new THREE.Mesh(new THREE.BoxGeometry(27, 0.12, 12), apronMat);
+  yard.position.set(288.5, 0.26, -102);
+  yard.receiveShadow = true;
+  scene.add(yard);
+  const yardLink = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 6.2), apronMat);
+  yardLink.position.set(277.5, 0.26, -93.1);
+  yardLink.receiveShadow = true;
+  scene.add(yardLink);
 
   const towerGate = createTowerGate(pool);
   towerGate.position.set(268.0, 0.28, -86);
@@ -566,7 +586,7 @@ export function buildCityWorld(
   // The booth sits at the end of the arm, on the driver's side of a car
   // pulling up, with its window facing that car.
   const guardBooth = createGuardBooth(pool);
-  guardBooth.position.set(267.9, 0.28, -80.2);
+  guardBooth.position.set(266.4, 0.28, -80.15);
   guardBooth.rotation.y = 0;
   scene.add(guardBooth);
 
@@ -586,20 +606,22 @@ export function buildCityWorld(
   });
 
   // Mission 11: the service lift, the landing it opens onto, the stair up to
-  // the top floor. Without these the only way to the roof is flying.
+  // the top floor. It stands in the service yard behind the tower's north face,
+  // out of the gate's sightline, so nothing stands in the drive.
   const serviceLift = createServiceLift(34.4);
-  serviceLift.position.set(278.9, 0.2, -89.0);
+  serviceLift.position.set(290, 0.2, -103.6);
+  serviceLift.rotation.y = Math.PI / 2;
   scene.add(serviceLift);
 
   // The landing is an enclosed lift lobby, not a slab on stilts: floor, four
   // walls with a doorway to the stairs and one to the shaft, and a roof.
   const lobbyMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b96a1, roughness: 0.86 }));
   const landing = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.4, 6.4), lobbyMat);
-  landing.position.set(277.3, 29.8, -84.2);
+  landing.position.set(290, 29.8, -99.4);
   landing.castShadow = true;
   landing.receiveShadow = true;
   scene.add(landing);
-  rooftops.push({ x: 277.3, z: -84.2, w: 6.2, d: 6.4, y: 30.0 });
+  rooftops.push({ x: 290, z: -99.4, w: 6.2, d: 6.4, y: 30.0 });
 
   const lobbyWall = (w: number, d: number, x: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.8, d), lobbyMat);
@@ -607,66 +629,67 @@ export function buildCityWorld(
     m.castShadow = true;
     scene.add(m);
   };
-  lobbyWall(0.2, 6.4, 274.3, -84.2); // west, solid with a lit strip below
-  lobbyWall(0.2, 6.4, 280.3, -84.2); // east, against the tower
-  // South wall, doorway at the stairs (x 278.9-280.5).
-  lobbyWall(4.3, 0.2, 276.3, -81.1);
-  lobbyWall(0.2, 0.2, 280.5, -81.1);
-  // North wall, doorway to the lift shaft.
-  lobbyWall(3.6, 0.2, 275.9, -87.3);
-  lobbyWall(2.3, 0.2, 279.6, -87.3);
+  lobbyWall(0.2, 6.4, 286.9, -99.4); // west, with the lit strip below
+  // East wall, doorway at the stairs (z -100.6 to -98.2).
+  lobbyWall(0.2, 2.0, 293.1, -101.6);
+  lobbyWall(0.2, 2.0, 293.1, -97.2);
+  // North wall, doorway to the lift shaft (x 288.9-290.9).
+  lobbyWall(2.7, 0.2, 287.65, -102.6);
+  lobbyWall(2.2, 0.2, 291.2, -102.6);
+  // South wall, solid, against the tower.
+  lobbyWall(6.4, 0.2, 290, -96.2);
   const lobbyRoof = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, 6.6), lobbyMat);
-  lobbyRoof.position.set(277.3, 32.9, -84.2);
+  lobbyRoof.position.set(290, 32.9, -99.4);
   lobbyRoof.castShadow = true;
   scene.add(lobbyRoof);
 
-  // Lit window band on the west face so the landing reads from the ground.
+  // Lit window band on the west face so the landing reads from the yard.
   const lobbyGlass = new THREE.Mesh(
     new THREE.PlaneGeometry(4.6, 1.0),
     new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfbbf24, emissiveIntensity: 0.75, roughness: 0.3 }),
   );
-  lobbyGlass.position.set(274.14, 31.3, -84.2);
+  lobbyGlass.position.set(286.74, 31.3, -99.4);
   lobbyGlass.rotation.y = -Math.PI / 2;
   scene.add(lobbyGlass);
   const lobbyGlassN = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 1.0),
     new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfbbf24, emissiveIntensity: 0.75, roughness: 0.3 }),
   );
-  lobbyGlassN.position.set(277.3, 31.3, -87.32);
+  lobbyGlassN.position.set(290, 31.3, -102.62);
   scene.add(lobbyGlassN);
   // Door frame on the stair side, so the opening reads as a door.
   const doorFrameMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 }));
   [
-    { w: 0.12, d: 0.24, x: 278.95, z: -81.1 },
-    { w: 0.12, d: 0.24, x: 280.45, z: -81.1 },
-    { w: 1.62, d: 0.24, x: 279.7, z: -81.1, y: 32.35 },
+    { w: 0.24, d: 0.12, x: 293.1, z: -100.6 },
+    { w: 0.24, d: 0.12, x: 293.1, z: -98.2 },
+    { w: 0.24, d: 2.52, x: 293.1, z: -99.4, y: 32.35 },
   ].forEach((f) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(f.w, f.y ? 0.12 : 2.35, f.d), doorFrameMat);
     m.position.set(f.x, f.y ?? 31.18, f.z);
     scene.add(m);
   });
   const lobbyLight = new THREE.PointLight(0xfff2d8, 160, 16, 2);
-  lobbyLight.position.set(277.3, 32.3, -84.2);
+  lobbyLight.position.set(290, 32.3, -99.4);
   scene.add(lobbyLight);
 
   const railMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.6 }));
 
   // Eight steps from the landing to the roof cap (32.6), each one a surface the
-  // player can actually stand on.
+  // player can actually stand on. They climb east, away from the yard.
   const stepMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 }));
   for (let i = 0; i < 8; i++) {
     const stepY = 30.325 + i * 0.325;
-    const stepZ = -81.0 + i * 0.5;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.34, 0.5), stepMat);
-    step.position.set(279.7, stepY - 0.17, stepZ + 0.25);
+    const stepX = 293.3 + i * 0.5;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 1.6), stepMat);
+    step.position.set(stepX + 0.25, stepY - 0.17, -99.4);
     step.castShadow = true;
     step.receiveShadow = true;
     scene.add(step);
-    rooftops.push({ x: 279.7, z: stepZ + 0.25, w: 1.6, d: 0.5, y: stepY });
+    rooftops.push({ x: stepX + 0.25, z: -99.4, w: 0.5, d: 1.6, y: stepY });
   }
-  const stairRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 4.4), railMat);
-  stairRail.position.set(278.9, 31.9, -79.0);
-  stairRail.rotation.x = -0.58;
+  const stairRail = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.1), railMat);
+  stairRail.position.set(295.5, 31.9, -98.6);
+  stairRail.rotation.z = 0.58;
   scene.add(stairRail);
 
   // The top floor itself: a lit penthouse box on the roof, clear of the pad.

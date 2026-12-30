@@ -2254,7 +2254,7 @@ export class KtaGameEngine {
     this.playerY = up ? TOWER_LIFT.landingY : TOWER_LIFT.groundY;
     this.playerZ = up ? TOWER_LIFT.landingZ : TOWER_LIFT.groundZ;
     this.playerVy = 0;
-    this.playerYaw = up ? Math.PI : -Math.PI / 2;
+    this.playerYaw = up ? -Math.PI / 2 : Math.PI;
     this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
     this.playerRig.group.rotation.set(0, this.playerYaw, 0);
     this.liftCooldown = 2.2;
