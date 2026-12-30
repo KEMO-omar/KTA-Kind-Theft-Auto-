@@ -115,6 +115,30 @@ export const GameHud: React.FC<GameHudProps> = ({
   const TimeIcon = hud.timeOfDay === 'day' ? Sun : hud.timeOfDay === 'night' ? Moon : Sunset;
   const ActiveWeaponIcon = WEAPON_ICONS[hud.activeWeapon];
 
+  // The name of the aimed-at thing goes under the reticle. When the target is
+  // standing right in front of the player, the reticle itself lands on the
+  // player's own body, and the name was drawn there too - a red "شرطي" on
+  // Kimo's head, which reads as his name. If the name would land on him, it
+  // goes above his head instead, where the target's own head is.
+  const aimScreenX = hud.aimTargetScreen?.x ?? 0.5;
+  const aimScreenY = hud.aimTargetScreen?.y ?? 0.5;
+  const aimChip = (() => {
+    if (!hud.aimTargetName) return null;
+    const box = hud.playerScreenBox;
+    const chipHalfW = 0.07;
+    const below = aimScreenY + 0.012;
+    const overPlayer =
+      box !== null &&
+      aimScreenX + chipHalfW > box.left &&
+      aimScreenX - chipHalfW < box.right &&
+      below + 0.05 > box.top &&
+      below < box.bottom;
+    if (overPlayer && box) return { x: aimScreenX, y: box.top - 0.012, above: true };
+    // Near the top of the screen there is no room below either.
+    if (aimScreenY < 0.16) return { x: aimScreenX, y: aimScreenY - 0.012, above: true };
+    return { x: aimScreenX, y: below, above: false };
+  })();
+
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5">
       {/* The radar, on the physical left edge in both directions: under the
@@ -122,7 +146,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           whether or not the contextual button is showing. */}
       <div className="pointer-events-none absolute left-2.5 z-10" style={{ top: shortScreen ? 147 : 150 }}>
         {/* A 360-tall landscape phone has 67 px between the stats card and the
-            stick, so the map drops to 72 there rather than overlapping the
+            stick, so the map drops to 60 there rather than overlapping the
             stick. Small and legible in the corner beats full size in the way. */}
         <MinimapCanvas hud={hud} size={showTouch ? (shortScreen ? 60 : 88) : 132} range={88} />
       </div>
@@ -495,19 +519,24 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <line x1="27" y1="17" x2="32" y2="17" stroke="currentColor" strokeWidth="1.5" />
               </svg>
             </div>
-            {/* The name goes on whichever side of the reticle has room. A
-                target near the top of the screen used to have its label drawn
-                off the top edge, which read as a label belonging to nothing. */}
-            {hud.aimTargetName && (
-              <span
-                className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40 ${
-                  (hud.aimTargetScreen?.y ?? 0.5) < 0.16 ? 'bottom-full mb-1' : 'top-full mt-1'
-                }`}
-              >
-                {hud.aimTargetName}
-              </span>
-            )}
           </div>
+          {/* The name of what is locked, on whichever side of the reticle has
+              room. A target near the top of the screen used to have its label
+              drawn off the top edge, which read as a label belonging to
+              nothing; a target right in front of the player had it drawn on
+              the player's own head. */}
+          {aimChip && (
+            <span
+              className="absolute whitespace-nowrap px-1.5 py-0.5 rounded bg-neutral-950/85 text-[10px] font-bold text-rose-300 border border-rose-500/40"
+              style={{
+                left: `${aimChip.x * 100}%`,
+                top: `${aimChip.y * 100}%`,
+                transform: `translate(-50%, ${aimChip.above ? '-100%' : '0'})`,
+              }}
+            >
+              {hud.aimTargetName}
+            </span>
+          )}
         </div>
       )}
 
