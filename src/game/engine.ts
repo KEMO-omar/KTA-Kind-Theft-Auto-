@@ -2293,6 +2293,10 @@ export class KtaGameEngine {
 
   public handleInteractKey() {
     if (this.tryUseTowerLift()) return;
+    if (this.stealth && this.stealthStage === 'in' && this.mission09FileInReach()) {
+      this.takeMission09File();
+      return;
+    }
     const prompt = this.getActiveInteriorPrompt();
     if (prompt && prompt.options.length > 0) {
       this.executeShopOption(prompt.shopId, prompt.options[0].id);
@@ -3614,6 +3618,12 @@ export class KtaGameEngine {
     this.stealth = run;
   }
 
+  /** Whether the drawer is within reach of the interact button. */
+  private mission09FileInReach(): boolean {
+    const d = Math.hypot(this.getPlayerPosX() - MISSION_09.file.x, this.getPlayerPosZ() - MISSION_09.file.z);
+    return d <= MISSION_09.fileRadius;
+  }
+
   /** The file is taken: the scene plays, then the way out starts. */
   private takeMission09File() {
     this.stealthStage = 'scene';
@@ -3696,11 +3706,10 @@ export class KtaGameEngine {
       this.failMission09(MISSION_09.banners.alarm);
       return;
     }
-    if (this.stealthStage === 'in') {
-      const d = Math.hypot(px - MISSION_09.file.x, pz - MISSION_09.file.z);
-      if (d <= MISSION_09.fileRadius) this.takeMission09File();
-      return;
-    }
+    // The file is taken with the interact button, like every other thing in the
+    // game: standing near it is not enough, or a player could take it by
+    // accident on the way past the desk.
+    if (this.stealthStage === 'in') return;
     if (this.stealthStage === 'out') {
       this.stealthClock = Math.max(0, this.stealthClock - dt);
       this.activeMission.timeLeft = Math.ceil(this.stealthClock);
@@ -6322,6 +6331,9 @@ export class KtaGameEngine {
     if (this.liftZone() !== 0) {
       return { kind: 'lift', label: { en: 'Service lift', ar: 'المصعد' } };
     }
+    if (this.stealth && this.stealthStage === 'in' && this.mission09FileInReach()) {
+      return { kind: 'file', label: { en: 'Take the file', ar: 'خد الملف' } };
+    }
     if (interiorPrompt && interiorPrompt.options.length > 0) {
       return { kind: 'shop', label: { en: 'Enter', ar: 'ادخل' } };
     }
@@ -6351,7 +6363,9 @@ export class KtaGameEngine {
       }
     }
 
-    const interiorPrompt = this.getActiveInteriorPrompt();
+    // Mission 9 is a stealth attempt: the shop panel and its "enter" prompt
+    // have no business covering the middle of the screen while he is sneaking.
+    const interiorPrompt = this.stealth ? null : this.getActiveInteriorPrompt();
 
     let nearbyRestaurantPrompt: HudSnapshot['nearbyRestaurantPrompt'] = null;
     if (!this.drivenVehicle && !interiorPrompt) {
