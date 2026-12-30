@@ -21,8 +21,10 @@ import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 // instead of a folder nothing calls.
 import { buildNewCity } from './newCity/build';
 import { buildPlanGround } from './newCity/planGround';
+import { PLAN_ISLAND, PLAN_PIER } from './planFrame';
 import type { BuildingCollider } from './city';
 import { buildPlanBuildings } from './newCity/planBuildings';
+import { buildPlanPierIsland } from './newCity/planPierIsland';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -629,6 +631,11 @@ export class KtaGameEngine {
         // ones that were already standing without guessing from their heights.
         this.planBuildingColliders = planBuildings.colliders;
         console.info('[plan] buildings', planBuildings.count, 'skipped', planBuildings.skipped);
+
+        // [plan] The pier and the island, section 8: the pier is walkable from
+        // the beach, and the island carries the dome and mission 11's wing.
+        const pierIsland = buildPlanPierIsland(this.scene);
+        this.city.buildings.push(...pierIsland.colliders);
         // The district's surfaces, in world coordinates, so the player stands on
         // the pavement instead of 18 cm inside it. Values are the heights the
         // strip was built at: pavement and promenade 0.2, carriageway 0.1.
@@ -4819,6 +4826,12 @@ export class KtaGameEngine {
 
   private isInWaterChannel(x: number, z: number, y: number): boolean {
     if (y > 0.25) return false;
+    // The plan's island and its pier are land and deck, not water: without
+    // these two the player is rescued the moment they step off the beach.
+    if (x >= PLAN_ISLAND.minX - 1 && x <= PLAN_ISLAND.maxX + 1
+      && z >= PLAN_ISLAND.minZ - 1 && z <= PLAN_ISLAND.maxZ + 1) return false;
+    if (x > PLAN_PIER.rootX - 1 && x < PLAN_PIER.tipX
+      && Math.abs(z - PLAN_PIER.centreZ) <= PLAN_PIER.width / 2 + 0.5) return false;
     if (x > MAINLAND_SHORE_X + 1.5 && x < ISLAND_BOUNDS.minX - 1.5) return true;
     // The island's flanks, and now the open sea beyond its far edge as well:
     // the player's box reaches x 650, and without the last term the 17 m of
