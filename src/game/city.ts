@@ -1710,6 +1710,12 @@ export function buildCityWorld(
   // there, so this row has to go rather than move. It is not a missing feature
   // to be restored later - the Corniche frontage of the new city is at x 104.
   BLOCK_CENTERS.forEach((bx, ix) => {
+    // [plan] Step one of the old town's removal, approved: the easternmost row
+    // of blocks at bx 140 (x 118 to 162) comes down, because the plan's beach
+    // and promenade run x 91 to 186 and that row stands on them. Nothing else
+    // in the old town moves: not the district strip, not the old island, not
+    // the bridges, not the old tower.
+    if (bx === 140) return;
     BLOCK_CENTERS.forEach((bz, iz) => {
       const pad = new THREE.Mesh(padGeo, sidewalkMat);
       pad.position.set(bx, 0.08, bz);
