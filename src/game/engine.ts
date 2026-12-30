@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { maybeYield, resetSlice } from './cooperative';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -366,6 +367,8 @@ export class KtaGameEngine {
   private clock = new THREE.Clock();
   private frameId = 0;
   private disposed = false;
+  /** The build-failure notice, when the world failed to build. */
+  private buildErrorEl: HTMLElement | null = null;
 
   private sunLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
@@ -675,8 +678,58 @@ export class KtaGameEngine {
     this.scene.add(this.sky.dome);
 
     this.setupLighting();
-    this.textures = createCityTextures(this.renderer);
-    this.city = buildCityWorld(this.scene, this.textures, {
+    // A rejected build is the one failure the player cannot report and the
+    // console cannot show by itself, so it is caught and put on screen.
+    void this.buildWorld(options).catch((err: unknown) => this.reportBuildFailure(err));
+  }
+
+  /**
+   * The build threw. Say so on screen instead of leaving a black canvas.
+   *
+   * Kept out of the React tree on purpose: the engine owns its container, and a
+   * build failure has to be visible even if the surrounding UI never mounts.
+   */
+  private reportBuildFailure(err: unknown): void {
+    console.error('[build] the world failed to build', err);
+    if (this.disposed) return;
+    const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    const el = document.createElement('div');
+    el.setAttribute('data-kta-build-error', '');
+    el.style.cssText =
+      'position:absolute;left:12px;right:12px;bottom:12px;z-index:60;padding:12px 14px;' +
+      'border-radius:10px;background:#7f1d1d;color:#fee2e2;border:1px solid #ef4444;' +
+      'font:13px/1.5 system-ui,sans-serif;max-height:45vh;overflow:auto;white-space:pre-wrap;';
+    el.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    if (getComputedStyle(this.container).position === 'static') {
+      this.container.style.position = 'relative';
+    }
+    this.container.appendChild(el);
+    this.buildErrorEl = el;
+  }
+
+  /**
+   * Everything the world needs before its first frame, run in slices.
+   *
+   * This used to run inside the constructor: several seconds of meshes,
+   * materials and shader compiles in one task, so the tap that started the game
+   * got no frame and the game read as frozen. Yielding between the phases lets
+   * the browser paint and take input while the city goes up. The order is
+   * unchanged, so the world is identical when it finishes.
+   */
+  private async buildWorld(options: {
+    container: HTMLElement;
+    character: CharacterProfile;
+    language: Language;
+    initialSave?: SavedGameState | null;
+    onHudUpdate: (snapshot: HudSnapshot) => void;
+    onPauseRequest: () => void;
+    onAutoSave?: (state: SavedGameState) => void;
+  }): Promise<void> {
+    resetSlice();
+    this.textures = await createCityTextures(this.renderer);
+    await maybeYield();
+    if (this.disposed) return;
+    this.city = await buildCityWorld(this.scene, this.textures, {
       normalMaps: this.quality.normalMaps,
       decals: this.quality.decals,
       instancing: this.quality.instancing,
@@ -684,8 +737,11 @@ export class KtaGameEngine {
       volumetricLamps: this.quality.volumetricLamps,
       detail: this.quality.modelDetail,
     });
+    await maybeYield();
+    if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
-    this.initObjectPools();
+    await this.initObjectPools();
+    await maybeYield();
 
     // [mission-9] The officer's office in the HQ's north-west room. Built here
     // so nothing in the city files has to know the mission exists.
@@ -698,6 +754,7 @@ export class KtaGameEngine {
     // plots rather than anything drawn as an alley. Synchronous and cheap, so it
     // is on screen before the GLB city has finished loading.
     const planGround = buildPlanGround(this.scene);
+    await maybeYield();
     if (planGround.blocks !== 110) {
       // The table has 110 blocks. If that ever changes the constant was edited
       // rather than the plan, and a silent 109 would be very hard to see.
@@ -718,7 +775,7 @@ export class KtaGameEngine {
         this.city.buildings.push({ ...collider, x: p.x, z: p.z, w: collider.d, d: collider.w });
       },
     })
-      .then((result) => {
+      .then(async (result) => {
         // [new-city] The district is authored in its own frame (+X along the
         // Corniche, +Z out to sea). The live world has the sea on +X and clamps
         // the player to x[-188,310] z[+-188], so the district is turned half
@@ -749,6 +806,7 @@ export class KtaGameEngine {
           const p = q as unknown as { x?: unknown; z?: unknown };
           if (typeof p.x === 'number' && typeof p.z === 'number') keepClear.push({ x: p.x, z: p.z });
         }
+        await maybeYield();
         const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
         this.city.buildings.push(...planBuildings.colliders);
         // Kept by reference so a check can tell the plan's buildings from the
@@ -758,11 +816,13 @@ export class KtaGameEngine {
 
         // [plan] The pier and the island, section 8: the pier is walkable from
         // the beach, and the island carries the dome and mission 11's wing.
+        await maybeYield();
         const pierIsland = buildPlanPierIsland(this.scene);
         this.city.buildings.push(...pierIsland.colliders);
 
         // [plan] The kiosk row and the palms, section 7: kiosks every 11 m in
         // the 116-133 band, palms every 15 m on the promenade.
+        await maybeYield();
         const kiosks = buildPlanKiosks(this.scene);
         this.city.buildings.push(...kiosks.colliders);
         console.info('[plan] kiosks', kiosks.kiosks, 'palms', kiosks.palms);
@@ -770,6 +830,7 @@ export class KtaGameEngine {
         // [plan] The three interiors section 10 specifies: the island wing's
         // shaft and landing, block 87's lobby and corridor, block 95's room.
         // Geometry only; no mission logic moves with them.
+        await maybeYield();
         const interiors = buildPlanMissionInteriors(this.scene);
         this.city.buildings.push(...interiors.colliders);
         this.city.rooftops.push(...interiors.rooftops);
@@ -850,6 +911,7 @@ export class KtaGameEngine {
       );
     }
     this.adaptive = new AdaptiveQuality(this.quality, (profile) => this.applyQualityProfile(profile));
+    await maybeYield();
 
     // Restore saved progress if launched via "Continue Saved Game"
     if (options.initialSave) {
@@ -864,10 +926,22 @@ export class KtaGameEngine {
     this.spawnInitialVehicles();
     this.spawnPedestrians();
     this.spawnAseelaInWard();
+    await maybeYield();
     this.bindEvents();
+    await maybeYield();
 
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      // Every program compiled up front: on a phone this is the last long block
+      // before play. The parallel-compile path builds them while the thread stays
+      // free; a driver without it falls back to the blocking compile, as before.
+      const compilable = this.renderer as THREE.WebGLRenderer & {
+        compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<unknown>;
+      };
+      if (typeof compilable.compileAsync === 'function') {
+        await compilable.compileAsync(this.scene, this.camera);
+      } else {
+        this.renderer.compile(this.scene, this.camera);
+      }
     }
 
     soundEngine.setRadioStation(this.radioStation);
@@ -884,9 +958,10 @@ export class KtaGameEngine {
     this.startLoop();
   }
 
-  private initObjectPools() {
+  private async initObjectPools() {
     this.sharedParticleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
     for (let i = 0; i < MAX_PARTICLES; i++) {
+      if (i % 16 === 0) await maybeYield();
       const mat = new THREE.MeshBasicMaterial({
         color: 0xffc56b,
         transparent: true,
@@ -904,6 +979,7 @@ export class KtaGameEngine {
     this.sharedBulletGeo = new THREE.BoxGeometry(0.12, 0.12, 0.72);
     this.sharedRocketGeo = new THREE.SphereGeometry(0.24, 8, 8);
     for (let i = 0; i < MAX_PROJECTILES; i++) {
+      if (i % 16 === 0) await maybeYield();
       const mat = new THREE.MeshBasicMaterial({
         color: 0xfff0a8,
         transparent: true,
@@ -935,6 +1011,7 @@ export class KtaGameEngine {
     this.sharedShockRingGeo = new THREE.RingGeometry(0.7, 1.0, 28);
     this.sharedShockRingGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+      if (i % 16 === 0) await maybeYield();
       const fireballMat = new THREE.MeshBasicMaterial({
         color: 0xffedd5,
         transparent: true,
@@ -2314,6 +2391,8 @@ export class KtaGameEngine {
   }
 
   private triggerAutoSave() {
+    // Mid-build there is no world to export yet.
+    if (!this.city) return;
     if (this.onAutoSave) {
       this.onAutoSave(this.exportSaveState());
     }
@@ -4042,7 +4121,7 @@ export class KtaGameEngine {
   }
 
   public tryStartNearbyMission() {
-    if (this.activeMission) return;
+    if (!this.city || this.activeMission) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
     for (const m of this.city.missionSpots) {
@@ -7766,6 +7845,9 @@ export class KtaGameEngine {
   }
 
   private emitHud() {
+    // The world is built in slices now, so a HUD emit can arrive before the
+    // city exists. Nothing to show yet; buildWorld emits when it is done.
+    if (!this.city) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
 
@@ -7958,6 +8040,8 @@ export class KtaGameEngine {
 
   public dispose() {
     this.disposed = true;
+    this.buildErrorEl?.remove();
+    this.buildErrorEl = null;
     // A film that is on screen when the view goes away must not leave the
     // overlay up or a voice playing.
     this.film = null;
