@@ -29,15 +29,18 @@ interface LoadedModel {
   height: number;
 }
 
+// GitHub Pages serves the app from a sub-path, so the model path carries the build base.
+const BASE = import.meta.env.BASE_URL || '/';
+
 const MODEL_URLS: Record<CharacterModelId, string> = {
-  asila: '/models/asila.glb',
-  ped_female_worker: '/models/ped_female_worker.glb',
-  char_bouncer: '/models/char_bouncer.glb',
-  char_bruiser: '/models/char_bruiser.glb',
-  ped_casual: '/models/ped_casual.glb',
-  ped_hoodie: '/models/ped_hoodie.glb',
-  ped_beach: '/models/ped_beach.glb',
-  ped_worker: '/models/ped_worker.glb',
+  asila: `${BASE}models/asila.glb`,
+  ped_female_worker: `${BASE}models/ped_female_worker.glb`,
+  char_bouncer: `${BASE}models/char_bouncer.glb`,
+  char_bruiser: `${BASE}models/char_bruiser.glb`,
+  ped_casual: `${BASE}models/ped_casual.glb`,
+  ped_hoodie: `${BASE}models/ped_hoodie.glb`,
+  ped_beach: `${BASE}models/ped_beach.glb`,
+  ped_worker: `${BASE}models/ped_worker.glb`,
 };
 
 const cache = new Map<CharacterModelId, Promise<LoadedModel>>();

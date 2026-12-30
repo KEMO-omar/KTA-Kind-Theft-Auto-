@@ -25,7 +25,7 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
 };
 
 export function voiceClipUrl(character: VoiceCharacterId, line: number): string {
-  return `${BASE}audio/voices/${character}_L${String(line).padStart(2, '0')}.mp3`;
+  return `${BASE}audio/voices/${character}_L${String(line).padStart(character === 'aseela' ? 3 : 2, '0')}.mp3`;
 }
 
 /**
