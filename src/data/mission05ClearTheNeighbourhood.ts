@@ -110,17 +110,20 @@ export const MISSION_05: CampaignMission = {
       en: 'Six thugs have the neighbourhood grocery surrounded, at night.',
       ar: 'ستة بلطجية قافلين بقالة الحارة، بالليل.',
     },
-    // On the residential street in front of the grocery block.
-    x: -112,
-    z: -84,
+    // In front of the neighbourhood grocery, بقالة النور, which is now a real
+    // enterable interior on block (-140, -28): its door faces south at z -9.6,
+    // so the ring sits three metres out from it on the street.
+    x: -140,
+    z: -6.5,
     reward: 1100,
     color: 0xef4444,
   },
   cast: [
     // The grocer, at his own door on the block's east face, facing the street.
-    // At his own door, on the road edge beside the ring: the shop interior
-    // does not exist yet, so he stands outside it rather than inside a wall.
-    { key: 'grocer', x: -112.9, z: -84, yaw: Math.PI / 2 },
+    // Inside his own shop, two metres behind the door, facing out at the
+    // player. The shop is enterable and has its own vendor behind the counter;
+    // this is the mission's grocer, in the scene the document writes him in.
+    { key: 'grocer', x: -140, z: -11.2, yaw: Math.PI },
   ],
   lines: () => [MISSION_05_STREET, MISSION_05_ALLEY, MISSION_05_GROCER].flat(),
   gameplay: {
@@ -128,7 +131,7 @@ export const MISSION_05: CampaignMission = {
       en: 'Clear the six thugs off the grocery without touching the neighbourhood',
       ar: 'خلّص على الستة اللي على البقالة من غير ما تلمس أهل الحارة',
     },
-    hostiles: { count: 6, x: -116, z: -84, spread: 12 },
+    hostiles: { count: 6, x: -140, z: -1.5, spread: 12 },
     timeLimit: 0,
     startBanner: { en: 'Six on the door. Clear them.', ar: 'ستة على الباب. خلّص عليهم.' },
   },

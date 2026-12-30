@@ -6,6 +6,7 @@ import { BrandAssetSlot, makeShopSignTexture } from './textures';
 import { applyEdgeWear } from './materials';
 import { buildPolicePlan, buildPoliceRooms, fitOutPoliceLobby } from './interiors/police';
 import { fitOutCafe } from './interiors/cafe';
+import { fitOutMarket } from './interiors/market';
 
 /** Geometry detail multiplier: 1 on phones, 2 on strong devices ("high poly"). */
 let MODEL_DETAIL = 1;
@@ -2349,7 +2350,7 @@ export function createHeistBag(): THREE.Group {
   return g;
 }
 
-export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital';
+export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital' | 'market';
 
 // The police lobby is the one enterable interior whose walkable floor is not the
 // whole building: two partitions at x = +-5.4 box the hall in. The layout and the
@@ -2696,6 +2697,8 @@ export function createEnterableInteriorBuilding(cfg: {
           ? 0x0f766e
           : cfg.kind === 'cafe'
             ? 0xbe185d
+            : cfg.kind === 'market'
+              ? 0x475569
             : cfg.kind === 'police'
               ? 0x1e3a8a
               : cfg.kind === 'hospital'
@@ -2709,7 +2712,7 @@ export function createEnterableInteriorBuilding(cfg: {
       hair: 0x111827,
       sunglasses: cfg.kind === 'armory',
       isPolice: cfg.kind === 'police',
-      beard: cfg.kind === 'police' || cfg.kind === 'koshary',
+      beard: cfg.kind === 'police' || cfg.kind === 'koshary' || cfg.kind === 'market',
     });
     vendorRig.group.position.set(cfg.vendorOffsetX ?? 0, 0.12, counterZ - 1.15);
     g.add(vendorRig.group);
@@ -2741,6 +2744,16 @@ export function createEnterableInteriorBuilding(cfg: {
       // Aseela's café: back bar, espresso machine, pastry case, stools, tables
       // and pendant lamps, all lined up with the shared counter.
       fitOutCafe({
+        group: g,
+        collider: pushLocalCollider,
+        dims: { w, d, h, wallThick },
+        counter: { w: counterW, z: counterZ, d: counterD, x: counterX },
+        mats: { innerWall: innerWallMat, glass: glassMat, wood: woodMat, dark: darkMat, accent: accentMat },
+      });
+    } else if (cfg.kind === 'market') {
+      // Al Nour grocery: goods stacked behind the counter, two gondola aisles,
+      // cold cases by the door and crates of vegetables on the other wall.
+      fitOutMarket({
         group: g,
         collider: pushLocalCollider,
         dims: { w, d, h, wallThick },

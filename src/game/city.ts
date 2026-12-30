@@ -2559,6 +2559,76 @@ export function buildCityWorld(
         return;
       }
 
+      // 8e. Neighbourhood grocery ("بقالة النور") at (-140, -28)
+      if (bx === -140 && bz === -28) {
+        const plaza = new THREE.Mesh(
+          new THREE.BoxGeometry(15, 0.05, 3.2),
+          new THREE.MeshStandardMaterial({ color: 0x8b867e, roughness: 0.9 }),
+        );
+        plaza.position.set(bx, 0.205, bz + 17.9);
+        plaza.receiveShadow = true;
+        scene.add(plaza);
+
+        registerInterior(
+          createEnterableInteriorBuilding({
+            id: 'alnour-market-interior',
+            kind: 'market',
+            cx: bx,
+            cz: bz + 14,
+            facing: 'south',
+            name: { en: 'Al Nour Market', ar: 'بقالة النور' },
+            roleTitle: { en: 'Groceries, Cold Drinks & Bulk Goods', ar: 'بقالة الحارة: بضاعة، مشروبات ساقعة، وعطارة' },
+            signTitleAr: 'بقالة النور',
+            signSubAr: 'بضاعة · مشروبات ساقعة · عطارة · ادخل اشتري',
+            accentColor: 0x16a34a,
+            accentHex: '#4ade80',
+            bgHex: '#111827',
+            wallColor: 0x8a8577,
+            floorColor: 0x6b4f3a,
+            pool,
+            options: [
+              {
+                id: 'market-snacks',
+                label: { en: 'Snacks & a Cold Drink', ar: 'سندوتشات وبيبسي ساقعة' },
+                cost: 15,
+                effectLabel: { en: '+30 HP', ar: '+30 صحة' },
+              },
+              {
+                id: 'market-bag',
+                label: { en: 'Full Bag of Groceries', ar: 'شنطة بقالة كاملة للبيت' },
+                cost: 45,
+                effectLabel: { en: '+70 HP', ar: '+70 صحة' },
+              },
+            ],
+          }),
+        );
+
+        // Out front: crates of produce and the two plastic chairs the owner
+        // sits on between customers.
+        const crateMat = new THREE.MeshStandardMaterial({ color: 0xb08a5c, roughness: 0.85 });
+        const produceMat = new THREE.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 0.8 });
+        for (let c = 0; c < 3; c += 1) {
+          const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 0.7), crateMat);
+          crate.position.set(bx - 4.2 + c * 0.9, 0.36, bz + 17.6);
+          crate.castShadow = true;
+          const top = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), produceMat);
+          top.scale.set(1.2, 0.5, 1);
+          top.position.set(bx - 4.2 + c * 0.9, 0.6, bz + 17.6);
+          scene.add(crate, top);
+        }
+        const chairMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.7 });
+        for (const cxo of [2.6, 3.6]) {
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.44), chairMat);
+          seat.position.set(bx + cxo, 0.45, bz + 17.8);
+          const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.5, 0.06), chairMat);
+          back.position.set(bx + cxo, 0.7, bz + 18.0);
+          scene.add(seat, back);
+        }
+        addProp('cone', bx - 6.5, bz + 19.2);
+        addProp('cone', bx + 6.5, bz + 19.2);
+        return;
+      }
+
       // 9. Downtown High-Rises with Giant Rooftop & Framed Wall Ads (All 14 URLs Featured!)
       const seed = (ix * 7 + iz * 13) % 4;
       const subLayouts = [
@@ -2736,6 +2806,8 @@ export function buildCityWorld(
       // decorative shop row is generated across the front of it.
       '-84,28',
       '28,84', '84,-28', '28,-28', '-28,28',
+      // The grocery block: the shop front has to stand on the street itself.
+      '-140,-28',
     ]);
     const MOD_W = 6.6;
     const HALF = 3.05;
