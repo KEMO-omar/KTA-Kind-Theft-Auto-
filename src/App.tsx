@@ -5,6 +5,7 @@ import { IntroScreen } from './components/IntroScreen';
 import { GameHud } from './components/GameHud';
 import { PauseMenu } from './components/PauseMenu';
 import { CheatModal } from './components/CheatModal';
+import { DialogueOverlay } from './components/DialogueOverlay';
 import { KtaGameEngine } from './game/engine';
 import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
 
@@ -184,6 +185,9 @@ export function App() {
           onTouchJumpOrDrift={(active) => engineRef.current?.setTouchJumpOrDrift(active)}
         />
       )}
+
+      {/* Mission dialogue: plays over the paused game, owns its own input. */}
+      <DialogueOverlay language={language} />
 
       {paused && hud && (
         <PauseMenu

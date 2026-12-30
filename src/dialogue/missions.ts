@@ -1,0 +1,110 @@
+/**
+ * Which scene belongs to which mission, and what the player's choices do to the
+ * fight that follows.
+ *
+ * The engine asks this module two questions:
+ *   1. `dialogueForMission(id)` — is there a script for this mission?
+ *   2. `resolveMissionGameplay(mission, flags)` — with what the player chose,
+ *      which fight should run?
+ *
+ * Nothing here touches the world, the camera or the HUD.
+ */
+
+import type { CampaignGameplay, CampaignMission } from '../data/campaignMission';
+import { MISSION_9_DIALOGUE } from './scripts/mission09NameInFile';
+import { MISSION_10_DIALOGUE } from './scripts/mission10TowerKeeper';
+import { MISSION_11_DIALOGUE } from './scripts/mission11HajSelim';
+import { MISSION_12_DIALOGUE } from './scripts/mission12SecondPulse';
+import type { DialogueScript, Flags } from './types';
+
+/** Every scene in the game, by script id. */
+export const DIALOGUE_SCRIPTS: Record<string, DialogueScript> = {
+  [MISSION_9_DIALOGUE.id]: MISSION_9_DIALOGUE,
+  [MISSION_10_DIALOGUE.id]: MISSION_10_DIALOGUE,
+  [MISSION_11_DIALOGUE.id]: MISSION_11_DIALOGUE,
+  [MISSION_12_DIALOGUE.id]: MISSION_12_DIALOGUE,
+};
+
+/** Mission id → script id. The engine's own mission ids are the keys. */
+export const MISSION_SCRIPT: Record<string, string> = {
+  'name-in-file': MISSION_9_DIALOGUE.id,
+  'tower-keeper': MISSION_10_DIALOGUE.id,
+  'haj-selim': MISSION_11_DIALOGUE.id,
+  'second-pulse': MISSION_12_DIALOGUE.id,
+};
+
+export function scriptById(scriptId: string): DialogueScript | null {
+  return DIALOGUE_SCRIPTS[scriptId] ?? null;
+}
+
+export function dialogueForMission(missionId: string): DialogueScript | null {
+  const scriptId = MISSION_SCRIPT[missionId];
+  return scriptId ? scriptById(scriptId) : null;
+}
+
+/**
+ * The fight a mission runs after its scene, given what the player chose.
+ *
+ * A mission with no gameplay (missions 9 and 12) returns undefined, which the
+ * engine reads as "the scene was the mission, complete it".
+ */
+export function resolveMissionGameplay(
+  mission: CampaignMission | null,
+  flags: Flags,
+): CampaignGameplay | undefined {
+  if (!mission?.gameplay) return undefined;
+  const base = mission.gameplay;
+
+  if (mission.id === 'tower-keeper') {
+    // How Kimo got to the tower door decides who is awake to meet him.
+    if (flags.entry === 'water') {
+      return {
+        ...base,
+        objective: {
+          en: 'Take down the three guards still on the wall',
+          ar: 'خلّص على التلاتة اللي فاضلين على الحيطة',
+        },
+        hostiles: { count: 3, x: 279, z: -84, spread: 14 },
+        timeLimit: 150,
+        startBanner: {
+          en: 'You came up out of the water. Three of them are left.',
+          ar: 'طلعت من المية. تلاتة بس اللي فاضلين.',
+        },
+      };
+    }
+    if (flags.entry === 'wait') {
+      return {
+        ...base,
+        objective: {
+          en: 'Finish the four guards left from the old shift',
+          ar: 'خلّص على الأربعة اللي فاضلين من الوردية القديمة',
+        },
+        hostiles: { count: 4, x: 279, z: -84, spread: 16 },
+        // No clock: the shift change bought the time, and the player paid for
+        // it by standing in the dark for ten minutes.
+        timeLimit: 0,
+        startBanner: {
+          en: 'The shift changed. Four of them are left.',
+          ar: 'الوردية اتغيرت. أربعة بس اللي فاضلين.',
+        },
+      };
+    }
+    return base;
+  }
+
+  if (mission.id === 'haj-selim') {
+    if (flags.way === 'stairs') {
+      return {
+        ...base,
+        timeLimit: 240,
+        startBanner: {
+          en: 'Seventeen floors on foot, and the helicopter is warming up.',
+          ar: 'سبعتاشر دور على رجلك، والهليكوبتر بتسخن.',
+        },
+      };
+    }
+    return base;
+  }
+
+  return base;
+}
