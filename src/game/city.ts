@@ -865,7 +865,9 @@ export function buildCityWorld(
   // South facade on the street, in two runs either side of the ward's window.
   shellWall(5.5, hospH, 0.4, -89.25, hospH / 2 + 0.2, 12.0);
   shellWall(5.5, hospH, 0.4, -78.75, hospH / 2 + 0.2, 12.0);
-  shellWall(5.0, hospH, 0.4, -84, hospH / 2 + 0.2, 12.0); // behind the ward, closes the gap above it
+  // Above the ward only: the ward's own south wall is the facade at this span,
+  // so this piece starts at the ward's ceiling and closes the gap to the roof.
+  shellWall(5.0, hospH - 3.2, 0.4, -84, 3.2 + (hospH - 3.2) / 2 + 0.2, 12.0);
   // Side and back walls.
   shellWall(0.4, hospH, 24, -92, hospH / 2 + 0.2, 24);
   shellWall(0.4, hospH, 24, -76, hospH / 2 + 0.2, 24);
@@ -910,6 +912,59 @@ export function buildCityWorld(
   const hospSignLight = new THREE.PointLight(0xffe4e6, 60, 12, 2);
   hospSignLight.position.set(-80.2, 3.2, 10.2);
   scene.add(hospSignLight);
+  // A plinth across the base, so the facade is not one pale slab top to bottom.
+  const plinthMat = pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x8e979e, roughness: 0.9 }));
+  // The plinth runs either side of the ward, not across it: the ward's window
+  // sill is at 1.15 and a full-width band covered the bottom of the glass.
+  shellWall(5.4, 1.1, 0.5, -89.3, 0.75, 11.95, plinthMat);
+  shellWall(5.4, 1.1, 0.5, -78.7, 0.75, 11.95, plinthMat);
+  // The name, painted on a canvas so it is real text and not a coloured bar.
+  const nameCanvas = document.createElement('canvas');
+  nameCanvas.width = 1024;
+  nameCanvas.height = 160;
+  const nctx = nameCanvas.getContext('2d');
+  if (nctx) {
+    nctx.fillStyle = '#0f172a';
+    nctx.fillRect(0, 0, 1024, 160);
+    nctx.fillStyle = '#f8fafc';
+    nctx.font = 'bold 96px "Cairo", "Tajawal", "Arial", sans-serif';
+    nctx.textAlign = 'center';
+    nctx.textBaseline = 'middle';
+    nctx.fillText('مستشفى المدينة العام', 512, 84);
+  }
+  const nameTex = new THREE.CanvasTexture(nameCanvas);
+  nameTex.colorSpace = THREE.SRGBColorSpace;
+  const nameBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.2, 0.97),
+    new THREE.MeshBasicMaterial({ map: nameTex }),
+  );
+  nameBoard.position.set(-80.2, 4.45, 11.74);
+  nameBoard.rotation.y = Math.PI;
+  scene.add(nameBoard);
+  // Behind the doors: a lit reception, so the doorway reads as a way in.
+  const lobbyBack = new THREE.Mesh(
+    new THREE.BoxGeometry(6.4, 3.0, 0.2),
+    pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xe8eef2, emissive: 0xdfe8ee, emissiveIntensity: 0.28, roughness: 0.9 })),
+  );
+  lobbyBack.position.set(-80.2, 1.5, 14.2);
+  scene.add(lobbyBack);
+  const receptionDesk = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 1.05, 0.7),
+    pool.trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 })),
+  );
+  receptionDesk.position.set(-80.2, 0.72, 13.2);
+  scene.add(receptionDesk);
+  // No point light in the lobby: this engine has no shadowed point lights, and
+  // one here lit the ward straight through its east wall and washed the room
+  // out. The emissive back wall carries the "lit reception" on its own.
+  const lobbyBackGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.6, 2.4),
+    new THREE.MeshBasicMaterial({ color: 0xf1f7fb }),
+  );
+  lobbyBackGlow.position.set(-80.2, 1.6, 14.05);
+  lobbyBackGlow.rotation.y = Math.PI;
+  scene.add(lobbyBackGlow);
+
   // An ambulance bay stripe and a ramp so the doors read as a way in.
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 2.2), pool.trackMat(new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.9 })));
   ramp.position.set(-80.2, 0.28, 10.9);
