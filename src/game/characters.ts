@@ -234,9 +234,10 @@ export interface CharacterLook {
   /** Build scaling on the whole body, [x, y, z]. */
   build?: [number, number, number];
   /**
-   * Yaw the model needs so its own forward matches the engine's (+Z at yaw 0).
-   * Measured from the asset, not guessed: kimo.glb's nose sits 0.188 m along
-   * -Z from its head bone, so it ships facing the camera and needs a half turn.
+   * Yaw a model needs so its own forward matches the engine's (+Z at yaw 0).
+   * Only for an asset exported facing the other way. Verify it from a frame of
+   * the character walking away from the camera, never from bone maths: a nose
+   * offset from the head bone reads the same as the back of the skull.
    */
   facingYaw?: number;
   glasses?: boolean;
@@ -245,8 +246,9 @@ export interface CharacterLook {
   /** Extra pieces parented to bones, so they move with the body. */
   props?: CharacterProps;
   /**
-   * Which way the face points in bone space: +1 for the stock rigs, -1 for a
-   * model whose mesh faces -Z (kimo.glb). Props are placed along this axis.
+   * Which way the face points in bone space: +1 for the stock rigs and for
+   * kimo.glb, -1 only for a model whose mesh is mirrored. Props are placed
+   * along this axis.
    */
   propFacing?: 1 | -1;
 }
@@ -277,9 +279,11 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
   kimo: {
     modelId: 'kimo',
     height: 1.78,
-    // kimo.glb is exported facing -Z and its bones are named head / hand_r.
-    facingYaw: Math.PI,
-    propFacing: -1,
+    // kimo.glb faces +Z in its own space, the same way this engine's characters
+    // face, so it needs no yaw correction. Do not add one: an earlier attempt
+    // assumed the model faced -Z and turned it half round, which made Kimo walk
+    // and drive backwards. Judge facing from a frame of him walking away from the
+    // camera, not from a bone offset - a nose offset reads the same as a skull.
     // Prop glasses stay off: on this rig the frames land at the temples rather
     // than over the eyes. The bone matcher below is fixed, so a future prop only
     // needs its offsets tuned for this skull.
