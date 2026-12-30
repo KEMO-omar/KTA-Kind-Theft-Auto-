@@ -33,6 +33,7 @@ export type SpeakerId =
   | 'mostashar'
   | 'selim'
   | 'bilal'
+  | 'grocer'
   | 'scene';
 
 /** How the line reaches the player. A badge shows next to the name. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { maybeYield, resetSlice } from './cooperative';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -162,16 +163,43 @@ import {
   SPEAKER_NAME,
   type ScriptLine,
 } from '../data/voiceLines';
-import { campaignMissionInfo, type CampaignGameplay, type CampaignMission } from '../data/campaignMission';
-import { dialogueForMission, missionIsUnlocked, resolveMissionGameplay } from '../dialogue/missions';
-import { openDialogue, type DialogueResult } from '../dialogue/bridge';
+import {
+  campaignMissionInfo,
+  type CampaignGameplay,
+  type CampaignMission,
+  type CampaignWitness,
+  type CampaignWitnessState,
+} from '../data/campaignMission';
+import {
+  dialogueForMission,
+  missionIsUnlocked,
+  registerDialogueScript,
+  resolveMissionGameplay,
+  scriptFromLines,
+} from '../dialogue/missions';
+import {
+  currentDialogue,
+  dialogueIsMounted,
+  discardDialogue,
+  openDialogue,
+  type DialogueResult,
+} from '../dialogue/bridge';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
 import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '../data/films';
+import { PRELUDE_CAFE } from '../data/preludeCafe';
+import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
+import { MISSION_02 } from '../data/mission02PrintWorksCameras';
+import { MISSION_05 } from '../data/mission05ClearTheNeighbourhood';
+import { MISSION_06 } from '../data/mission06PrintWorksDoor';
+import { MISSION_07 } from '../data/mission07BigBilal';
+import { MISSION_08 } from '../data/mission08TheirMoney';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
+import { MISSION_03 } from '../data/mission03ExpressDelivery';
+import { MISSION_04 } from '../data/mission04WhoHeardWhat';
 import { playWeaponFire, playWeaponReload, updateWeaponAnimations } from './weaponModels';
 import { PostFx } from './postfx';
 import { SkySystem, SkyPalette } from './sky';
@@ -342,6 +370,8 @@ export class KtaGameEngine {
   private clock = new THREE.Clock();
   private frameId = 0;
   private disposed = false;
+  /** The build-failure notice, when the world failed to build. */
+  private buildErrorEl: HTMLElement | null = null;
 
   private sunLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
@@ -430,6 +460,8 @@ export class KtaGameEngine {
   private stealth: StealthRun | null = null;
   private stealthStage: 'in' | 'scene' | 'out' = 'in';
   private stealthClock = 0;
+  /** True once the spotted warning has fired for the sighting in progress. */
+  private spottedWarned = false;
   private stealthGuards: Array<{ guard: StealthGuard; ped: PedEntity }> = [];
   private walkPhase = 0;
   private health = 100;
@@ -450,6 +482,8 @@ export class KtaGameEngine {
   private timeOfDay: TimeOfDay = 'sunset';
 
   private vehicles: VehicleEntity[] = [];
+  /** Abqarino's car, waiting at the exit for as long as the attempt lasts. */
+  private mission09Car: VehicleEntity | null = null;
   private peds: PedEntity[] = [];
   private policeHelis: PoliceHeliEntity[] = [];
   private partnerNpc: PedEntity | null = null;
@@ -514,8 +548,22 @@ export class KtaGameEngine {
   /** [dialogue-hook] The mission whose scene the dialogue layer is playing. */
   private dialogueMission: CampaignMission | null = null;
   private campaignFightActive = false;
+  /** The fight this campaign mission resolved to, once the path is known. */
+  private activeCampaignGameplay: CampaignGameplay | null = null;
+  /** A stand-still objective: inside the circle the clock runs, outside it resets. */
+  private campaignHold: { x: number; z: number; radius: number; seconds: number } | null = null;
   private campaignGuards = new Set<PedEntity>();
   private campaignReach: { x: number; z: number; y?: number; radius?: number } | null = null;
+  /**
+   * A run's clock before the first checkpoint: the seconds the mission holds
+   * until the player touches it. 0 means the clock is not waiting.
+   */
+  private campaignClockPending = 0;
+  /** The vehicle a delivery run is watched on. Losing it fails the mission. */
+  private campaignDeliveryVehicle: VehicleEntity | null = null;
+  /** The people a campaign mission has to talk to, and what each one has done. */
+  private campaignWitnesses: Array<{ def: CampaignWitness; ped: PedEntity; state: CampaignWitnessState }> | null =
+    null;
 
   private driveCamMode: DriveCameraMode = 'chase';
   private driveCamRelYaw = 0;
@@ -533,7 +581,7 @@ export class KtaGameEngine {
   /** Seconds since the last periodic save while a mission runs. */
   private missionAutoSaveClock = 0;
   private activeMission: MissionInfo | null = null;
-  private missionTargets: Array<{ x: number; z: number; marker: THREE.Mesh }> = [];
+  private missionTargets: Array<{ x: number; z: number; marker: THREE.Mesh; radius?: number }> = [];
   private missionCheckpointsTotal = 0;
   private missionCheckpointsDone = 0;
   private missionStuntStartCount = 0;
@@ -639,8 +687,58 @@ export class KtaGameEngine {
     this.scene.add(this.sky.dome);
 
     this.setupLighting();
-    this.textures = createCityTextures(this.renderer);
-    this.city = buildCityWorld(this.scene, this.textures, {
+    // A rejected build is the one failure the player cannot report and the
+    // console cannot show by itself, so it is caught and put on screen.
+    void this.buildWorld(options).catch((err: unknown) => this.reportBuildFailure(err));
+  }
+
+  /**
+   * The build threw. Say so on screen instead of leaving a black canvas.
+   *
+   * Kept out of the React tree on purpose: the engine owns its container, and a
+   * build failure has to be visible even if the surrounding UI never mounts.
+   */
+  private reportBuildFailure(err: unknown): void {
+    console.error('[build] the world failed to build', err);
+    if (this.disposed) return;
+    const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    const el = document.createElement('div');
+    el.setAttribute('data-kta-build-error', '');
+    el.style.cssText =
+      'position:absolute;left:12px;right:12px;bottom:12px;z-index:60;padding:12px 14px;' +
+      'border-radius:10px;background:#7f1d1d;color:#fee2e2;border:1px solid #ef4444;' +
+      'font:13px/1.5 system-ui,sans-serif;max-height:45vh;overflow:auto;white-space:pre-wrap;';
+    el.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    if (getComputedStyle(this.container).position === 'static') {
+      this.container.style.position = 'relative';
+    }
+    this.container.appendChild(el);
+    this.buildErrorEl = el;
+  }
+
+  /**
+   * Everything the world needs before its first frame, run in slices.
+   *
+   * This used to run inside the constructor: several seconds of meshes,
+   * materials and shader compiles in one task, so the tap that started the game
+   * got no frame and the game read as frozen. Yielding between the phases lets
+   * the browser paint and take input while the city goes up. The order is
+   * unchanged, so the world is identical when it finishes.
+   */
+  private async buildWorld(options: {
+    container: HTMLElement;
+    character: CharacterProfile;
+    language: Language;
+    initialSave?: SavedGameState | null;
+    onHudUpdate: (snapshot: HudSnapshot) => void;
+    onPauseRequest: () => void;
+    onAutoSave?: (state: SavedGameState) => void;
+  }): Promise<void> {
+    resetSlice();
+    this.textures = await createCityTextures(this.renderer);
+    await maybeYield();
+    if (this.disposed) return;
+    this.city = await buildCityWorld(this.scene, this.textures, {
       normalMaps: this.quality.normalMaps,
       decals: this.quality.decals,
       instancing: this.quality.instancing,
@@ -648,8 +746,11 @@ export class KtaGameEngine {
       volumetricLamps: this.quality.volumetricLamps,
       detail: this.quality.modelDetail,
     });
+    await maybeYield();
+    if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
-    this.initObjectPools();
+    await this.initObjectPools();
+    await maybeYield();
 
     // [mission-9] The officer's office in the HQ's north-west room. Built here
     // so nothing in the city files has to know the mission exists.
@@ -662,6 +763,7 @@ export class KtaGameEngine {
     // plots rather than anything drawn as an alley. Synchronous and cheap, so it
     // is on screen before the GLB city has finished loading.
     const planGround = buildPlanGround(this.scene);
+    await maybeYield();
     if (planGround.blocks !== 110) {
       // The table has 110 blocks. If that ever changes the constant was edited
       // rather than the plan, and a silent 109 would be very hard to see.
@@ -682,7 +784,7 @@ export class KtaGameEngine {
         this.city.buildings.push({ ...collider, x: p.x, z: p.z, w: collider.d, d: collider.w });
       },
     })
-      .then((result) => {
+      .then(async (result) => {
         // [new-city] The district is authored in its own frame (+X along the
         // Corniche, +Z out to sea). The live world has the sea on +X and clamps
         // the player to x[-188,310] z[+-188], so the district is turned half
@@ -713,6 +815,7 @@ export class KtaGameEngine {
           const p = q as unknown as { x?: unknown; z?: unknown };
           if (typeof p.x === 'number' && typeof p.z === 'number') keepClear.push({ x: p.x, z: p.z });
         }
+        await maybeYield();
         const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
         this.city.buildings.push(...planBuildings.colliders);
         // Kept by reference so a check can tell the plan's buildings from the
@@ -722,11 +825,13 @@ export class KtaGameEngine {
 
         // [plan] The pier and the island, section 8: the pier is walkable from
         // the beach, and the island carries the dome and mission 11's wing.
+        await maybeYield();
         const pierIsland = buildPlanPierIsland(this.scene);
         this.city.buildings.push(...pierIsland.colliders);
 
         // [plan] The kiosk row and the palms, section 7: kiosks every 11 m in
         // the 116-133 band, palms every 15 m on the promenade.
+        await maybeYield();
         const kiosks = buildPlanKiosks(this.scene);
         this.city.buildings.push(...kiosks.colliders);
         console.info('[plan] kiosks', kiosks.kiosks, 'palms', kiosks.palms);
@@ -734,6 +839,7 @@ export class KtaGameEngine {
         // [plan] The three interiors section 10 specifies: the island wing's
         // shaft and landing, block 87's lobby and corridor, block 95's room.
         // Geometry only; no mission logic moves with them.
+        await maybeYield();
         const interiors = buildPlanMissionInteriors(this.scene);
         this.city.buildings.push(...interiors.colliders);
         this.city.rooftops.push(...interiors.rooftops);
@@ -819,6 +925,7 @@ export class KtaGameEngine {
       );
     }
     this.adaptive = new AdaptiveQuality(this.quality, (profile) => this.applyQualityProfile(profile));
+    await maybeYield();
 
     // Restore saved progress if launched via "Continue Saved Game"
     if (options.initialSave) {
@@ -833,10 +940,22 @@ export class KtaGameEngine {
     this.spawnInitialVehicles();
     this.spawnPedestrians();
     this.spawnAseelaInWard();
+    await maybeYield();
     this.bindEvents();
+    await maybeYield();
 
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      // Every program compiled up front: on a phone this is the last long block
+      // before play. The parallel-compile path builds them while the thread stays
+      // free; a driver without it falls back to the blocking compile, as before.
+      const compilable = this.renderer as THREE.WebGLRenderer & {
+        compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera) => Promise<unknown>;
+      };
+      if (typeof compilable.compileAsync === 'function') {
+        await compilable.compileAsync(this.scene, this.camera);
+      } else {
+        this.renderer.compile(this.scene, this.camera);
+      }
     }
 
     soundEngine.setRadioStation(this.radioStation);
@@ -853,9 +972,10 @@ export class KtaGameEngine {
     this.startLoop();
   }
 
-  private initObjectPools() {
+  private async initObjectPools() {
     this.sharedParticleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
     for (let i = 0; i < MAX_PARTICLES; i++) {
+      if (i % 16 === 0) await maybeYield();
       const mat = new THREE.MeshBasicMaterial({
         color: 0xffc56b,
         transparent: true,
@@ -873,6 +993,7 @@ export class KtaGameEngine {
     this.sharedBulletGeo = new THREE.BoxGeometry(0.12, 0.12, 0.72);
     this.sharedRocketGeo = new THREE.SphereGeometry(0.24, 8, 8);
     for (let i = 0; i < MAX_PROJECTILES; i++) {
+      if (i % 16 === 0) await maybeYield();
       const mat = new THREE.MeshBasicMaterial({
         color: 0xfff0a8,
         transparent: true,
@@ -904,6 +1025,7 @@ export class KtaGameEngine {
     this.sharedShockRingGeo = new THREE.RingGeometry(0.7, 1.0, 28);
     this.sharedShockRingGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+      if (i % 16 === 0) await maybeYield();
       const fireballMat = new THREE.MeshBasicMaterial({
         color: 0xffedd5,
         transparent: true,
@@ -2230,8 +2352,10 @@ export class KtaGameEngine {
   /**
    * Which marker starts a mission, given the id the mission runs under.
    *
-   * The two are not the same thing: a story chapter runs as 'story-1', 'sweep'
-   * or 'story-3', and every one of them is started from the story marker. This
+   * The two are not the same thing: a story chapter runs as 'story-1',
+   * 'story-2' or 'story-3', and every one of them is started from the story
+   * marker. Chapter 2 used to run as 'sweep', which is also a ring's id, so
+   * finishing the chapter marked the ring done. This
    * used to be assumed identical, which is why a reload silently dropped the
    * mission: the lookup found no marker with the mission's id and gave up.
    */
@@ -2240,7 +2364,7 @@ export class KtaGameEngine {
     // happens to be nearest: the rings carry their own unlock rules, and one of
     // them (the old town's return marker) is locked until chapter 1 is done.
     // Resuming through it would refuse the mission the player was already in.
-    if (missionId === 'story-1' || missionId === 'story-3' || missionId === 'sweep') return 'story';
+    if (missionId === 'story-1' || missionId === 'story-2' || missionId === 'story-3') return 'story';
     const spots = this.city?.missionSpots ?? [];
     return spots.some((m) => m.id === missionId) ? missionId : null;
   }
@@ -2283,13 +2407,33 @@ export class KtaGameEngine {
   }
 
   private triggerAutoSave() {
+    // Mid-build there is no world to export yet.
+    if (!this.city) return;
     if (this.onAutoSave) {
       this.onAutoSave(this.exportSaveState());
     }
   }
 
+  /**
+   * Why the world is paused. A menu pause belongs to the player and stays until
+   * he closes it; a scene pause belongs to a scene, and a scene that never drew
+   * is not allowed to hold the world still.
+   */
+  private pauseReason: 'menu' | 'scene' | null = null;
+
   public setPaused(p: boolean) {
+    this.applyPaused(p, p ? 'menu' : null);
+  }
+
+  /** Pause for a scene. Watched, so a scene that fails to draw cannot freeze. */
+  private setScenePaused(p: boolean) {
+    this.applyPaused(p, p ? 'scene' : null);
+    if (p) this.armScenePauseWatchdog();
+  }
+
+  private applyPaused(p: boolean, reason: 'menu' | 'scene' | null) {
     this.paused = p;
+    this.pauseReason = reason;
     if (p) {
       this.keys.clear();
       this.mouseFiring = false;
@@ -2297,6 +2441,26 @@ export class KtaGameEngine {
       soundEngine.stopEngine();
       this.triggerAutoSave();
     }
+  }
+
+  /**
+   * The last line of defence: a world paused for a scene, with no scene drawn and
+   * no menu open, unpauses itself.
+   *
+   * The 800 ms fallbacks below already handle the scene that never mounted. This
+   * covers the path that got past them - a scene discarded by something else
+   * before its fallback fired, which used to leave the game frozen with nothing
+   * on screen and no way out.
+   */
+  private armScenePauseWatchdog() {
+    window.setTimeout(() => {
+      if (this.disposed) return;
+      if (!this.paused || this.pauseReason !== 'scene') return;
+      if (currentDialogue()) return;
+      console.warn('[pause] scene pause with no dialogue drawn - unpausing');
+      this.applyPaused(false, null);
+      this.emitHud();
+    }, 1200);
   }
 
   /**
@@ -3624,12 +3788,15 @@ export class KtaGameEngine {
       });
 
       const mission = this.activeMission;
-      const countsForSweep = Boolean(mission && (mission.id === 'sweep' || mission.id === 'coop-hack') && ped.isHostile);
+      const countsForSweep = Boolean(
+        mission && (mission.id === 'sweep' || mission.id === 'story-2' || mission.id === 'coop-hack') && ped.isHostile,
+      );
       const countsForCampaign = this.campaignFightActive && ped.isHostile && this.campaignGuards.has(ped);
       if (mission && (countsForSweep || countsForCampaign)) {
         mission.progress += 1;
         if (mission.progress >= mission.total) {
-          this.completeMission();
+          if (countsForCampaign) this.finishCampaignStage();
+          else this.completeMission();
         }
       }
     } else {
@@ -4011,11 +4178,14 @@ export class KtaGameEngine {
   }
 
   public tryStartNearbyMission() {
-    if (this.activeMission) return;
+    if (!this.city || this.activeMission) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
     for (const m of this.city.missionSpots) {
       if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+      // A ring drawn on a roof is only offered at roof height: standing in the
+      // room eight metres under it is not standing on it.
+      if (m.y !== undefined && Math.abs(m.y - this.playerY) > 3) continue;
       if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
         this.startMission(m.id);
         return;
@@ -4203,7 +4373,7 @@ export class KtaGameEngine {
   }
 
   /** Put one of the story cast in the world, wearing his own clothes. */
-  private spawnStoryActor(key: string, x: number, z: number, yaw: number) {
+  private spawnStoryActor(key: string, x: number, z: number, yaw: number, y = 0) {
     const look = CHARACTER_LOOKS[key];
     if (!look) return;
     const rig = createCharacterMesh({
@@ -4215,11 +4385,42 @@ export class KtaGameEngine {
       sunglasses: false,
       castShadow: true,
     });
-    rig.group.position.set(x, 0, z);
+    // The height is the scene's: a story actor on a roof stands on the roof,
+    // and every actor before this one is on the street at 0.
+    rig.group.position.set(x, y, z);
     rig.group.rotation.y = yaw;
     this.scene.add(rig.group);
     this.attachNpcModel(rig, look.modelId, look.height, undefined, look);
     this.storyActors.push(rig.group);
+  }
+
+  /**
+   * Dev only: put the player somewhere and make the world follow.
+   *
+   * A screen test on a headless browser cannot drive a controller, and setting
+   * the position fields from outside the engine leaves the camera and the
+   * collision world behind, which is how a "walk test" turns into a lie. This
+   * does what a landing does: resolves the spot against the built world, drops
+   * the player onto the surface under it, and lets the follow camera take over.
+   * It is reachable only when the build is a dev build (App.tsx registers it
+   * behind `import.meta.env.DEV`), so it cannot ship in the normal bundle.
+   */
+  debugTeleport(x: number, z: number, y?: number): { x: number; y: number; z: number } {
+    const height = y ?? this.playerY;
+    const col = this.resolveBuildingCollision(x, z, 0.65, height);
+    this.playerX = col.x;
+    this.playerZ = col.z;
+    this.playerY = y ?? this.getSupportingSurfaceY(col.x, col.z, height + 0.4);
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    if (this.drivenVehicle) {
+      this.detachPlayerFromVehicle();
+      this.drivenVehicle = null;
+    }
+    this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
+    this.emitHud();
+    return { x: this.playerX, y: this.playerY, z: this.playerZ };
   }
 
   /** Start a recorded scene: each line plays in order, then the mission ends. */
@@ -4240,7 +4441,7 @@ export class KtaGameEngine {
     scene.index += 1;
     if (scene.index >= scene.lines.length) {
       this.storyScene = null;
-      const fight = this.activeCampaign?.gameplay;
+      const fight = this.activeCampaignGameplay;
       if (fight) {
         this.beginCampaignFight(fight);
         return;
@@ -4288,19 +4489,25 @@ export class KtaGameEngine {
 
   /** Play a campaign mission as a recorded scene, the way mission 9 plays. */
   private startCampaignMission(mission: CampaignMission) {
-    mission.cast.forEach((actor) => {
+    const cast = typeof mission.cast === 'function' ? mission.cast({ characterId: this.character.id }) : mission.cast;
+    cast.forEach((actor) => {
       const spot = `${actor.key}@${actor.x},${actor.z}`;
       if (this.campaignCastSpawned.has(spot)) return;
       this.campaignCastSpawned.add(spot);
-      this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw);
+      this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw, actor.y);
     });
-    const lines = mission.lines({ characterId: this.character.id });
+    const ctx = { characterId: this.character.id };
+    const lines = mission.lines(ctx);
+    // The fight, resolved once: a mission whose two paths play differently
+    // hands this a function and each path gets its own.
+    this.activeCampaignGameplay =
+      typeof mission.gameplay === 'function' ? (mission.gameplay(ctx) ?? null) : (mission.gameplay ?? null);
     this.activeCampaign = mission;
     this.campaignFightActive = false;
     this.activeMission = campaignMissionInfo(mission, lines);
     // [dialogue-hook] A mission with a script plays it instead of the flat
     // subtitle scene; the same lines are still in `lines` as the fallback.
-    if (this.startMissionDialogue(mission.id, mission)) return;
+    if (this.startMissionDialogue(mission.id, mission, lines)) return;
     this.startStoryScene(lines);
     this.emitHud();
   }
@@ -4335,6 +4542,29 @@ export class KtaGameEngine {
     if (!this.activeMission) return;
     this.campaignGuards.clear();
     this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignDeliveryVehicle = null;
+    this.campaignWitnesses = null;
+    // A run of checkpoints, or a list of people to talk to, is not a fight:
+    // the mission's stages own the world until the counter is full.
+    if (fight.checkpoints?.length || fight.witnesses?.length) {
+      this.beginCampaignStages(fight);
+      return;
+    }
+    this.campaignHold = null;
+    if (fight.hold) {
+      // Stand still while the clock runs: the mission ends when the clock does.
+      this.campaignHold = fight.hold;
+      this.campaignFightActive = false;
+      this.activeMission.objective = fight.objective;
+      this.activeMission.progress = 0;
+      this.activeMission.total = 1;
+      this.activeMission.timeLeft = fight.hold.seconds;
+      const banner = fight.startBanner;
+      if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+      this.emitHud();
+      return;
+    }
     if (fight.reach) {
       // No guards: the player has to get somewhere before the clock runs out.
       this.campaignReach = fight.reach;
@@ -4356,6 +4586,10 @@ export class KtaGameEngine {
         isHostile: true,
         nearX: fight.hostiles.x + (Math.random() - 0.5) * fight.hostiles.spread,
         nearZ: fight.hostiles.z + (Math.random() - 0.5) * fight.hostiles.spread,
+        // A roof fight spawns on the deck; a street fight leaves the height at
+        // the pavement, which is what every mission before this one did.
+        ...(fight.hostiles.y === undefined ? {} : { nearY: fight.hostiles.y }),
+        ...(fight.hostiles.stationed ? { stationed: true } : {}),
       });
       this.campaignGuards.add(guard);
     }
@@ -4370,6 +4604,72 @@ export class KtaGameEngine {
   }
 
   /**
+   * A campaign mission that is more than one place: checkpoints in order and
+   * then the gate, or a list of people to talk to. The engine's own markers
+   * and pedestrians do the work; this only decides what counts as done.
+   *
+   * `reach` is the last checkpoint of a checkpoint run, so "three checkpoints
+   * and then the gate" is four things on the counter and the gate cannot be
+   * touched before the third one.
+   */
+  private beginCampaignStages(fight: CampaignGameplay) {
+    if (!this.activeMission) return;
+    this.campaignFightActive = true;
+    this.activeMission.objective = fight.objective;
+    this.activeMission.progress = 0;
+
+    const checkpoints = fight.checkpoints ?? [];
+    const witnesses = fight.witnesses ?? [];
+    const points = [...checkpoints, ...(fight.reach ? [fight.reach] : [])];
+    this.activeMission.total = points.length + witnesses.length;
+
+    if (points.length) this.spawnMissionCheckpoints(points, 0x0ea5e9);
+
+    // The clock starts here, or waits for the first checkpoint. Mission 3's
+    // sheet counts its ninety seconds from the first checkpoint, not from the
+    // last line of the scene.
+    if (fight.clockFromFirstCheckpoint && fight.timeLimit) {
+      this.campaignClockPending = fight.timeLimit;
+      this.activeMission.timeLeft = 0;
+    } else {
+      this.activeMission.timeLeft = fight.timeLimit ?? 0;
+    }
+
+    if (fight.deliveryVehicle) {
+      const spec = fight.deliveryVehicle;
+      this.campaignDeliveryVehicle = this.createVehicle(
+        `campaign-delivery-${this.activeMission.id}`,
+        spec.kind,
+        spec.color ?? 0xef4444,
+        spec.x,
+        spec.z,
+        spec.yaw ?? 0,
+        false,
+        0,
+        1,
+      );
+    }
+
+    if (witnesses.length) {
+      this.campaignWitnesses = witnesses.map((def, i) => {
+        const ped = this.spawnSingleNpc(260 + i, {
+          nearX: def.x,
+          nearZ: def.z,
+          yaw: 0,
+          // A witness who runs has to be free to move; the others stand where
+          // the mission put them.
+          stationed: !def.runs,
+        });
+        return { def, ped, state: 'waiting' as CampaignWitnessState };
+      });
+    }
+
+    const banner = fight.startBanner;
+    if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+    this.emitHud();
+  }
+
+  /**
    * [dialogue-hook] Hand a mission's scene to the dialogue layer.
    *
    * Returns true when a script exists and took over, so the caller skips the
@@ -4377,24 +4677,169 @@ export class KtaGameEngine {
    * `finishMissionDialogue` with the flags the player's choices left behind,
    * and that is what decides which fight runs next.
    */
-  private startMissionDialogue(missionId: string, mission: CampaignMission | null): boolean {
-    const script = dialogueForMission(missionId);
+  private startMissionDialogue(
+    missionId: string,
+    mission: CampaignMission | null,
+    lines?: readonly ScriptLine[],
+  ): boolean {
+    // A hand-written scene wins and is already in the registry the overlay
+    // reads. Otherwise the mission's own lines are played in the dialogue
+    // runner, so a campaign mission behaves like 9-12 instead of falling
+    // through to the flat subtitle path. A script built here is not in the
+    // registry yet, so it is registered before it is opened: the overlay
+    // receives the id and looks the script up, and an unregistered id draws
+    // nothing at all.
+    let script = dialogueForMission(missionId);
+    if (!script && lines) {
+      script = scriptFromLines(missionId, mission, lines);
+      if (script) registerDialogueScript(script);
+    }
     if (!script) return false;
     this.dialogueMission = mission;
     // The world holds still while the player is reading: the scene runs over a
     // paused game, the same way the pause menu does.
-    this.setPaused(true);
+    this.setScenePaused(true);
     openDialogue(
       { scriptId: script.id, missionId, context: { player: this.character.id } },
       (result) => this.finishMissionDialogue(result),
     );
     this.emitHud();
+    // A paused world with nothing to read is the worst of the failure modes, so
+    // the pause is only kept if the overlay has drawn the scene. If it has not,
+    // drop the scene and play the lines as subtitles instead of freezing.
+    const openedId = script.id;
+    window.setTimeout(() => {
+      // Disposal is what ends a disposed engine's pause; the timer must not.
+      if (this.disposed) return;
+      const current = currentDialogue();
+      // Another scene owns the screen now: this one is over, and it must not
+      // touch a pause that scene is holding.
+      if (current && current.scriptId !== openedId) {
+        this.dialogueMission = null;
+        return;
+      }
+      if (current && dialogueIsMounted(openedId)) return;
+      // Nothing is drawn: the overlay never mounted, or the scene was discarded
+      // before this fired. Either way the world does not stay paused.
+      console.warn('[dialogue] overlay did not draw', openedId, '- falling back to subtitles');
+      if (current) discardDialogue();
+      this.dialogueMission = null;
+      this.setScenePaused(false);
+      this.startStoryScene(lines ? [...lines] : []);
+      this.emitHud();
+    }, 800);
     return true;
+  }
+
+  /**
+   * A campaign stage is done: play the next stage's scene and start its play, or
+   * end the mission when the mission has no next stage.
+   *
+   * A mission written as scene, fight, scene, run, scene is one mission, and the
+   * document's 07 and 08 are written exactly that way. Nothing here invents a
+   * new mission type: the next stage is the same `CampaignGameplay` the first one
+   * was, started by the same `beginCampaignFight`.
+   */
+  private finishCampaignStage() {
+    const next = this.activeCampaignGameplay?.then;
+    if (!this.activeCampaign || !next) {
+      this.completeMission();
+      return;
+    }
+    // The stage's world goes with it: its guards, its markers, its clock.
+    this.campaignFightActive = false;
+    this.campaignHold = null;
+    this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignWitnesses = null;
+    this.campaignDeliveryVehicle = null;
+    this.campaignGuards.clear();
+    this.clearMissionMarkers();
+    this.missionCheckpointsDone = 0;
+    this.missionCheckpointsTotal = 0;
+    this.activeCampaignGameplay = next.play ?? null;
+    // The clock belongs to the stage that was running. Left where it was, the
+    // HUD keeps showing the finished stage's time - 15 seconds of bag clock
+    // ticking nothing while the escape scene plays. The next stage sets its own
+    // when it starts.
+    if (this.activeMission) this.activeMission.timeLeft = 0;
+    this.emitHud();
+    // Mission 8: the three stars arrive the moment the bag leaves the ground,
+    // which is the line the scene is written around.
+    if (next.wantedStars) this.addWanted(next.wantedStars);
+    if (next.scene?.length) {
+      this.playCampaignStageScene(next.scene);
+      return;
+    }
+    this.continueCampaignStage();
+  }
+
+  /** How many mid-mission scenes this run has opened, for their script ids. */
+  private campaignStageSceneCount = 0;
+
+  /**
+   * A scene in the middle of a mission. It plays over a paused world exactly like
+   * the opening scene, and when it ends the next stage starts.
+   */
+  private playCampaignStageScene(lines: ScriptLine[]) {
+    const mission = this.activeCampaign;
+    if (!mission) {
+      this.completeMission();
+      return;
+    }
+    this.campaignStageSceneCount += 1;
+    const script = scriptFromLines(`${mission.id}-stage-${this.campaignStageSceneCount}`, mission, lines);
+    if (!script) {
+      this.continueCampaignStage();
+      return;
+    }
+    registerDialogueScript(script);
+    this.setScenePaused(true);
+    const openedId = script.id;
+    let continued = false;
+    openDialogue(
+      { scriptId: openedId, missionId: mission.id, context: { player: this.character.id } },
+      () => {
+        if (continued) return;
+        continued = true;
+        this.setScenePaused(false);
+        this.continueCampaignStage();
+      },
+    );
+    this.emitHud();
+    // Same guard as the opening scene: a paused world with nothing to read is
+    // worse than subtitles, so the flat path takes over if the overlay is blind.
+    window.setTimeout(() => {
+      if (continued || this.disposed) return;
+      const current = currentDialogue();
+      if (current && current.scriptId !== openedId) {
+        continued = true;
+        return;
+      }
+      if (current && dialogueIsMounted(openedId)) return;
+      console.warn('[dialogue] stage overlay did not draw', openedId, '- falling back to subtitles');
+      if (current) discardDialogue();
+      continued = true;
+      this.setScenePaused(false);
+      // The flat scene ends by starting the next stage's fight, or the mission.
+      this.startStoryScene([...lines]);
+      this.emitHud();
+    }, 800);
+  }
+
+  /** After a stage's scene: the next stage's play, or the end of the mission. */
+  private continueCampaignStage() {
+    if (!this.activeMission) return;
+    if (this.activeCampaignGameplay) {
+      this.beginCampaignFight(this.activeCampaignGameplay);
+      return;
+    }
+    this.completeMission();
   }
 
   /** [dialogue-hook] The player is done reading: run the fight the choices chose. */
   private finishMissionDialogue(result: DialogueResult) {
-    this.setPaused(false);
+    this.setScenePaused(false);
     const mission = this.dialogueMission;
     this.dialogueMission = null;
     if (!this.activeMission) return;
@@ -4403,7 +4848,7 @@ export class KtaGameEngine {
       this.beginMission09Escape();
       return;
     }
-    const gameplay = resolveMissionGameplay(mission, result.flags);
+    const gameplay = resolveMissionGameplay(mission, result.flags, { characterId: this.character.id });
     if (gameplay) {
       this.beginCampaignFight(gameplay);
       return;
@@ -4419,6 +4864,7 @@ export class KtaGameEngine {
   private beginMission09() {
     this.stealthStage = 'in';
     this.stealthClock = 0;
+    this.spottedWarned = false;
     this.setCameraProfile(MISSION_09.camera);
     this.activeMission = {
       id: 'name-in-file',
@@ -4470,6 +4916,24 @@ export class KtaGameEngine {
       this.stealthGuards.push({ guard: sg, ped });
     });
     this.stealth = run;
+    // A fresh attempt finds the file on the desk again: the last attempt took
+    // it, and the player who comes back has not.
+    this.refreshMission09File();
+  }
+
+  /**
+   * The folder on the desk, there until it is in the player's hand. Visibility
+   * is the attempt's stage, not a switch: the stage is what every path out of a
+   * failure already restores, so a checkpoint return cannot leave the desk empty
+   * on a run that never took the file.
+   */
+  private setMission09FileVisible(visible: boolean) {
+    if (this.officerOffice) this.officerOffice.fileProp.visible = visible;
+  }
+
+  /** Put the folder back only if this attempt has not taken it yet. */
+  private refreshMission09File() {
+    this.setMission09FileVisible(this.stealthStage === 'in');
   }
 
   /** Whether the drawer is within reach of the interact button. */
@@ -4481,6 +4945,7 @@ export class KtaGameEngine {
   /** The file is taken: the scene plays, then the way out starts. */
   private takeMission09File() {
     this.stealthStage = 'scene';
+    this.setMission09FileVisible(false);
     this.showBanner(this.language === 'ar' ? MISSION_09.banners.taken.ar : MISSION_09.banners.taken.en, 'success', 2.4);
     if (this.startMissionDialogue('name-in-file', null)) return;
     // No script is a content fault, not a gameplay one: fall through to the way
@@ -4496,7 +4961,40 @@ export class KtaGameEngine {
       this.activeMission.objective = MISSION_09.objective.escape;
       this.activeMission.timeLeft = Math.ceil(this.stealthClock);
     }
+    this.clearMission09Car();
+    this.spawnMission09Car();
     this.emitHud();
+  }
+
+  /**
+   * The way out has wheels. Two minutes on the clock with nothing at the corner
+   * read as an unfinished street, so the car is put there when the way out
+   * starts and taken away with the mission.
+   */
+  private spawnMission09Car() {
+    this.mission09Car = this.createVehicle(
+      'mission09-exit-car',
+      'muscle',
+      0x0f766e,
+      MISSION_09.exit.x,
+      MISSION_09.exit.z + 5.0,
+      -Math.PI / 2,
+      false,
+    );
+  }
+
+  /** The car leaves with the mission, unless the player already drove off in it. */
+  private clearMission09Car() {
+    const car = this.mission09Car;
+    if (!car) return;
+    if (this.drivenVehicle === car) {
+      this.mission09Car = null;
+      return;
+    }
+    this.mission09Car = null;
+    const idx = this.vehicles.indexOf(car);
+    if (idx !== -1) this.vehicles.splice(idx, 1);
+    this.scene.remove(car.rig.group);
   }
 
   /** Spotted or out of time: back to the last checkpoint, scene never replayed. */
@@ -4527,6 +5025,9 @@ export class KtaGameEngine {
       this.stealthClock = MISSION_09.escapeSeconds;
       if (this.activeMission) this.activeMission.timeLeft = Math.ceil(this.stealthClock);
     }
+    // Back on the checkpoint: a run that never reached the desk finds the file
+    // on it again; a run that already has the file does not.
+    this.refreshMission09File();
     this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 2.6);
     this.emitHud();
   }
@@ -4535,6 +5036,7 @@ export class KtaGameEngine {
   private finishMission09() {
     const run = this.stealth;
     if (run) run.guards.forEach((g) => this.scene.remove(g.cone));
+    this.clearMission09Car();
     this.stealth = null;
     this.stealthGuards = [];
     this.setCameraProfile(null);
@@ -4557,6 +5059,22 @@ export class KtaGameEngine {
       g.ped.yaw = guard.yaw;
       g.ped.rig.group.position.set(guard.x, 0.02, guard.z);
       g.ped.rig.group.rotation.y = guard.yaw;
+    }
+    // A guard who is half sure has not caught him yet. Say so before the alarm
+    // rings, or the first the player hears of being seen is the failure banner
+    // and he never learns which cone he walked into.
+    // An edge, not a timer: warn once as the meter crosses 0.45 on the way up,
+    // and re-arm only when it has fallen back below it. A cooldown longer than
+    // the whole catch cycle (fill, grace, ring) would swallow the second
+    // sighting, which is the one a player is most likely to walk into.
+    if (frame.level > 0.45) {
+      if (!this.spottedWarned && this.stealthStage !== 'scene' && frame.alarmState !== 'ringing') {
+        this.spottedWarned = true;
+        const spotted = MISSION_09.banners.spotted;
+        this.showBanner(this.language === 'ar' ? spotted.ar : spotted.en, 'alert', 2.2);
+      }
+    } else {
+      this.spottedWarned = false;
     }
     if (frame.alarmState === 'ringing') {
       this.failMission09(MISSION_09.banners.alarm);
@@ -4643,7 +5161,9 @@ export class KtaGameEngine {
           });
         }
         this.activeMission = {
-          id: 'sweep',
+          // Its own id, not 'sweep': that string is the Neighborhood Sweep
+          // ring's, and a chapter that runs under it marks the ring done.
+          id: 'story-2',
           isStory: true,
           title: { en: `Chapter 2: Protect ${partnerName}`, ar: `القصة 2: احمي ${partnerName}` },
           objective: { en: 'Defeat the 5 rival gang ambushers!', ar: 'خلّص على الـ 5 بلطجية اللي محاصرين الكافيه!' },
@@ -4683,6 +5203,46 @@ export class KtaGameEngine {
       return;
     }
 
+    if (id === PRELUDE_CAFE.id) {
+      this.startCampaignMission(PRELUDE_CAFE);
+      return;
+    }
+
+    if (id === MISSION_01.id) {
+      this.startCampaignMission(MISSION_01);
+      return;
+    }
+
+    if (id === MISSION_02.id) {
+      this.startCampaignMission(MISSION_02);
+      return;
+    }
+
+    if (id === MISSION_03.id) {
+      this.startCampaignMission(MISSION_03);
+      return;
+    }
+
+    if (id === MISSION_05.id) {
+      this.startCampaignMission(MISSION_05);
+      return;
+    }
+
+    if (id === MISSION_06.id) {
+      this.startCampaignMission(MISSION_06);
+      return;
+    }
+
+    if (id === MISSION_07.id) {
+      this.startCampaignMission(MISSION_07);
+      return;
+    }
+
+    if (id === MISSION_08.id) {
+      this.startCampaignMission(MISSION_08);
+      return;
+    }
+
     if (id === MISSION_10.id) {
       this.startCampaignMission(MISSION_10);
       return;
@@ -4695,6 +5255,11 @@ export class KtaGameEngine {
 
     if (id === MISSION_12.id) {
       this.startCampaignMission(MISSION_12);
+      return;
+    }
+
+    if (id === MISSION_04.id) {
+      this.startCampaignMission(MISSION_04);
       return;
     }
 
@@ -4839,7 +5404,7 @@ export class KtaGameEngine {
     this.emitHud();
   }
 
-  private spawnMissionCheckpoints(pts: Array<{ x: number; z: number }>, color: number) {
+  private spawnMissionCheckpoints(pts: Array<{ x: number; z: number; radius?: number }>, color: number) {
     this.missionCheckpointsTotal = pts.length;
     this.missionCheckpointsDone = 0;
     pts.forEach((p, idx) => {
@@ -4850,7 +5415,7 @@ export class KtaGameEngine {
       marker.position.set(p.x, 3.75, p.z);
       marker.visible = idx === 0;
       this.scene.add(marker);
-      this.missionTargets.push({ x: p.x, z: p.z, marker });
+      this.missionTargets.push({ x: p.x, z: p.z, marker, radius: p.radius });
     });
   }
 
@@ -4863,8 +5428,13 @@ export class KtaGameEngine {
     if (!this.activeMission) return;
     this.activeCampaign = null;
     this.campaignFightActive = false;
+    this.campaignHold = null;
+    this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
     this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignDeliveryVehicle = null;
+    this.campaignWitnesses = null;
     const wasStory = Boolean(this.activeMission.isStory);
     const wasCoop = Boolean(this.activeMission.isCoop);
     const missionId = this.activeMission.id;
@@ -4945,11 +5515,17 @@ export class KtaGameEngine {
    * where they fell.
    */
   private clearMissionState() {
+    this.clearMission09Car();
     this.activeMission = null;
     this.activeCampaign = null;
     this.campaignFightActive = false;
+    this.campaignHold = null;
+    this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
     this.campaignReach = null;
+    this.campaignClockPending = 0;
+    this.campaignDeliveryVehicle = null;
+    this.campaignWitnesses = null;
     this.clearMissionMarkers();
   }
 
@@ -4972,6 +5548,17 @@ export class KtaGameEngine {
   /** Which recorded line is playing right now, for tests and for the debug HUD. */
   public get voiceNow(): string | null {
     return this.voices.playingKey;
+  }
+
+  /**
+   * What each witness of the running mission has done, by key. For the debug
+   * frame and for tests; null when the mission has no witnesses.
+   */
+  public get witnessStates(): Record<string, CampaignWitnessState> | null {
+    if (!this.campaignWitnesses) return null;
+    const states: Record<string, CampaignWitnessState> = {};
+    for (const w of this.campaignWitnesses) states[w.def.key] = w.state;
+    return states;
   }
 
   private speak(speaker: string, text: string, color: string, sec = 3.5, voice?: VoiceLine) {
@@ -6751,7 +7338,12 @@ export class KtaGameEngine {
         ((ped.isPolice && this.wantedStars > 0 && dToPlayer < 34) ||
           (ped.isHostile &&
             dToPlayer < 24 &&
-            (this.activeMission?.id === 'sweep' || this.activeMission?.id === 'coop-hack' || this.wantedStars > 0))) &&
+            (this.activeMission?.id === 'sweep' ||
+              this.activeMission?.id === 'story-2' ||
+              this.activeMission?.id === 'coop-hack' ||
+              // Opt-in: a campaign stage whose hostiles are written to shoot.
+              Boolean(this.campaignFightActive && this.activeCampaignGameplay?.hostiles?.fire) ||
+              this.wantedStars > 0))) &&
         this.hasClearShot(ped.x, ped.y + 1.32, ped.z, px, py + 1.1, pz);
 
       // Stand down out of the gun pose once the ped stops shooting.
@@ -7074,11 +7666,42 @@ export class KtaGameEngine {
         const r = this.campaignReach;
         const dy = Math.abs(this.playerY - (r.y ?? 0));
         if (Math.hypot(px - r.x, pz - r.z) < (r.radius ?? 5) && dy < 3.5) {
-          this.completeMission();
+          this.finishCampaignStage();
           return;
         }
       }
-      if (this.activeMission.timeLeft > 0) {
+      if (this.campaignDeliveryVehicle?.exploded) {
+        // The drive went up with the bike. There is nothing left to deliver.
+        this.campaignDeliveryVehicle = null;
+        this.failMission(
+          this.language === 'ar'
+            ? 'موتوسيكل التوصيل اتدمر. حاول تاني.'
+            : 'The delivery bike was destroyed. Try again.',
+        );
+        return;
+      }
+      this.updateCampaignWitnesses();
+      // The last witness ends the mission, and a finished mission has no clock.
+      if (!this.activeMission) return;
+      if (this.campaignHold) {
+        const h = this.campaignHold;
+        if (Math.hypot(px - h.x, pz - h.z) < h.radius) {
+          this.activeMission.timeLeft -= dt;
+          if (this.activeMission.timeLeft <= 0) {
+            this.finishCampaignStage();
+            return;
+          }
+        } else if (this.activeMission.timeLeft < h.seconds) {
+          // Out of the circle: the hack stops, so the clock goes back to the top.
+          this.activeMission.timeLeft = h.seconds;
+          this.showBanner(
+            this.language === 'ar' ? 'ارجع لمكانك. الهاك بيقف وإنت ماشي.' : 'Get back in place. The hack stops when you move.',
+            'alert',
+            2.5,
+          );
+          this.emitHud();
+        }
+      } else if (this.activeMission.timeLeft > 0) {
         this.activeMission.timeLeft -= dt;
         if (this.activeMission.timeLeft <= 0) {
           this.failMission(
@@ -7098,16 +7721,22 @@ export class KtaGameEngine {
         const current = this.missionTargets[this.missionCheckpointsDone];
         if (current) {
           current.marker.rotation.y += dt * 1.5;
-          if (Math.hypot(current.x - px, current.z - pz) < 4.5) {
+          if (Math.hypot(current.x - px, current.z - pz) < (current.radius ?? 4.5)) {
             current.marker.visible = false;
             this.missionCheckpointsDone += 1;
             this.activeMission.progress = this.missionCheckpointsDone;
+            // A run whose clock waits for the first checkpoint: this is the
+            // checkpoint, so the clock starts now and nowhere earlier.
+            if (this.campaignClockPending > 0 && this.missionCheckpointsDone === 1) {
+              this.activeMission.timeLeft = this.campaignClockPending;
+              this.campaignClockPending = 0;
+            }
             // Progress is worth keeping: this is the moment a reload would
             // otherwise send the player back to the start of the mission.
             this.triggerAutoSave();
             soundEngine.playAction('pickup');
             if (this.missionCheckpointsDone >= this.missionCheckpointsTotal) {
-              this.completeMission();
+              this.finishCampaignStage();
             } else {
               this.missionTargets[this.missionCheckpointsDone].marker.visible = true;
             }
@@ -7115,6 +7744,59 @@ export class KtaGameEngine {
         }
       }
     }
+  }
+
+  /**
+   * The people a campaign mission has to talk to.
+   *
+   * Reaching one is all it takes to be `heard`; the writing has nothing for
+   * them to say, so nothing is put in their mouths. The one who runs bolts when
+   * the player comes inside his sight radius, and is steered away from the
+   * player for as long as he is running: the street's own flee heading is
+   * random, and a witness who runs into the player is not running away.
+   */
+  private updateCampaignWitnesses() {
+    const list = this.campaignWitnesses;
+    if (!list || !this.activeMission) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    for (const w of list) {
+      if (w.state === 'waiting') {
+        const d = Math.hypot(px - w.ped.x, pz - w.ped.z);
+        const sight = w.def.sightRadius ?? 0;
+        if (w.def.runs && sight > 0 && d < sight) {
+          w.state = 'fled';
+          w.ped.fleeTimer = 26;
+          w.ped.turnTimer = 26;
+          w.ped.yaw = Math.atan2(w.ped.x - px, w.ped.z - pz);
+          w.ped.rig.group.rotation.y = w.ped.yaw;
+          this.witnessDone();
+        } else if (d < (w.def.radius ?? 2.6)) {
+          w.state = 'heard';
+          this.witnessDone();
+        } else if (w.ped.dead) {
+          // Nobody left to ask: the run must not become unwinnable.
+          w.state = 'fled';
+          this.witnessDone();
+        }
+        continue;
+      }
+      if (w.state === 'fled' && !w.ped.dead && w.ped.fleeTimer > 0) {
+        w.ped.fleeTimer = Math.max(w.ped.fleeTimer, 1);
+        w.ped.turnTimer = Math.max(w.ped.turnTimer, 1);
+        w.ped.yaw = Math.atan2(w.ped.x - px, w.ped.z - pz);
+      }
+    }
+  }
+
+  /** One witness is finished: count it, and end the mission on the last one. */
+  private witnessDone() {
+    const mission = this.activeMission;
+    if (!mission) return;
+    mission.progress += 1;
+    soundEngine.playAction('pickup');
+    this.triggerAutoSave();
+    if (mission.progress >= mission.total) this.finishCampaignStage();
   }
 
   private updateWantedSystem(dt: number) {
@@ -7390,6 +8072,9 @@ export class KtaGameEngine {
   }
 
   private emitHud() {
+    // The world is built in slices now, so a HUD emit can arrive before the
+    // city exists. Nothing to show yet; buildWorld emits when it is done.
+    if (!this.city) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
 
@@ -7582,6 +8267,8 @@ export class KtaGameEngine {
 
   public dispose() {
     this.disposed = true;
+    this.buildErrorEl?.remove();
+    this.buildErrorEl = null;
     // A film that is on screen when the view goes away must not leave the
     // overlay up or a voice playing.
     this.film = null;

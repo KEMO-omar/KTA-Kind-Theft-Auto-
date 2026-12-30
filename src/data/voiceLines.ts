@@ -9,7 +9,7 @@ import type { VoiceCharacterId } from '../game/voices';
  * or Abqarino.
  */
 
-export type ScriptSpeaker = 'kimo' | 'abqarino' | 'aseela' | VoiceCharacterId;
+export type ScriptSpeaker = 'kimo' | 'abqarino' | 'aseela' | 'grocer' | VoiceCharacterId;
 
 export interface ScriptLine {
   speaker: ScriptSpeaker;
@@ -134,6 +134,7 @@ export const SPEAKER_NAME: Record<ScriptSpeaker, { en: string; ar: string }> = {
   mostashar: { en: 'The Counsellor', ar: 'سيادة المستشار' },
   selim: { en: 'Haj Abdel Ghaffar El-Barai', ar: 'الحاج عبد الغفور البرعي' },
   bilal: { en: 'Bilal', ar: 'بلال' },
+  grocer: { en: 'The Grocer', ar: 'البقال' },
 };
 
 /** Subtitle colour per speaker, matching how each one is drawn in the city. */
@@ -146,4 +147,5 @@ export const SPEAKER_COLOR: Record<ScriptSpeaker, string> = {
   mostashar: '#b45309',
   selim: '#334155',
   bilal: '#7f1d1d',
+  grocer: '#0f766e',
 };

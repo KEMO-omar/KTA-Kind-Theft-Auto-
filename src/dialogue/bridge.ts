@@ -29,6 +29,8 @@ export type DialogueFinishHandler = (result: DialogueResult) => void;
 
 let current: DialogueRequest | null = null;
 let onFinish: DialogueFinishHandler | null = null;
+/** The script the overlay has actually drawn, if any. */
+let mounted: string | null = null;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -39,7 +41,24 @@ function notify() {
 export function openDialogue(request: DialogueRequest, finish: DialogueFinishHandler) {
   current = request;
   onFinish = finish;
+  mounted = null;
   notify();
+}
+
+/**
+ * Called by the overlay once the scene is on screen.
+ *
+ * The engine opens a scene and pauses the world, so something has to be able to
+ * tell it the overlay really drew: a paused world with nothing to read is worse
+ * than any other failure.
+ */
+export function markDialogueMounted(scriptId: string): void {
+  mounted = scriptId;
+}
+
+/** True once the overlay has drawn this scene. */
+export function dialogueIsMounted(scriptId: string): boolean {
+  return mounted === scriptId;
 }
 
 /** Called by the overlay when the scene is over. */
@@ -47,6 +66,7 @@ export function closeDialogue(result: DialogueResult) {
   const finish = onFinish;
   current = null;
   onFinish = null;
+  mounted = null;
   notify();
   finish?.(result);
 }
@@ -60,6 +80,7 @@ export function closeDialogue(result: DialogueResult) {
 export function discardDialogue() {
   current = null;
   onFinish = null;
+  mounted = null;
   notify();
 }
 

@@ -158,7 +158,12 @@ export const MISSION_12_ABQARINO_LAST_LINE: ScriptLine[] = [
 ];
 
 
-/** Kimo's route: the reception, the room, the way out, his last line. */
+/**
+ * Kimo's whole route in document order: the reception, the room, the way out,
+ * his last line. The mission no longer plays this array in one go - it plays the
+ * reception, then «الأوضة» when the ward is reached, then the way out - so this
+ * is the reading order, not the play order.
+ */
 export const MISSION_12_KIMO_LINES: ScriptLine[] = [
   MISSION_12_KIMO_RECEPTION,
   MISSION_12_ROOM,
@@ -166,7 +171,7 @@ export const MISSION_12_KIMO_LINES: ScriptLine[] = [
   MISSION_12_KIMO_LAST_LINE,
 ].flat();
 
-/** Abqarino's route: the hospital gate, the same room, the way out, his last line. */
+/** Abqarino's route in the same reading order: gate, room, way out, last line. */
 export const MISSION_12_ABQARINO_LINES: ScriptLine[] = [
   MISSION_12_ABQARINO_GATE,
   MISSION_12_ROOM,
@@ -175,12 +180,39 @@ export const MISSION_12_ABQARINO_LINES: ScriptLine[] = [
 ].flat();
 
 /**
+ * Where mission 12 happens, in the hospital the landmark table already measures.
+ *
+ * The ward is on the ground floor of the built hospital, not on the third floor
+ * the dialogue names: the corridor point is the floor between the ward and the
+ * hospital doors, and the car waits on the street past those doors. Nothing here
+ * is a guess about the building - every point is the landmark's own.
+ */
+export const MISSION_12_STAGING = {
+  /** The hospital doors, the first thing to reach on the way in. */
+  doors: { x: pointOf('hospital', 'corridor').x, z: pointOf('hospital', 'corridor').z + 4 },
+  /** The ward, where Aseela is. */
+  ward: { x: pointOf('hospital', 'ward').x, z: pointOf('hospital', 'ward').z },
+  /**
+   * The car, on the open street past the hospital's two walls, where both exits
+   * end. The hospital is a walled compound: the door is at z 26.6, a courtyard
+   * runs to a wall at 34, a second yard to a wall at 38, and the street starts
+   * past 40. Twelve metres past the doors is inside the compound, not on a road.
+   */
+  car: { x: pointOf('hospital', 'corridor').x, z: pointOf('hospital', 'corridor').z + 18.4 },
+} as const;
+
+/**
  * Mission 12 as the engine runs it.
  *
  * The design doc pays nothing for this one, so rewardCash is 0 on purpose and
- * the passed banner leaves the money off rather than saying +$0. The doc's
- * "fail if time runs out before you arrive" is the clock below: time is the
- * only way to fail this mission.
+ * the passed banner leaves the money off rather than saying +$0.
+ *
+ * WHAT THERE IS TO DO. This used to be a scene that completed itself. It is now
+ * the same shape as 07 and 08: the opening scene, then the hospital - in through
+ * the doors, down the corridor to the ward - then «الأوضة», then out to the car,
+ * then the exit scene and the campaign's last line. The doc's "fail if time runs
+ * out before you arrive" is the clock on the first stage; time is the only way to
+ * fail this mission, so no guards and no fight.
  */
 export const MISSION_12: CampaignMission = {
   id: 'second-pulse',
@@ -190,9 +222,10 @@ export const MISSION_12: CampaignMission = {
     ar: 'اقف اتفرج: الاستقبال، وبعدها الأوضة، وبعدها الخروج.',
   },
   rewardCash: 0,
-  // The design doc's "back before dawn": a clock, and time is the only way to
-  // fail this one. No guards, no fight - it is the quiet end of the campaign.
-  timeLeft: 240,
+  // The clocks live on the two stages, not here: the mission opens on a scene,
+  // and a clock that runs while the player is reading is a clock that kills him
+  // in the dialogue. Time is still the only way to fail this one.
+  timeLeft: 0,
   spot: {
     id: 'second-pulse',
     title: { en: 'The Second Pulse', ar: 'النبضة التانية' },
@@ -211,6 +244,36 @@ export const MISSION_12: CampaignMission = {
   // bed and no pose for her. Kimo and Abqarino are the player and the buddy.
   // PLACEHOLDER — see the missing-assets note.
   cast: [],
+  // The opening scene only. «الأوضة» plays when the ward is reached, and the
+  // exit scene when the car is, because both of them happen there.
   lines: (ctx) =>
-    ctx.characterId === 'abqarino' ? MISSION_12_ABQARINO_LINES : MISSION_12_KIMO_LINES,
+    ctx.characterId === 'abqarino' ? MISSION_12_ABQARINO_GATE : MISSION_12_KIMO_RECEPTION,
+  gameplay: (ctx) => ({
+    objective: {
+      en: 'Get in and reach room 12 before dawn',
+      ar: 'ادخل المستشفى واوصل أوضة ١٢ قبل الفجر',
+    },
+    checkpoints: [{ x: MISSION_12_STAGING.doors.x, z: MISSION_12_STAGING.doors.z, radius: 4 }],
+    reach: { x: MISSION_12_STAGING.ward.x, z: MISSION_12_STAGING.ward.z, radius: 3.2 },
+    timeLimit: 120,
+    startBanner: { en: 'Before dawn. Move.', ar: 'قبل الفجر. امشي.' },
+    then: {
+      scene: MISSION_12_ROOM,
+      play: {
+        objective: {
+          en: 'Get out to the car',
+          ar: 'اطلع للعربية',
+        },
+        reach: { x: MISSION_12_STAGING.car.x, z: MISSION_12_STAGING.car.z, radius: 4 },
+        timeLimit: 60,
+        startBanner: { en: 'The clock is the only thing left.', ar: 'الوقت هو اللي فاضل.' },
+        then: {
+          scene: [
+            ...(ctx.characterId === 'abqarino' ? MISSION_12_ABQARINO_EXIT : MISSION_12_KIMO_EXIT),
+            ...(ctx.characterId === 'abqarino' ? MISSION_12_ABQARINO_LAST_LINE : MISSION_12_KIMO_LAST_LINE),
+          ],
+        },
+      },
+    },
+  }),
 };
