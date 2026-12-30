@@ -2512,11 +2512,39 @@ export function createEnterableInteriorBuilding(cfg: {
   g.add(lightBar);
 
   // Back wall
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallThick), wallMat);
-  backWall.position.set(0, h / 2, -d / 2 + wallThick / 2);
-  backWall.castShadow = true;
-  backWall.receiveShadow = true;
-  g.add(backWall);
+  // The hospital is the one interior a mission crosses rather than enters: M12's
+  // car waits on the street behind it. Every other interior keeps its single
+  // front door, so this gate is cut for the hospital kind only.
+  const backGateW = cfg.kind === 'hospital' ? 2.5 : 0;
+  if (backGateW > 0) {
+    const backSegW = (w - backGateW) / 2;
+    const backL = new THREE.Mesh(new THREE.BoxGeometry(backSegW, h, wallThick), wallMat);
+    backL.position.set(-w / 2 + backSegW / 2, h / 2, -d / 2 + wallThick / 2);
+    const backR = new THREE.Mesh(new THREE.BoxGeometry(backSegW, h, wallThick), wallMat);
+    backR.position.set(w / 2 - backSegW / 2, h / 2, -d / 2 + wallThick / 2);
+    backL.castShadow = backR.castShadow = true;
+    backL.receiveShadow = backR.receiveShadow = true;
+    g.add(backL, backR);
+    // Piers and a lintel, so the gap reads as a service gate from the street and
+    // not as a seam where two walls failed to meet.
+    const pierMat = wallMat;
+    [-backGateW / 2 - 0.25, backGateW / 2 + 0.25].forEach((px) => {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.5, h, wallThick + 0.24), pierMat);
+      pier.position.set(px, h / 2, -d / 2 + wallThick / 2);
+      pier.castShadow = true;
+      g.add(pier);
+    });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(backGateW + 1.0, 0.55, wallThick + 0.24), wallMat);
+    lintel.position.set(0, h - 0.28, -d / 2 + wallThick / 2);
+    lintel.castShadow = true;
+    g.add(lintel);
+  } else {
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallThick), wallMat);
+    backWall.position.set(0, h / 2, -d / 2 + wallThick / 2);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    g.add(backWall);
+  }
 
   // Left & Right side walls
   const sideWallL = new THREE.Mesh(new THREE.BoxGeometry(wallThick, h, d), wallMat);
@@ -2612,7 +2640,13 @@ export function createEnterableInteriorBuilding(cfg: {
   };
 
   // Perimeter Wall Colliders leaving center front doorway open
-  pushLocalCollider(0, -d / 2 + wallThick / 2, w, wallThick);
+  if (backGateW > 0) {
+    const backSegW = (w - backGateW) / 2;
+    pushLocalCollider(-w / 2 + backSegW / 2, -d / 2 + wallThick / 2, backSegW, wallThick);
+    pushLocalCollider(w / 2 - backSegW / 2, -d / 2 + wallThick / 2, backSegW, wallThick);
+  } else {
+    pushLocalCollider(0, -d / 2 + wallThick / 2, w, wallThick);
+  }
   pushLocalCollider(-w / 2 + wallThick / 2, 0, wallThick, d);
   pushLocalCollider(w / 2 - wallThick / 2, 0, wallThick, d);
   pushLocalCollider(-w / 2 + frontSegW / 2, d / 2 - wallThick / 2, frontSegW, wallThick);
@@ -2689,6 +2723,26 @@ export function createEnterableInteriorBuilding(cfg: {
     counterTop.position.set(counterX, 1.24, counterZ);
     g.add(counter, counterTop);
     pushLocalCollider(counterX, counterZ, counterW, counterD, 1.3);
+
+    if (cfg.kind === 'hospital') {
+      // M12 crosses this room to the back gate, and a 7.9 m counter across the
+      // middle of it walled the route off. Two runs with a 2.6 m gap on the gate
+      // line keep the reception and open the way through.
+      counter.visible = false;
+      counterTop.visible = false;
+      wallColliders.pop();
+      const gateGap = 2.6;
+      const segW = (counterW - gateGap) / 2;
+      [-1, 1].forEach((side) => {
+        const cxLocal = counterX + side * (gateGap / 2 + segW / 2);
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.08, counterD), innerWallMat);
+        seg.position.set(cxLocal, 0.66, counterZ);
+        const segTop = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.14, 0.1, counterD + 0.14), accentMat);
+        segTop.position.set(cxLocal, 1.24, counterZ);
+        g.add(seg, segTop);
+        pushLocalCollider(cxLocal, counterZ, segW, counterD, 1.3);
+      });
+    }
 
     const vendorJacket =
       cfg.kind === 'armory'

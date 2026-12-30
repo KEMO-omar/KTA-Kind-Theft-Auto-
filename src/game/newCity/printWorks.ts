@@ -129,7 +129,11 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   const wallTopMat = new THREE.MeshStandardMaterial({ color: WALL_TOP, roughness: 0.9 });
   const floorMat = new THREE.MeshStandardMaterial({ color: FLOOR, roughness: 0.95 });
   const roofMat = new THREE.MeshStandardMaterial({ color: ROOF, roughness: 0.98 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.55, metalness: 0.45 });
+  // Painted steel, not chrome. At metalness 0.45 with no environment map every
+  // steel object in the city renders black at night: metal with nothing to
+  // reflect. 0.1 with a rougher surface reads as painted plant under the roof
+  // lamp. This material is local to the print works, so it changes nothing else.
+  const steelMat = new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.72, metalness: 0.1 });
   const pressMat = new THREE.MeshStandardMaterial({ color: PRESS, roughness: 0.5, metalness: 0.55 });
   const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.95 });
   const trimMat = new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.8 });
@@ -302,8 +306,12 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   for (let i = 0; i < innerSteps; i += 1) {
     const top = floorTop + (i + 1) * stepRise;
     const z = cz + inner / 2 - 1.0 - i * stepRun;
-    addSlab(stairX, z, 2.0, stepRun + 0.02, top, 0.12, steelMat);
-    rooftops.push({ x: stairX, z, w: 2.0, d: stepRun + 0.02, y: top });
+    // 3.0 m of tread, not 2.0: with a 0.65 m player radius a 2.0 m stair leaves
+    // a 0.7 m band up the middle, and a player who hugs either edge walks past
+    // every tread and stays on the floor. Widened toward the interior so the
+    // east edge still meets the wall.
+    addSlab(stairX - 0.5, z, 3.0, stepRun + 0.02, top, 0.12, steelMat);
+    rooftops.push({ x: stairX - 0.5, z, w: 3.0, d: stepRun + 0.02, y: top });
   }
 
   // External stair, west face, pavement up to the roof. It runs along the wall
@@ -375,6 +383,44 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   const duct = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.0, 1.2), steelMat);
   duct.position.set(cx + 4.5, roofY + 0.5, cz + 6.5);
   group.add(duct);
+
+  // Two wall lamps on the faces the missions use: the main door on the south and
+  // the stair foot on the west. Without them the west face is a black slab at
+  // night, because a vertical wall gets nothing from the roof lamp and the
+  // painted steel reads black again for want of light rather than material.
+  const stairFootZ = () => cz + outer / 2 - 0.6;
+  const wallLamp = (x: number, z: number, nx: number, nz: number) => {
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.3, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xfbbf24, emissiveIntensity: 2.0, roughness: 0.5 }),
+    );
+    head.position.set(x + nx * 0.35, 4.6, z + nz * 0.35);
+    head.rotation.y = Math.atan2(nx, nz);
+    group.add(head);
+    const light = new THREE.PointLight(0xffe0b0, 26, 20, 1.7);
+    light.position.set(x + nx * 0.9, 4.4, z + nz * 0.9);
+    group.add(light);
+  };
+  wallLamp(cx, cz + outer / 2, 0, 1);
+  wallLamp(cx - outer / 2, stairFootZ(), -1, 0);
+
+  // M07 is fought on this roof at night with five men on it. The plant is steel
+  // with metalness and no environment map, so under moonlight it renders pure
+  // black; a work lamp on a mast is both the period answer for a print works and
+  // the thing that makes the deck readable.
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 4.2, 8), steelMat);
+  mast.position.set(cx + 7.5, roofY + 2.1, cz + 2);
+  mast.castShadow = true;
+  group.add(mast);
+  const lampHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.35, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xfbbf24, emissiveIntensity: 2.2, roughness: 0.4 }),
+  );
+  lampHead.position.set(cx + 7.5, roofY + 4.25, cz + 2);
+  group.add(lampHead);
+  const workLight = new THREE.PointLight(0xffe3a3, 55, 36, 1.6);
+  workLight.position.set(cx + 7.5, roofY + 4.0, cz + 2);
+  group.add(workLight);
 
   // A stair head over the internal stair, so the roof reads as having a way in.
   const head = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 2.6), wallTopMat);
