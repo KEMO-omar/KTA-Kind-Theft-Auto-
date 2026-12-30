@@ -83,14 +83,14 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
   // The ground floor and the landing at 30.02, both walkable.
   const innerW = outer - wall * 2;
   const slab = new THREE.Mesh(new THREE.BoxGeometry(innerW, 0.3, innerW), floorMat);
-  slab.position.set(wingX, 0.5, wingZ);
+  slab.position.set(wingX, 0.35, wingZ);
   slab.receiveShadow = true;
   group.add(slab);
   const landing = new THREE.Mesh(new THREE.BoxGeometry(innerW, 0.3, innerW), floorMat);
-  landing.position.set(wingX, landingY, wingZ);
+  landing.position.set(wingX, landingY - 0.15, wingZ);
   landing.receiveShadow = true;
   group.add(landing);
-  rooftops.push({ x: wingX, z: wingZ, w: innerW - 0.4, d: innerW - 0.4, y: landingY + 0.15 });
+  rooftops.push({ x: wingX, z: wingZ, w: innerW - 0.4, d: innerW - 0.4, y: landingY });
   rooftops.push({ x: wingX, z: wingZ, w: outer, d: outer, y: roofY });
 
   // The elevator: a shaft in the middle and a door you can see from outside.
@@ -116,7 +116,7 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
   addWall(b87.x - doorGap / 2 - (b87W - doorGap) / 4, b87.z + b87D / 2 - wall / 2, (b87W - doorGap) / 2, wall, b87H);
   addWall(b87.x + doorGap / 2 + (b87W - doorGap) / 4, b87.z + b87D / 2 - wall / 2, (b87W - doorGap) / 2, wall, b87H);
   const b87Floor = new THREE.Mesh(new THREE.BoxGeometry(b87W - wall * 2, 0.3, b87D - wall * 2), floorMat);
-  b87Floor.position.set(b87.x, 0.5, b87.z);
+  b87Floor.position.set(b87.x, 0.35, b87.z);
   b87Floor.receiveShadow = true;
   group.add(b87Floor);
   // The lobby, the corridor off it, and the locker against the corridor wall.
@@ -143,7 +143,7 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
   addWall(b95.x - doorGap / 2 - (b95W - doorGap) / 4, b95.z + b95D / 2 - wall / 2, (b95W - doorGap) / 2, wall, b95H);
   addWall(b95.x + doorGap / 2 + (b95W - doorGap) / 4, b95.z + b95D / 2 - wall / 2, (b95W - doorGap) / 2, wall, b95H);
   const b95Floor = new THREE.Mesh(new THREE.BoxGeometry(b95W - wall * 2, 0.3, b95D - wall * 2), floorMat);
-  b95Floor.position.set(b95.x, 0.5, b95.z);
+  b95Floor.position.set(b95.x, 0.35, b95.z);
   b95Floor.receiveShadow = true;
   group.add(b95Floor);
   const bedMat = new THREE.MeshStandardMaterial({ color: BED, roughness: 0.9 });
@@ -160,7 +160,7 @@ export function buildPlanMissionInteriors(scene: THREE.Scene): PlanMissionInteri
 
   const spots: MissionSpots = {
     wingDoor: { x: westX - wall / 2, z: doorZ, y: 0.5 },
-    wingLanding: { x: wingX, z: wingZ, y: landingY + 0.15 },
+    wingLanding: { x: wingX, z: wingZ, y: landingY },
     wingRoof: { x: wingX, z: wingZ, y: roofY },
     block87Door: { x: b87.x, z: b87.z + b87D / 2, y: 0.5 },
     block87Lobby: { x: b87.x, z: b87.z + b87D / 2 - wall - lobby / 2, y: 0.5 },

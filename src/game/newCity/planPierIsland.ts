@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PLAN_DOME, PLAN_ISLAND, PLAN_PIER } from '../planFrame';
+import { registerSurfaceRect } from '../city';
 import type { BuildingCollider } from '../city';
 
 /**
@@ -70,6 +71,13 @@ export function buildPlanPierIsland(scene: THREE.Scene): PlanPierIslandResult {
   island.position.set((PLAN_ISLAND.minX + PLAN_ISLAND.maxX) / 2, 0.2, (PLAN_ISLAND.minZ + PLAN_ISLAND.maxZ) / 2);
   island.receiveShadow = true;
   group.add(island);
+  // The slab's top is what the eye sees, so it is what the feet stand on: the
+  // island was drawn at 0.5 and the player walked at 0.02, ankle-deep in it.
+  registerSurfaceRect({
+    minX: PLAN_ISLAND.minX, maxX: PLAN_ISLAND.maxX,
+    minZ: PLAN_ISLAND.minZ, maxZ: PLAN_ISLAND.maxZ,
+    y: 0.5,
+  });
 
   // --- the wing: mission 11's tower, roof at 32.8 m, the dome as its crown.
   const wingW = 46;
@@ -97,12 +105,14 @@ export function buildPlanPierIsland(scene: THREE.Scene): PlanPierIslandResult {
   group.add(dome);
 
   // A few small houses on the island, from section 8's "small residential
-  // buildings with terracotta roofs", kept off the wing and the pier's landing.
+  // buildings with terracotta roofs", kept off the wing and off the walk from
+  // the pier's landing to the wing door: one sat at (470, 130) on that line and
+  // stopped the player 30 m short of the tower.
   const houseMat = new THREE.MeshStandardMaterial({ color: WING, roughness: 0.88 });
   const houseRoofMat = new THREE.MeshStandardMaterial({ color: 0xe8b37b, roughness: 0.85 });
   const houses: Array<[number, number, number, number]> = [
     [480, 60, 14, 11], [480, 205, 12, 12], [560, 60, 15, 12], [600, 100, 12, 10],
-    [600, 200, 13, 11], [560, 235, 12, 12], [470, 130, 10, 9], [610, 160, 11, 10],
+    [600, 200, 13, 11], [560, 235, 12, 12], [470, 190, 10, 9], [610, 160, 11, 10],
   ];
   for (const [hx, hz, hw, hd] of houses) {
     const h = 6;
