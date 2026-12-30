@@ -7016,15 +7016,15 @@ export class KtaGameEngine {
     this.sharedFireballGeo.dispose();
     this.sharedShockRingGeo.dispose();
     this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());    this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
-        this.shockwavePool.forEach((s) => {
-                (s.fireball.material as THREE.Material).dispose();
-                (s.ring.material as THREE.Material).dispose();
-        });
-        this.city.pool.dispose();
-        this.textures.dispose();
-        this.renderer.dispose();
-        if (this.renderer.domElement.parentNode === this.container) {
-                this.container.removeChild(this.renderer.domElement);
-        }
+    this.shockwavePool.forEach((s) => {
+      (s.fireball.material as THREE.Material).dispose();
+      (s.ring.material as THREE.Material).dispose();
+    });
+    this.city.pool.dispose();
+    this.textures.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
   }
 }
