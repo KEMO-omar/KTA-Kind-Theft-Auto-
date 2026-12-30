@@ -2752,7 +2752,7 @@ export function createCityOverpass(
 
   // Soffit: the underside of the deck. Without it the deck read as a slab with a
   // face that caught sky colour on the wrong side.
-  const soffitMat = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.92, emissive: 0x22282e, emissiveIntensity: 0.3 });
+  const soffitMat = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.92, emissive: 0x4a525a, emissiveIntensity: 0.55 });
   const soffit = new THREE.Mesh(new THREE.BoxGeometry(flatLen - 1.2, 0.1, width - 0.8), soffitMat);
   soffit.position.set(0, deckY - 0.66, 0);
   g.add(soffit);
