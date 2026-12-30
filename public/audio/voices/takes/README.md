@@ -32,3 +32,12 @@ in this repo, so they were not added again:
 | asila | 21 | 2 (as `aseela_L*.mp3`) |
 
 Checked by sha256 against every audio file tracked at commit 43d4324.
+
+## Why this audit exists
+
+268 of the 409 delivered takes were already present at the wired paths when this
+branch was made; only Kimo's 122 and 19 of Asila's 21 were new, and all 206
+Abqarino takes had been committed at `public/audio/voices/abqarino_L001.mp3` …
+`abqarino_L206.mp3` all along. The missing dialogue was a text-match failure, not
+missing audio. `../abqarino-take-map.csv` maps every Abqarino take to its script
+line number and text; the delivered file carried a UTF-8 BOM, which was stripped.
