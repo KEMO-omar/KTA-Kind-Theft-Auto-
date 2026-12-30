@@ -3301,7 +3301,8 @@ export class KtaGameEngine {
     const colour = SPEAKER_COLOR[line.speaker];
     const read = this.readingTime(line.text);
     this.speak(name, line.text, colour, read);
-    if (this.activeMission) this.activeMission.progress = scene.index + 1;
+    // A dialogue line is not progress: the counter shows objectives, and the
+    // mission's own logic (guards, checkpoints, the reach point) moves it.
 
     if (line.voice) {
       // The take owns the timing: the next line waits for this one to finish.

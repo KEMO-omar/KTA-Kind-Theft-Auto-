@@ -2778,12 +2778,13 @@ export function createCityOverpass(
 
 
 
-/** The tower gate: two pillars, a crossbar and a lifted barrier arm. */
+/** The tower gate: two pillars, a crossbar and a closed barrier arm. */
 export function createTowerGate(pool?: ModelAssetPool): THREE.Group {
   const g = new THREE.Group();
   const postMat =
     pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
   const barMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55, metalness: 0.35 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
 
   [-3.4, 3.4].forEach((x) => {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3.8, 0.8), postMat);
@@ -2800,57 +2801,113 @@ export function createTowerGate(pool?: ModelAssetPool): THREE.Group {
   beam.castShadow = true;
   g.add(beam);
 
-  // The arm is up, so the gate reads as open until the guards close it.
-  const armPivot = new THREE.Group();
-  armPivot.position.set(-3.4, 1.15, 0.62);
-  const arm = new THREE.Mesh(
-    new THREE.BoxGeometry(6.6, 0.16, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6 }),
-  );
-  arm.position.x = 3.3;
+  // The arm is down: a barrier closed across the entrance at waist height,
+  // hanging from the pillar on a small counterweight housing.
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.62, 0.62), postMat);
+  housing.position.set(-3.4, 1.35, 0.62);
+  g.add(housing);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.16, 0.18), redMat);
+  arm.position.set(0, 1.28, 0.62);
   arm.castShadow = true;
-  armPivot.add(arm);
-  armPivot.rotation.z = 0.78;
-  g.add(armPivot);
+  g.add(arm);
+
+  // Reflective bands so the arm is not one flat red line.
+  for (let i = -2; i <= 2; i++) {
+    const band = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.17, 0.19),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, emissive: 0x1f2937, emissiveIntensity: 0.1 }),
+    );
+    band.position.set(i * 1.3, 1.28, 0.62);
+    g.add(band);
+  }
 
   return g;
 }
 
-/** The guard booth (الكشك) the scene's tea-drinking guard sits in. */
+/** The guard booth (الكشك): a person-sized cabin with a lit window and a door. */
 export function createGuardBooth(pool?: ModelAssetPool): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xdbe3ea, roughness: 0.85 });
   const trimMat =
     pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.55 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xfde68a,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.5,
-    roughness: 0.3,
-  });
+  const innerMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+  const deskMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 2.2), trimMat);
-  base.position.y = 0.08;
-  g.add(base);
+  // Concrete pad, then the cabin walls built around a real window opening.
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.16, 2.8), trimMat);
+  pad.position.y = 0.08;
+  g.add(pad);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.3, 2.0), wallMat);
-  body.position.y = 1.31;
-  body.castShadow = true;
-  g.add(body);
+  const W = 2.6;
+  const D = 2.3;
+  const H = 2.5;
+  const sill = 1.05;
+  const head = 2.0;
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.18, 2.5), trimMat);
-  roof.position.y = 2.55;
+  // West face: window opening from x -W/2, cut into four strips.
+  const face = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  // The west wall is built as sill, lintel and two jambs, leaving a window.
+  face(0.16, sill, D, -W / 2, sill / 2, 0);
+  face(0.16, H - head, D, -W / 2, (H + head) / 2, 0);
+  face(0.16, head - sill, 0.35, -W / 2, (sill + head) / 2, -D / 2 + 0.175);
+  face(0.16, head - sill, 0.35, -W / 2, (sill + head) / 2, D / 2 - 0.175);
+
+  // East, north and south walls; the south face takes the door.
+  face(0.16, H, D, W / 2, H / 2, 0);
+  face(W, H, 0.16, 0, H / 2, -D / 2);
+  face(W, H, 0.16, 0, H / 2, D / 2);
+
+  // Interior: dark back wall, a lit panel, and the guard's counter under the window.
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.3, H - 0.3), innerMat);
+  back.position.set(W / 2 - 0.09, H / 2, 0);
+  back.rotation.y = -Math.PI / 2;
+  g.add(back);
+  const lamp = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), glowMat);
+  lamp.position.set(W / 2 - 0.1, 1.75, 0);
+  lamp.rotation.y = -Math.PI / 2;
+  g.add(lamp);
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 1.6), deskMat);
+  desk.position.set(-W / 2 + 0.35, 0.95, 0);
+  g.add(desk);
+
+  // Window glass in the opening, slightly warm from the light inside.
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(D - 0.7, head - sill),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff7ed,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.35,
+      roughness: 0.15,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.55,
+    }),
+  );
+  glass.position.set(-W / 2 - 0.01, (sill + head) / 2, 0);
+  glass.rotation.y = -Math.PI / 2;
+  g.add(glass);
+
+  // Door on the south face with a handle.
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.05, 0.07), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.4 }));
+  door.position.set(0.45, 1.03, D / 2 + 0.02);
+  g.add(door);
+  const handle = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), trimMat);
+  handle.position.set(0.12, 1.02, D / 2 + 0.08);
+  g.add(handle);
+
+  // Roof with an overhang, and a small sign board over the window.
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, 0.16, D + 0.5), trimMat);
+  roof.position.y = H + 0.08;
   roof.castShadow = true;
   g.add(roof);
-
-  // Lit windows on the two faces a player walks past.
-  const winA = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.95), glassMat);
-  winA.position.set(0, 1.65, 1.005);
-  g.add(winA);
-  const winB = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.95), glassMat);
-  winB.position.set(-1.205, 1.65, 0);
-  winB.rotation.y = -Math.PI / 2;
-  g.add(winB);
 
   return g;
 }
@@ -2929,8 +2986,8 @@ export function createServiceLift(height = 32): THREE.Group {
 /** Mission 12's hospital ward: one bed, a monitor and the chair beside it. */
 export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8eef5, roughness: 0.92 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.75 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8e7dd, roughness: 0.92, emissive: 0x9fb3a6, emissiveIntensity: 0.38 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xb9c6cf, roughness: 0.7 });
   const steelMat =
     pool?.darkMetalMat ?? new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.7 });
   const linenMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.95 });
@@ -2945,7 +3002,9 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
     m.position.set(x, y, z);
     m.castShadow = true;
-    m.receiveShadow = true;
+    // Interior walls do not receive the sun's shadow map: inside a roofed room
+    // it turned every face away from the window a flat brown.
+    m.receiveShadow = false;
     g.add(m);
   };
   // North wall with a doorway the player walks through.
@@ -2954,7 +3013,57 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   wall(2.4, 0.7, 0.2, 0, 2.65, 4);
   wall(10, 3, 0.2, 0, 1.5, -4);
   wall(0.2, 3, 8, -5, 1.5, 0);
-  wall(0.2, 3, 8, 5, 1.5, 0);
+  // East wall built around a window opening (y 0.78-2.78, z -1.66-1.66).
+  wall(0.2, 0.78, 8, 5, 0.39, 0);
+  wall(0.2, 0.22, 8, 5, 2.89, 0);
+  wall(0.2, 2.0, 2.34, 5, 1.78, -2.83);
+  wall(0.2, 2.0, 2.34, 5, 1.78, 2.83);
+
+  // Skirting board so the walls meet the floor instead of floating.
+  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
+  [
+    { w: 9.8, d: 0.06, x: 0, z: -3.88 },
+    { w: 0.06, d: 7.8, x: -4.88, z: 0 },
+    { w: 9.8, d: 0.06, x: 0, z: 3.88 },
+  ].forEach((sk) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sk.w, 0.18, sk.d), skirtMat);
+    m.position.set(sk.x, 0.15, sk.z);
+    g.add(m);
+  });
+
+  // Ceiling, so the ward is a room and not an open box.
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(10, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 }));
+  ceiling.position.set(0, 3.02, 0);
+  ceiling.receiveShadow = true;
+  g.add(ceiling);
+
+  // The light the room actually runs on.
+  const roomLight = new THREE.PointLight(0xfff2d8, 120, 20, 2);
+  roomLight.position.set(-1.0, 2.72, 0.2);
+  g.add(roomLight);
+  const roomLight2 = new THREE.PointLight(0xfff2d8, 65, 16, 2);
+  roomLight2.position.set(2.2, 2.6, -1.0);
+  g.add(roomLight2);
+
+  // Corridor beyond the doorway, so the door leads somewhere.
+  const corrMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.9 });
+  const corrFloor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 3.4), corrMat);
+  corrFloor.position.set(0, 0.05, 5.6);
+  g.add(corrFloor);
+  const corrCeil = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 3.4), corrMat);
+  corrCeil.position.set(0, 2.9, 5.6);
+  g.add(corrCeil);
+  [
+    { w: 0.14, d: 3.4, x: -1.3 },
+    { w: 0.14, d: 3.4, x: 1.3 },
+  ].forEach((cw) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(cw.w, 3, cw.d), corrMat);
+    m.position.set(cw.x, 1.5, 5.6);
+    g.add(m);
+  });
+  const corrLight = new THREE.PointLight(0xdbeafe, 50, 12, 2);
+  corrLight.position.set(0, 2.6, 5.4);
+  g.add(corrLight);
 
   // Fluorescent tube on the ceiling.
   const tube = new THREE.Mesh(
@@ -3016,6 +3125,64 @@ export function createHospitalWard(pool?: ModelAssetPool): THREE.Group {
   );
   ivBag.position.set(-4.2, 1.6, 0.45);
   g.add(ivBag);
+
+  // Dawn outside the window on the east wall.
+  const skyTop = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.1), new THREE.MeshBasicMaterial({ color: 0x3b5f8a }));
+  skyTop.position.set(5.16, 2.15, 0);
+  skyTop.rotation.y = -Math.PI / 2;
+  g.add(skyTop);
+  const skyLow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.55), new THREE.MeshBasicMaterial({ color: 0xf5a35a }));
+  skyLow.position.set(5.16, 1.6, 0);
+  skyLow.rotation.y = -Math.PI / 2;
+  g.add(skyLow);
+  // Window frame around it.
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
+  [
+    { w: 0.12, h: 2.0, d: 0.12, x: 4.86, y: 1.8, z: -1.66 },
+    { w: 0.12, h: 2.0, d: 0.12, x: 4.86, y: 1.8, z: 1.66 },
+    { w: 0.12, h: 0.12, d: 3.44, x: 4.86, y: 2.78, z: 0 },
+    { w: 0.3, h: 0.1, d: 3.44, x: 4.8, y: 0.78, z: 0 },
+  ].forEach((f) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(f.w, f.h, f.d), frameMat);
+    m.position.set(f.x, f.y, f.z);
+    g.add(m);
+  });
+
+  // A second bed behind a curtain, so the room reads as a ward.
+  const bed2 = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 1.05), steelMat);
+  bed2.position.set(2.9, 0.42, -2.4);
+  g.add(bed2);
+  const mattress2 = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.2, 0.98), linenMat);
+  mattress2.position.set(2.9, 0.62, -2.4);
+  g.add(mattress2);
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.4, 8), steelMat);
+  rail.position.set(1.2, 2.5, -1.6);
+  rail.rotation.x = Math.PI / 2;
+  g.add(rail);
+  const curtain = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.0, 2.2),
+    new THREE.MeshStandardMaterial({ color: 0x9fd3d8, roughness: 0.95, side: THREE.DoubleSide }),
+  );
+  curtain.position.set(1.2, 1.4, -1.6);
+  curtain.rotation.y = Math.PI / 2;
+  g.add(curtain);
+
+  // Wall clock over the bed and a chart board on the far wall.
+  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.24, 20), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+  clockFace.position.set(-1.6, 2.25, -3.88);
+  g.add(clockFace);
+  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.01), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+  hourHand.position.set(-1.6, 2.28, -3.87);
+  g.add(hourHand);
+  const minuteHand = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.01), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+  minuteHand.position.set(-1.55, 2.3, -3.87);
+  minuteHand.rotation.z = -1.1;
+  g.add(minuteHand);
+
+  const chart = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.66), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9 }));
+  chart.position.set(-5 + 0.12, 1.6, -2.2);
+  chart.rotation.y = Math.PI / 2;
+  g.add(chart);
 
   const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.5), steelMat);
   chairSeat.position.set(-2.1, 0.46, 0.7);

@@ -68,12 +68,16 @@ export interface CampaignCast {
 
 /** The MissionInfo the HUD shows, with the scene length as the total. */
 export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[]): MissionInfo {
+  // The counter is objectives, never dialogue: a player reading "1 / 53" thinks
+  // there are 53 things to do. One objective per mission unless the mission
+  // itself counts something (guards, checkpoints) and overrides it.
+  void lines;
   return {
     id: mission.id,
     title: mission.title,
     objective: mission.objective,
     progress: 0,
-    total: lines.length,
+    total: 1,
     timeLeft: mission.timeLeft,
     rewardCash: mission.rewardCash,
   };
