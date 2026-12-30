@@ -102,7 +102,15 @@ export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[
  * it for a readable moment, exactly like a Kimo or Abqarino line.
  */
 export const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
-export const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
+// Abqarino's 206 takes are in the repo as abqarino_L001..L206 and mapped to
+// their scripted lines in public/audio/voices/abqarino-take-map.csv, so each
+// line carries the take it was recorded as. No counter: the archive numbers
+// the whole campaign, not one scene.
+export const abq = (text: string, line?: number): ScriptLine => ({
+  speaker: 'abqarino',
+  text,
+  ...(line === undefined ? {} : { voice: { character: 'abqarino' as const, line } }),
+});
 // The neighbourhood grocer, mission 5: no recorded takes, text only.
 export const grocer = (text: string): ScriptLine => ({ speaker: 'grocer', text });
 // The Counsellor's L01 to L19 are recorded takes written with explicit numbers
