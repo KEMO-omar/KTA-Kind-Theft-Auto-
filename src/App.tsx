@@ -56,6 +56,14 @@ export function App() {
     engineRef.current = engine;
     if (new URLSearchParams(location.search).has('debug')) {
       (window as unknown as { __kta: KtaGameEngine }).__kta = engine;
+      // A dev build also gets a teleport, so a route can be walked from a
+      // machine with no controller. `import.meta.env.DEV` is a literal false in
+      // a production build, so this branch and the method behind it are gone
+      // from the shipped bundle.
+      if (import.meta.env.DEV) {
+        (window as unknown as { __ktaTeleport: (x: number, z: number, y?: number) => unknown }).__ktaTeleport =
+          (x, z, y) => engine.debugTeleport(x, z, y);
+      }
     }
 
     return () => {

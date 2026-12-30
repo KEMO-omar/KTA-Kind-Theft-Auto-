@@ -4344,6 +4344,35 @@ export class KtaGameEngine {
     this.storyActors.push(rig.group);
   }
 
+  /**
+   * Dev only: put the player somewhere and make the world follow.
+   *
+   * A screen test on a headless browser cannot drive a controller, and setting
+   * the position fields from outside the engine leaves the camera and the
+   * collision world behind, which is how a "walk test" turns into a lie. This
+   * does what a landing does: resolves the spot against the built world, drops
+   * the player onto the surface under it, and lets the follow camera take over.
+   * It is reachable only when the build is a dev build (App.tsx registers it
+   * behind `import.meta.env.DEV`), so it cannot ship in the normal bundle.
+   */
+  debugTeleport(x: number, z: number, y?: number): { x: number; y: number; z: number } {
+    const height = y ?? this.playerY;
+    const col = this.resolveBuildingCollision(x, z, 0.65, height);
+    this.playerX = col.x;
+    this.playerZ = col.z;
+    this.playerY = y ?? this.getSupportingSurfaceY(col.x, col.z, height + 0.4);
+    this.playerVx = 0;
+    this.playerVz = 0;
+    this.playerVy = 0;
+    if (this.drivenVehicle) {
+      this.detachPlayerFromVehicle();
+      this.drivenVehicle = null;
+    }
+    this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
+    this.emitHud();
+    return { x: this.playerX, y: this.playerY, z: this.playerZ };
+  }
+
   /** Start a recorded scene: each line plays in order, then the mission ends. */
   private startStoryScene(lines: ScriptLine[]) {
     this.storyScene = { lines, index: -1, timer: 0.8 };
@@ -4670,6 +4699,12 @@ export class KtaGameEngine {
     this.missionCheckpointsDone = 0;
     this.missionCheckpointsTotal = 0;
     this.activeCampaignGameplay = next.play ?? null;
+    // The clock belongs to the stage that was running. Left where it was, the
+    // HUD keeps showing the finished stage's time - 15 seconds of bag clock
+    // ticking nothing while the escape scene plays. The next stage sets its own
+    // when it starts.
+    if (this.activeMission) this.activeMission.timeLeft = 0;
+    this.emitHud();
     // Mission 8: the three stars arrive the moment the bag leaves the ground,
     // which is the line the scene is written around.
     if (next.wantedStars) this.addWanted(next.wantedStars);
