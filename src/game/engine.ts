@@ -766,7 +766,7 @@ export class KtaGameEngine {
     this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     this.scene.background = new THREE.Color(fogColor);
 
-    this.sky.apply(palette, this.sunDir.set(this.sunOffset.x, this.sunOffset.y, this.sunOffset.z).normalize());
+    this.sky.apply(palette, this.sunDir.set(this.sunOffset.x, this.sunOffset.y, this.sunOffset.z).normalize(), fogColor);
     if (this.sky.envMap) {
       this.scene.environment = this.sky.envMap;
       // The procedural sky is dimmer than a studio HDRI, so lift the ambient

@@ -39,6 +39,7 @@ uniform float uSunHalo;
 uniform float uSunSize;
 uniform float uCloudCoverage;
 uniform float uHaze;
+uniform vec3 uFogColor;
 uniform float uTime;
 uniform vec3 uSunDir;
 uniform sampler2D uCloudTex;
@@ -64,9 +65,17 @@ void main() {
   float halo = (pow(sunDot, 24.0) * 0.5 + pow(sunDot, 5.0) * 0.08) * uSunHalo;
   vec3 sunLight = uSunColor * (disk * uSunIntensity + halo);
 
-  // Horizon haze band, keeps the city fog and the sky tied together.
-  float haze = exp(-abs(h) * 13.0) * uHaze;
-  sky = mix(sky, uHorizon * 1.08 + uSunColor * 0.05, clamp(haze, 0.0, 1.0));
+  // Horizon haze. The old band was 4 degrees tall and 8% brighter than the
+  // horizon colour, so out at sea it read as a pale stripe hanging between the
+  // water and the sky: a band where the two should meet. Now the haze fades
+  // over about 20 degrees and converges on the scene fog colour, which is also
+  // what the water fogs to, so the sea meets the sky without a seam.
+  // Two parts: a tight seam that pins the waterline to the fog colour, and a
+  // gentle broad lift. One broad band alone desaturated the whole sky, because
+  // at eye level the visible sky is only about 20 degrees tall.
+  float seam = exp(-abs(h) * 22.0) * 0.95;
+  float broad = exp(-abs(h) * 3.6) * uHaze;
+  sky = mix(sky, uFogColor, clamp(seam + broad * 0.9, 0.0, 0.95));
 
   // Baked cloud sheet, scrolling slowly.
   vec2 cuv = vec2(atan(dir.z, dir.x) / (2.0 * PI) + 0.5, acos(clamp(dir.y, -1.0, 1.0)) / PI);
@@ -152,6 +161,7 @@ export class SkySystem {
         uSunSize: { value: 0.00055 },
         uCloudCoverage: { value: 0.5 },
         uHaze: { value: 0.35 },
+        uFogColor: { value: new THREE.Color(0xb2c3d2) },
         uTime: { value: 0 },
         uSunDir: { value: new THREE.Vector3(0.7, 0.3, 0.4) },
         uCloudTex: { value: this.cloudTex },
@@ -165,7 +175,7 @@ export class SkySystem {
   }
 
   /** Rebuild colours + bake a fresh environment map for this palette. */
-  apply(palette: SkyPalette, sunDir: THREE.Vector3) {
+  apply(palette: SkyPalette, sunDir: THREE.Vector3, fogColor?: number) {
     const u = this.material.uniforms;
     (u.uZenith.value as THREE.Color).setHex(palette.zenith);
     (u.uHorizon.value as THREE.Color).setHex(palette.horizon);
@@ -176,6 +186,7 @@ export class SkySystem {
     u.uSunHalo.value = palette.sunHalo ?? 1.0;
     u.uCloudCoverage.value = palette.cloudCoverage;
     u.uHaze.value = palette.haze;
+    if (fogColor !== undefined) (u.uFogColor.value as THREE.Color).setHex(fogColor);
     (u.uSunDir.value as THREE.Vector3).copy(sunDir).normalize();
 
     const key = [
