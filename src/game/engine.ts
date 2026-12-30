@@ -7015,7 +7015,8 @@ export class KtaGameEngine {
     this.sharedRocketGeo.dispose();
     this.sharedFireballGeo.dispose();
     this.sharedShockRingGeo.dispose();
-    this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());    this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
+    this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
+    this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
     this.shockwavePool.forEach((s) => {
       (s.fireball.material as THREE.Material).dispose();
       (s.ring.material as THREE.Material).dispose();
