@@ -182,11 +182,12 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   rooftops.push({ x: cx, z: cz, w: inner - 0.2, d: inner - 0.2, y: floorTop });
 
   // The press, its room behind it, and the paper stacked for the night run.
-  // 0.8 m east of where it was: the press stood close enough to the room's door
-  // line that a player coming through had a 0.2 m gap between his shoulder and
-  // the machine, so the room read as sealed even with the door open.
-  const pressX = cx - 2.2;
-  const pressZ = cz - 4;
+  // The press stood directly under the mezzanine room's doorway. A collider here
+  // is a column from the ground up, so that doorway is blocked at ground level
+  // too, and the machine sat in the only 3.2 m gap through the room's inner
+  // wall. Moved into the room's north-west quarter, clear of the doorway line.
+  const pressX = cx - 7.5;
+  const pressZ = cz - 7.5;
   const pressBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 1.8), pressMat);
   pressBody.position.set(pressX, floorTop + 1.3, pressZ);
   pressBody.castShadow = true;
