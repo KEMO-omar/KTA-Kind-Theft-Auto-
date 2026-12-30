@@ -438,6 +438,15 @@ export class KtaGameEngine {
   private speedBumpCooldown = 0;
 
   private cameraOrbitYaw = 0;
+  // On foot the camera settles in behind him while he walks forward. A drag or
+  // Q takes the view for a moment, then this timer hands it back.
+  private onFootCamOverride = 0;
+  // The keys keep meaning the world direction they meant when they were pressed,
+  // so the camera can come round behind him without steering him: the input is
+  // read against the camera yaw captured when the direction last changed.
+  private inputRefYaw = 0;
+  private lastInputDirYaw = 0;
+  private inputDirHeld = false;
   private cameraPitch = 0.28;
   private draggingCam = false;
   private camPointerId: number | null = null;
@@ -1738,6 +1747,7 @@ export class KtaGameEngine {
     } else {
       const sens = this.isAimActive() ? 0.0052 : 0.0082;
       this.cameraOrbitYaw -= dx * sens;
+      this.onFootCamOverride = 1.6;
       this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * (sens * 0.55), -0.95, 0.95);
     }
   };
@@ -5204,6 +5214,7 @@ export class KtaGameEngine {
         this.driveCamRecenterDelay = 1.6;
       } else {
         this.cameraOrbitYaw += 1.9 * dt;
+        this.onFootCamOverride = 1.6;
       }
     }
 
@@ -5548,10 +5559,27 @@ export class KtaGameEngine {
     let targetVz = 0;
 
     if (len > 0.05) {
+      // Re-read the camera only when the direction the player is asking for
+      // changes. Holding the same keys keeps the same world direction even while
+      // the camera swings round behind him.
+      const dirYaw = Math.atan2(moveX, -moveZ);
+      let dirDiff = dirYaw - this.lastInputDirYaw;
+      while (dirDiff > Math.PI) dirDiff -= Math.PI * 2;
+      while (dirDiff < -Math.PI) dirDiff += Math.PI * 2;
+      if (!this.inputDirHeld || Math.abs(dirDiff) > 0.18) {
+        this.inputRefYaw = this.cameraOrbitYaw;
+        this.lastInputDirYaw = dirYaw;
+      }
+      this.inputDirHeld = true;
+    } else {
+      this.inputDirHeld = false;
+    }
+
+    if (len > 0.05) {
       const nx = moveX / len;
       const nz = moveZ / len;
-      const sin = Math.sin(this.cameraOrbitYaw);
-      const cos = Math.cos(this.cameraOrbitYaw);
+      const sin = Math.sin(this.inputRefYaw);
+      const cos = Math.cos(this.inputRefYaw);
       const wx = nx * cos + nz * sin;
       const wz = -nx * sin + nz * cos;
       targetVx = wx * baseSpeed;
@@ -5574,6 +5602,30 @@ export class KtaGameEngine {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.playerYaw += diff * Math.min(1, dt * 16);
+    }
+
+    // Follow camera. Walking forward swings the view around behind him, so the
+    // camera looks down the street he is actually heading down instead of always
+    // facing the same way. Strafe and backpedal leave the view alone, aiming and
+    // firing keep it locked, and a mission's own camera profile always wins.
+    this.onFootCamOverride = Math.max(0, this.onFootCamOverride - dt);
+    if (
+      moveZ < -0.2 &&
+      this.onFootCamOverride <= 0 &&
+      !this.draggingCam &&
+      !aiming &&
+      !this.mouseFiring &&
+      !this.touchFiring &&
+      !this.cameraProfile
+    ) {
+      const targetCamYaw = this.playerYaw + Math.PI;
+      let camDiff = targetCamYaw - this.cameraOrbitYaw;
+      while (camDiff > Math.PI) camDiff -= Math.PI * 2;
+      while (camDiff < -Math.PI) camDiff += Math.PI * 2;
+      // Cap the swing so steering with A or D turns the view gently instead of
+      // chasing the input round in circles.
+      const camStep = Math.min(Math.abs(camDiff) * 2.2, 0.6) * dt;
+      this.cameraOrbitYaw += Math.sign(camDiff) * camStep;
     }
 
     // Smooth inertial velocity damping for grounded natural acceleration/stopping
