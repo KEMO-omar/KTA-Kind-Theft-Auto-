@@ -1488,11 +1488,11 @@ export function buildCityWorld(
   // bright panel repeated down the row. Three variants, used in rotation, so the
   // elevation has variation and the sky is a highlight rather than the colour.
   const shopGlassMats = [
-    { color: 0x1b2730, emissive: 0x25343d, emissiveIntensity: 0.2 },
-    { color: 0x202d36, emissive: 0x2e4250, emissiveIntensity: 0.26 },
-    { color: 0x27404d, emissive: 0x4d7285, emissiveIntensity: 0.5 },
+    { color: 0x141c24, emissive: 0x1b252d, emissiveIntensity: 0.12 },
+    { color: 0x172029, emissive: 0x223039, emissiveIntensity: 0.16 },
+    { color: 0x1d2b36, emissive: 0x3a5866, emissiveIntensity: 0.32 },
   ].map((v) =>
-    pool.trackMat(new THREE.MeshStandardMaterial({ ...v, roughness: 0.14, metalness: 0.3 })),
+    pool.trackMat(new THREE.MeshStandardMaterial({ ...v, roughness: 0.2, metalness: 0.18 })),
   );
   const shopLitMat = pool.trackMat(
     new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc978, emissiveIntensity: 0.85, roughness: 0.9 }),
@@ -1775,6 +1775,19 @@ export function buildCityWorld(
       if (bx === 28 && bz === -84) {
         addShopTerrace(bx, bz + 21.6, 42, 'north');
         addShopTerrace(bx, bz - 21.6, 42, 'south');
+      }
+
+      // 2c. The three blocks that face the park across the roads a player walks
+      // from spawn. Their edges were blank walls at ground level, so they get the
+      // same street elevation as the block east of the school.
+      if (bx === 28 && bz === -28) {
+        addShopTerrace(bx - 22, bz, 42, 'west');
+      }
+      if (bx === -84 && bz === -28) {
+        addShopTerrace(bx + 22, bz, 42, 'east');
+      }
+      if (bx === -28 && bz === 28) {
+        addShopTerrace(bx, bz - 22, 42, 'south');
       }
 
       // 3. Government Office Complex ("المجمع الحكومي") at (-84, 84) -> Prominent Egyptian Flags!
