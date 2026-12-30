@@ -9,6 +9,9 @@ import { DialogueRunner } from '../runner';
 import { validateAll } from '../validate';
 import { MISSION_10 } from '../../data/mission10TowerKeeper';
 import { MISSION_11 } from '../../data/mission11HajSelim';
+import { MISSION_12 } from '../../data/mission12SecondPulse';
+import { MISSION_07 } from '../../data/mission07BigBilal';
+import { MISSION_08 } from '../../data/mission08TheirMoney';
 
 declare const process: { exit(code?: number): never };
 
@@ -72,6 +75,38 @@ for (const script of Object.values(DIALOGUE_SCRIPTS)) {
 
 console.log('\nWalks');
 for (const [name, summary] of walks) console.log(`  ${name}\n    ${summary}`);
+
+/**
+ * The stage chain, printed: a mission written as scene, play, scene, play, scene
+ * has to hand the player one stage at a time, and the only way to see that from
+ * outside the engine is to walk `then` and print what each stage asks for.
+ */
+console.log('\nStages after the scene');
+for (const [name, mission] of [
+  ['big-bilal', MISSION_07],
+  ['their-money', MISSION_08],
+  ['second-pulse', MISSION_12],
+] as const) {
+  for (const route of ['kimo', 'abqarino']) {
+    const raw = typeof mission.gameplay === 'function' ? mission.gameplay({ characterId: route as 'kimo' }) : mission.gameplay;
+    const parts: string[] = [];
+    let stage = raw;
+    let guard = 0;
+    while (stage && guard < 6) {
+      const bits = [
+        stage.hostiles ? `${stage.hostiles.count} hostiles` : '',
+        stage.checkpoints?.length ? `${stage.checkpoints.length} checkpoints` : '',
+        stage.reach ? 'reach' : '',
+        stage.timeLimit ? `clock ${stage.timeLimit}s` : 'no clock',
+      ].filter(Boolean);
+      parts.push(bits.join(', '));
+      stage = stage.then?.play;
+      guard += 1;
+    }
+    const scenes = raw ? (typeof mission.lines === 'function' ? mission.lines({ characterId: route as 'kimo' }).length : 0) : 0;
+    console.log(`  ${name} (${route}) → scene ${scenes} lines, then ${parts.join(' → ')}`);
+  }
+}
 
 console.log('\nFight after the scene');
 for (const entry of ['water', 'gate', 'wait']) {
