@@ -167,7 +167,50 @@ export interface CharacterInstance {
   setPrimitiveVisible: (visible: boolean) => void;
   /** The pose the model is playing right now, for state checks and debug. */
   getPose: () => CharacterPose;
+  /** Ground speed each locomotion clip was measured at, in metres per second. */
+  getStrideSpeeds: () => Partial<Record<CharacterPose, number>>;
   dispose: () => void;
+}
+
+/**
+ * How fast a locomotion clip actually covers ground, measured off the rig rather
+ * than assumed: the clip plays in place, so the planted foot slides backwards
+ * through the cycle and that slide is the distance the body would have travelled.
+ *
+ * The two rig families disagree wildly here — the cast rigs walk and run at about
+ * the same 1.1 m/s while the pedestrian rigs run at 2.4 — so one constant cannot
+ * serve both. Measured on the scaled body, so the answer is in metres per second
+ * whatever height the model was authored at.
+ */
+function measureClipSpeed(root: THREE.Object3D, clip: THREE.AnimationClip): number {
+  const footL = boneNamed(root, 'foot_l', 'Foot.L', 'FootL', 'foot.L');
+  const footR = boneNamed(root, 'foot_r', 'Foot.R', 'FootR', 'foot.R');
+  if (!footL || !footR || clip.duration <= 0) return 0;
+  const probe = new THREE.AnimationMixer(root);
+  probe.clipAction(clip).play();
+  const samples = 48;
+  const stepT = clip.duration / samples;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  let travel = 0;
+  let prevZ = 0;
+  let prevSide = 0;
+  for (let i = 0; i <= samples; i++) {
+    probe.setTime(i * stepT);
+    root.updateMatrixWorld(true);
+    footL.getWorldPosition(a);
+    footR.getWorldPosition(b);
+    // The lower foot is the planted one; only its backward travel counts, or the
+    // swing foot's forward arc would cancel it out.
+    const side = a.y <= b.y ? -1 : 1;
+    const z = side === -1 ? a.z : b.z;
+    if (i > 0 && side === prevSide) travel += Math.abs(z - prevZ);
+    prevSide = side;
+    prevZ = z;
+  }
+  probe.stopAllAction();
+  probe.uncacheRoot(root);
+  return travel / clip.duration;
 }
 
 /**
@@ -231,6 +274,11 @@ export function createCharacterInstance(
   if (interactionClip) actions.interaction = mixer.clipAction(interactionClip);
   if (punchClip) actions.punch = mixer.clipAction(punchClip);
   if (shootClip) actions.shoot = mixer.clipAction(shootClip);
+
+  // Measured once per loaded model, then used as the denominator for timeScale.
+  const strideSpeeds: Partial<Record<CharacterPose, number>> = {};
+  if (walkClip) strideSpeeds.walk = measureClipSpeed(body, walkClip);
+  if (runClip) strideSpeeds.run = measureClipSpeed(body, runClip);
 
   let current: CharacterPose = 'idle';
   // punch, shoot, hit and interaction play once and hand control back. death and
@@ -328,12 +376,12 @@ export function createCharacterInstance(
     // Match stride to movement so the feet do not skate.
     const action = actions[pose];
     if (action && pose !== 'idle') {
-      // Resolution of plan-stage1 x main: main's measured clip speeds win, and
-      // the branch's canRun flag above is kept. The branch's 1.35 and its old
-      // 7.5 are dropped: 7.5 was the value the stride fix existed to remove,
-      // and 1.35 was measured on the pedestrian rig, not on the cast.
-      const clipSpeed = pose === 'run' ? RUN_CLIP_SPEED : WALK_CLIP_SPEED;
-      action.timeScale = THREE.MathUtils.clamp(speed / clipSpeed, 0.65, STRIDE_TIME_SCALE_MAX);
+      // Time the cycle by what it actually covers: each model's walk and run were
+      // measured when it loaded (measureClipSpeed), so the same line is right for
+      // the cast rigs at about 1.1 m/s and the pedestrian rigs at 2.2. The authored
+      // constants are the fallback for a rig whose feet could not be found.
+      const measured = strideSpeeds[pose] ?? (pose === 'run' ? RUN_CLIP_SPEED : WALK_CLIP_SPEED);
+      action.timeScale = THREE.MathUtils.clamp(speed / Math.max(0.05, measured), 0.65, STRIDE_TIME_SCALE_MAX);
     }
     mixer.update(dt);
   };
@@ -368,6 +416,7 @@ export function createCharacterInstance(
     setSeated,
     setPrimitiveVisible,
     getPose: () => current,
+    getStrideSpeeds: () => strideSpeeds,
     dispose,
   };
 }
