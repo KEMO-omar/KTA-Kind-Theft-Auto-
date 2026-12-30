@@ -1,0 +1,282 @@
+{
+  "name": "corniche-v2-corner-block-sand",
+  "version": "1.1.0",
+  "kind": "building",
+  "style": "kta-corniche-lowpoly",
+  "glb": "corniche-v2-corner-block-sand.glb",
+  "units": "metres",
+  "scale": 1.0,
+  "up": "+Y",
+  "front": "+Z",
+  "origin": "horizontally centred on the wall-line footprint (X=0, Z=0); mesh bottom at Y=0. The bounding box is symmetric in X and reaches further in +Z because of the balconies and awning.",
+  "dimensions": {
+    "width": 13.6,
+    "depth": 13.628,
+    "height": 15.97,
+    "note": "measured bounding box of the full-detail mesh, in metres",
+    "wallHeight": 13.7,
+    "roofLevel": 13.15,
+    "parapetTop": 13.7,
+    "heightNote": "walking roof level 13.15 m, top of parapet 13.70 m (the game binds to these two), 13.15 m including rooftop props",
+    "floors": 4,
+    "projections": {
+      "front": 1.33,
+      "rear": 0.3,
+      "left": 0.3,
+      "right": 1.3,
+      "note": "how far the mesh reaches past the wall line: cornice, balconies and awnings"
+    }
+  },
+  "footprint": {
+    "type": "rectangle-chamfered",
+    "points": [
+      [
+        -6.0,
+        -6.0
+      ],
+      [
+        6.0,
+        -6.0
+      ],
+      [
+        6.0,
+        3.6
+      ],
+      [
+        3.6,
+        6.0
+      ],
+      [
+        -6.0,
+        6.0
+      ]
+    ],
+    "area": 141.12
+  },
+  "groundOffset": 0.0,
+  "groundOffsetNote": "no geometry below Y=0; the mesh bottom is the street level",
+  "colliderSpace": "local metres: X right, Z toward the front face, Y up; x/z are box centres, w/d/h are full extents, y is the box bottom",
+  "colliders": [
+    {
+      "id": "mass",
+      "x": 0.0,
+      "z": 0.0,
+      "w": 12.0,
+      "d": 12.0,
+      "h": 13.7,
+      "y": 0.0
+    },
+    {
+      "id": "stair-head",
+      "x": -4.0,
+      "z": -4.0,
+      "w": 2.6,
+      "d": 2.6,
+      "h": 2.9,
+      "y": 13.15
+    },
+    {
+      "id": "tank",
+      "x": 3.2,
+      "z": -3.4,
+      "w": 1.4,
+      "d": 1.4,
+      "h": 2.55,
+      "y": 13.15
+    },
+    {
+      "id": "tank",
+      "x": -4.0,
+      "z": 4.4,
+      "w": 1.54,
+      "d": 1.54,
+      "h": 2.25,
+      "y": 13.15
+    },
+    {
+      "id": "screen",
+      "x": -1.3,
+      "z": 5.65,
+      "w": 9.0,
+      "d": 0.14,
+      "h": 0.68,
+      "y": 13.15
+    }
+  ],
+  "lod": {
+    "lod0": {
+      "node": "lod0-full",
+      "triangles": 5178,
+      "minDistance": 0.0,
+      "maxDistance": 60.0,
+      "detail": "full"
+    },
+    "lod1": {
+      "node": "lod1-medium",
+      "triangles": 1690,
+      "minDistance": 60.0,
+      "maxDistance": 150.0,
+      "detail": "simplified",
+      "ratioOfLod0": 0.326,
+      "recipe": {
+        "sills": "front",
+        "lintel": true,
+        "bars": 3,
+        "side_bars": 1,
+        "band": true
+      }
+    },
+    "lod2": {
+      "node": "lod2-far",
+      "triangles": 24,
+      "minDistance": 150.0,
+      "maxDistance": null,
+      "detail": "wall-colour box",
+      "footprint": [
+        12.0,
+        12.0
+      ],
+      "height": 13.7
+    }
+  },
+  "grid": {
+    "moduleWidth": 4.0,
+    "floorHeight": 3.05,
+    "groundFloorHeight": 4.0,
+    "bayCount": 3,
+    "shopFront": {
+      "width": 4.0,
+      "height": 3.6,
+      "recess": 0.4
+    },
+    "balcony": {
+      "width": 3.6,
+      "projection": 1.35,
+      "railHeight": 1.05
+    },
+    "parapet": 0.55,
+    "rooftopProps": {
+      "waterTank": 2.8,
+      "stairHead": 3.2,
+      "dish": 1.9,
+      "ac": 0.9
+    }
+  },
+  "glazing": {
+    "naming": "every apartment/office pane is its own node whose name starts with 'window' (window_<face>_l<floor>_<nn>); shop panes start with 'shopglass'",
+    "panes": 42,
+    "windowPanes": 39,
+    "shopglassPanes": 3,
+    "drawCallsAtLod0": 45,
+    "material": "the same shared vertex-colour material as the body (m-vertex-colour); no emissive, no baked lighting",
+    "lod1": "glass is merged into lod1-medium as one primitive (no per-pane nodes at LOD1)",
+    "lod2": "wall-colour box, no glazing"
+  },
+  "collision": "none in the GLB; the boxes above are the whole collision set",
+  "materials": "one flat vertex-colour material for the body; one material per sign quad",
+  "notes": "Low-poly corniche kit building. Vertex colours are linear per glTF 2.0. No textures, no baked lighting, no collision geometry in the GLB.",
+  "variantOf": "corniche-v2-corner-block",
+  "set": "corniche-v2",
+  "roof": {
+    "roofline": "pitched stair head, two tanks, two dishes, raised screen along the street parapet",
+    "kit": [
+      "stair_head",
+      "tank_on_legs",
+      "tank_on_base",
+      "dish",
+      "edge_dish",
+      "screen"
+    ],
+    "colliders": [
+      {
+        "id": "stair-head",
+        "x": -4.0,
+        "z": -4.0,
+        "w": 2.6,
+        "d": 2.6,
+        "h": 2.9,
+        "y": 13.15
+      },
+      {
+        "id": "tank",
+        "x": 3.2,
+        "z": -3.4,
+        "w": 1.4,
+        "d": 1.4,
+        "h": 2.55,
+        "y": 13.15
+      },
+      {
+        "id": "tank",
+        "x": -4.0,
+        "z": 4.4,
+        "w": 1.54,
+        "d": 1.54,
+        "h": 2.25,
+        "y": 13.15
+      },
+      {
+        "id": "screen",
+        "x": -1.3,
+        "z": 5.65,
+        "w": 9.0,
+        "d": 0.14,
+        "h": 0.68,
+        "y": 13.15
+      }
+    ]
+  },
+  "palette": {
+    "shutter": [
+      0.14702726649759498,
+      0.1589608350608804,
+      0.11443537382697373
+    ],
+    "door": [
+      0.06847816984440017,
+      0.04970656598412723,
+      0.03433980680868217
+    ],
+    "metal": [
+      0.06847816984440017,
+      0.07618538148130785,
+      0.08021982031446832
+    ],
+    "wall": [
+      0.39675523072562685,
+      0.35153259950043936,
+      0.25415209433082675
+    ],
+    "wall_dark": [
+      0.26635560480286247,
+      0.238397573812271,
+      0.18116424424986022
+    ],
+    "trim": [
+      0.5840784178911641,
+      0.5088813208549338,
+      0.38132601143253014
+    ],
+    "trim_dark": [
+      0.25415209433082675,
+      0.21223075741405523,
+      0.14412847085805777
+    ],
+    "plinth": [
+      0.1559264637078274,
+      0.13286832155381798,
+      0.09989872824711389
+    ],
+    "name": "sand"
+  },
+  "paletteHex": {
+    "shutter": "#6b6f5f",
+    "door": "#4a3f34",
+    "metal": "#4a4e50",
+    "wall": "#a9a08a",
+    "wall_dark": "#8d8676",
+    "trim": "#c9bda6",
+    "trim_dark": "#8a7f6a",
+    "plinth": "#6e6659"
+  }
+}

@@ -1,0 +1,235 @@
+{
+  "name": "corniche-v2-narrow-house-ochre",
+  "version": "1.1.0",
+  "kind": "building",
+  "style": "kta-corniche-lowpoly",
+  "glb": "corniche-v2-narrow-house-ochre.glb",
+  "units": "metres",
+  "scale": 1.0,
+  "up": "+Y",
+  "front": "+Z",
+  "origin": "horizontally centred on the wall-line footprint (X=0, Z=0); mesh bottom at Y=0. The bounding box is symmetric in X and reaches further in +Z because of the balconies and awning.",
+  "dimensions": {
+    "width": 8.6,
+    "depth": 10.628,
+    "height": 12.9,
+    "note": "measured bounding box of the full-detail mesh, in metres",
+    "wallHeight": 10.65,
+    "roofLevel": 10.1,
+    "parapetTop": 10.65,
+    "heightNote": "walking roof level 10.10 m, top of parapet 10.65 m (the game binds to these two), 10.10 m including rooftop props",
+    "floors": 3,
+    "projections": {
+      "front": 1.33,
+      "rear": 0.3,
+      "left": 0.3,
+      "right": 0.3,
+      "note": "how far the mesh reaches past the wall line: cornice, balconies and awnings"
+    }
+  },
+  "footprint": {
+    "type": "rectangle",
+    "points": [
+      [
+        -4.0,
+        -4.5
+      ],
+      [
+        4.0,
+        -4.5
+      ],
+      [
+        4.0,
+        4.5
+      ],
+      [
+        -4.0,
+        4.5
+      ]
+    ],
+    "area": 72.0
+  },
+  "groundOffset": 0.0,
+  "groundOffsetNote": "no geometry below Y=0; the mesh bottom is the street level",
+  "colliderSpace": "local metres: X right, Z toward the front face, Y up; x/z are box centres, w/d/h are full extents, y is the box bottom",
+  "colliders": [
+    {
+      "id": "mass",
+      "x": 0.0,
+      "z": 0.0,
+      "w": 8.0,
+      "d": 9.0,
+      "h": 10.65,
+      "y": 0.0
+    },
+    {
+      "id": "stair-head",
+      "x": 2.5,
+      "z": -3.0,
+      "w": 1.9,
+      "d": 1.9,
+      "h": 2.2,
+      "y": 10.1
+    },
+    {
+      "id": "tank",
+      "x": -2.4,
+      "z": 3.1,
+      "w": 1.2,
+      "d": 1.2,
+      "h": 2.35,
+      "y": 10.1
+    }
+  ],
+  "lod": {
+    "lod0": {
+      "node": "lod0-full",
+      "triangles": 2648,
+      "minDistance": 0.0,
+      "maxDistance": 60.0,
+      "detail": "full"
+    },
+    "lod1": {
+      "node": "lod1-medium",
+      "triangles": 858,
+      "minDistance": 60.0,
+      "maxDistance": 150.0,
+      "detail": "simplified",
+      "ratioOfLod0": 0.324,
+      "recipe": {
+        "sills": "all",
+        "lintel": false,
+        "bars": 2,
+        "side_bars": 2,
+        "band": true
+      }
+    },
+    "lod2": {
+      "node": "lod2-far",
+      "triangles": 12,
+      "minDistance": 150.0,
+      "maxDistance": null,
+      "detail": "wall-colour box",
+      "footprint": [
+        8.0,
+        9.0
+      ],
+      "height": 10.65
+    }
+  },
+  "grid": {
+    "moduleWidth": 4.0,
+    "floorHeight": 3.05,
+    "groundFloorHeight": 4.0,
+    "bayCount": 2,
+    "shopFront": null,
+    "balcony": {
+      "width": 3.6,
+      "projection": 1.35,
+      "railHeight": 1.05
+    },
+    "parapet": 0.55,
+    "rooftopProps": {
+      "waterTank": 2.8,
+      "stairHead": 3.2,
+      "dish": 1.9,
+      "ac": 0.9
+    }
+  },
+  "glazing": {
+    "naming": "every apartment/office pane is its own node whose name starts with 'window' (window_<face>_l<floor>_<nn>); shop panes start with 'shopglass'",
+    "panes": 21,
+    "windowPanes": 21,
+    "shopglassPanes": 0,
+    "drawCallsAtLod0": 22,
+    "material": "the same shared vertex-colour material as the body (m-vertex-colour); no emissive, no baked lighting",
+    "lod1": "glass is merged into lod1-medium as one primitive (no per-pane nodes at LOD1)",
+    "lod2": "wall-colour box, no glazing"
+  },
+  "collision": "none in the GLB; the boxes above are the whole collision set",
+  "materials": "one flat vertex-colour material for the body; one material per sign quad",
+  "notes": "Low-poly corniche kit building. Vertex colours are linear per glTF 2.0. No textures, no baked lighting, no collision geometry in the GLB.",
+  "variantOf": "corniche-v2-narrow-house",
+  "set": "corniche-v2",
+  "roof": {
+    "roofline": "flat stair head, small tank on legs, one short laundry line",
+    "kit": [
+      "stair_head",
+      "tank_on_legs",
+      "edge_laundry"
+    ],
+    "colliders": [
+      {
+        "id": "stair-head",
+        "x": 2.5,
+        "z": -3.0,
+        "w": 1.9,
+        "d": 1.9,
+        "h": 2.2,
+        "y": 10.1
+      },
+      {
+        "id": "tank",
+        "x": -2.4,
+        "z": 3.1,
+        "w": 1.2,
+        "d": 1.2,
+        "h": 2.35,
+        "y": 10.1
+      }
+    ]
+  },
+  "palette": {
+    "shutter": [
+      0.1946178304415758,
+      0.14412847085805777,
+      0.07618538148130785
+    ],
+    "door": [
+      0.06847816984440017,
+      0.04970656598412723,
+      0.0295568344378088
+    ],
+    "metal": [
+      0.09084171118340768,
+      0.08437621154414882,
+      0.06847816984440017
+    ],
+    "wall": [
+      0.5840784178911641,
+      0.3662525955988395,
+      0.1119324278369056
+    ],
+    "wall_dark": [
+      0.39157247774972326,
+      0.23074004852434915,
+      0.06662593864377289
+    ],
+    "trim": [
+      0.7454042095403874,
+      0.5520114015120001,
+      0.25415209433082675
+    ],
+    "trim_dark": [
+      0.26635560480286247,
+      0.1589608350608804,
+      0.04518620438567554
+    ],
+    "plinth": [
+      0.1946178304415758,
+      0.12213877222960187,
+      0.05448027644244237
+    ],
+    "name": "ochre"
+  },
+  "paletteHex": {
+    "shutter": "#7a6a4e",
+    "door": "#4a3f30",
+    "metal": "#55524a",
+    "wall": "#c9a35e",
+    "wall_dark": "#a88449",
+    "trim": "#e0c48a",
+    "trim_dark": "#8d6f3c",
+    "plinth": "#7a6242"
+  }
+}
