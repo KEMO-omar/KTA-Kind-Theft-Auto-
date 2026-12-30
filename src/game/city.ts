@@ -7,6 +7,11 @@ import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
 import { buildingMaterial, buildLowPolyBuilding, buildSittableChair } from './lowPolyBuildings';
 import { makeRng } from './noise';
+import { PRELUDE_CAFE } from '../data/preludeCafe';
+import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
+import { MISSION_02 } from '../data/mission02PrintWorksCameras';
+import { MISSION_05 } from '../data/mission05ClearTheNeighbourhood';
+import { MISSION_06 } from '../data/mission06PrintWorksDoor';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
@@ -3180,6 +3185,13 @@ export function buildCityWorld(
       color: 0x14b8a6,
     },
     // Campaign mission spots.
+    PRELUDE_CAFE.spot,
+    MISSION_01.spot,
+    MISSION_02.spot,
+    // 05 and 06 are deliberately not gated: 01-04 are not written, and a
+    // prerequisite on a mission that cannot be played makes them unreachable.
+    MISSION_05.spot,
+    MISSION_06.spot,
     MISSION_10.spot,
     MISSION_11.spot,
     MISSION_12.spot,

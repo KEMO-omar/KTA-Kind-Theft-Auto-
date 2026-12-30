@@ -168,6 +168,11 @@ import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
 import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '../data/films';
+import { PRELUDE_CAFE } from '../data/preludeCafe';
+import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
+import { MISSION_02 } from '../data/mission02PrintWorksCameras';
+import { MISSION_05 } from '../data/mission05ClearTheNeighbourhood';
+import { MISSION_06 } from '../data/mission06PrintWorksDoor';
 import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
@@ -507,6 +512,10 @@ export class KtaGameEngine {
   /** [dialogue-hook] The mission whose scene the dialogue layer is playing. */
   private dialogueMission: CampaignMission | null = null;
   private campaignFightActive = false;
+  /** The fight this campaign mission resolved to, once the path is known. */
+  private activeCampaignGameplay: CampaignGameplay | null = null;
+  /** A stand-still objective: inside the circle the clock runs, outside it resets. */
+  private campaignHold: { x: number; z: number; radius: number; seconds: number } | null = null;
   private campaignGuards = new Set<PedEntity>();
   private campaignReach: { x: number; z: number; y?: number; radius?: number } | null = null;
 
@@ -4228,7 +4237,7 @@ export class KtaGameEngine {
     scene.index += 1;
     if (scene.index >= scene.lines.length) {
       this.storyScene = null;
-      const fight = this.activeCampaign?.gameplay;
+      const fight = this.activeCampaignGameplay;
       if (fight) {
         this.beginCampaignFight(fight);
         return;
@@ -4276,13 +4285,19 @@ export class KtaGameEngine {
 
   /** Play a campaign mission as a recorded scene, the way mission 9 plays. */
   private startCampaignMission(mission: CampaignMission) {
-    mission.cast.forEach((actor) => {
+    const cast = typeof mission.cast === 'function' ? mission.cast({ characterId: this.character.id }) : mission.cast;
+    cast.forEach((actor) => {
       const spot = `${actor.key}@${actor.x},${actor.z}`;
       if (this.campaignCastSpawned.has(spot)) return;
       this.campaignCastSpawned.add(spot);
       this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw);
     });
-    const lines = mission.lines({ characterId: this.character.id });
+    const ctx = { characterId: this.character.id };
+    const lines = mission.lines(ctx);
+    // The fight, resolved once: a mission whose two paths play differently
+    // hands this a function and each path gets its own.
+    this.activeCampaignGameplay =
+      typeof mission.gameplay === 'function' ? (mission.gameplay(ctx) ?? null) : (mission.gameplay ?? null);
     this.activeCampaign = mission;
     this.campaignFightActive = false;
     this.activeMission = campaignMissionInfo(mission, lines);
@@ -4323,6 +4338,20 @@ export class KtaGameEngine {
     if (!this.activeMission) return;
     this.campaignGuards.clear();
     this.campaignReach = null;
+    this.campaignHold = null;
+    if (fight.hold) {
+      // Stand still while the clock runs: the mission ends when the clock does.
+      this.campaignHold = fight.hold;
+      this.campaignFightActive = false;
+      this.activeMission.objective = fight.objective;
+      this.activeMission.progress = 0;
+      this.activeMission.total = 1;
+      this.activeMission.timeLeft = fight.hold.seconds;
+      const banner = fight.startBanner;
+      if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+      this.emitHud();
+      return;
+    }
     if (fight.reach) {
       // No guards: the player has to get somewhere before the clock runs out.
       this.campaignReach = fight.reach;
@@ -4391,7 +4420,7 @@ export class KtaGameEngine {
       this.beginMission09Escape();
       return;
     }
-    const gameplay = resolveMissionGameplay(mission, result.flags);
+    const gameplay = resolveMissionGameplay(mission, result.flags, { characterId: this.character.id });
     if (gameplay) {
       this.beginCampaignFight(gameplay);
       return;
@@ -4671,6 +4700,32 @@ export class KtaGameEngine {
       return;
     }
 
+    if (id === PRELUDE_CAFE.id) {
+      this.startCampaignMission(PRELUDE_CAFE);
+      return;
+    }
+
+    if (id === MISSION_01.id) {
+      this.startCampaignMission(MISSION_01);
+      return;
+    }
+
+    if (id === MISSION_02.id) {
+      this.startCampaignMission(MISSION_02);
+      return;
+    }
+
+    if (id === MISSION_05.id) {
+      this.startCampaignMission(MISSION_05);
+      return;
+    }
+
+    if (id === MISSION_06.id) {
+      this.startCampaignMission(MISSION_06);
+      return;
+    }
+
+
     if (id === MISSION_10.id) {
       this.startCampaignMission(MISSION_10);
       return;
@@ -4851,6 +4906,8 @@ export class KtaGameEngine {
     if (!this.activeMission) return;
     this.activeCampaign = null;
     this.campaignFightActive = false;
+    this.campaignHold = null;
+    this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
     this.campaignReach = null;
     const wasStory = Boolean(this.activeMission.isStory);
@@ -4936,6 +4993,8 @@ export class KtaGameEngine {
     this.activeMission = null;
     this.activeCampaign = null;
     this.campaignFightActive = false;
+    this.campaignHold = null;
+    this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
     this.campaignReach = null;
     this.clearMissionMarkers();
@@ -7066,7 +7125,25 @@ export class KtaGameEngine {
           return;
         }
       }
-      if (this.activeMission.timeLeft > 0) {
+      if (this.campaignHold) {
+        const h = this.campaignHold;
+        if (Math.hypot(px - h.x, pz - h.z) < h.radius) {
+          this.activeMission.timeLeft -= dt;
+          if (this.activeMission.timeLeft <= 0) {
+            this.completeMission();
+            return;
+          }
+        } else if (this.activeMission.timeLeft < h.seconds) {
+          // Out of the circle: the hack stops, so the clock goes back to the top.
+          this.activeMission.timeLeft = h.seconds;
+          this.showBanner(
+            this.language === 'ar' ? 'ارجع لمكانك. الهاك بيقف وإنت ماشي.' : 'Get back in place. The hack stops when you move.',
+            'alert',
+            2.5,
+          );
+          this.emitHud();
+        }
+      } else if (this.activeMission.timeLeft > 0) {
         this.activeMission.timeLeft -= dt;
         if (this.activeMission.timeLeft <= 0) {
           this.failMission(

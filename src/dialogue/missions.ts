@@ -10,7 +10,7 @@
  * Nothing here touches the world, the camera or the HUD.
  */
 
-import type { CampaignGameplay, CampaignMission } from '../data/campaignMission';
+import type { CampaignContext, CampaignGameplay, CampaignMission } from '../data/campaignMission';
 import { MISSION_9_DIALOGUE } from './scripts/mission09NameInFile';
 import { MISSION_10_DIALOGUE } from './scripts/mission10TowerKeeper';
 import { MISSION_11_DIALOGUE } from './scripts/mission11HajSelim';
@@ -44,6 +44,12 @@ export const MISSION_PREREQUISITE: Record<string, string> = {
   // completed chapter, so a reload keeps it unlocked (completed missions are
   // saved) and nothing ever locks again.
   'story-oldtown': 'story-1',
+  // The campaign opens with the café conversation: mission 1 is only offered
+  // once the prelude has been played. The prelude is in the plan, so it stays.
+  'left-of-the-cafe': 'prelude-cafe',
+  // 02 follows 01 in the document's order. 05 and 06 are deliberately absent:
+  // 01-04 are not all written, and gating them would make them unreachable.
+  'print-works-cameras': 'left-of-the-cafe',
   'tower-keeper': 'name-in-file',
   'haj-selim': 'tower-keeper',
   'second-pulse': 'haj-selim',
@@ -72,9 +78,13 @@ export function dialogueForMission(missionId: string): DialogueScript | null {
 export function resolveMissionGameplay(
   mission: CampaignMission | null,
   flags: Flags,
+  ctx?: CampaignContext,
 ): CampaignGameplay | undefined {
-  if (!mission?.gameplay) return undefined;
-  const base = mission.gameplay;
+  const raw = mission?.gameplay;
+  if (!raw) return undefined;
+  // A mission whose fight depends on the path resolves it here, once.
+  const base = typeof raw === 'function' ? (ctx ? raw(ctx) : undefined) : raw;
+  if (!base) return undefined;
 
   if (mission.id === 'tower-keeper') {
     // How Kimo got to the tower door decides who is awake to meet him.
