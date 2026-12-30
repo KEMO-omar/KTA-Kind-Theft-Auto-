@@ -109,6 +109,13 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5">
+      {/* The radar, on the physical left edge in both directions: under the
+          stats card, above the movement stick, clear of the right-hand controls
+          whether or not the contextual button is showing. */}
+      <div className="pointer-events-none absolute left-2.5 top-[150px] z-10">
+        <MinimapCanvas hud={hud} size={showTouch ? 88 : 132} range={88} />
+      </div>
+
       {hud.damageFlash > 0 && (
         <div
           className="pointer-events-none fixed inset-0 z-0"
@@ -193,12 +200,15 @@ export const GameHud: React.FC<GameHudProps> = ({
             </button>
           </div>
 
-          {/* Top-Left Radar + Contextual Action Prompts Side-by-Side so Bottom-Left stays 100% open for Joystick */}
-          <div className="flex items-start gap-2.5">
-            <div className="shrink-0">
-              <MinimapCanvas hud={hud} size={showTouch ? 88 : 132} range={88} />
-            </div>
-
+          {/* Contextual Action Prompts. The radar used to sit here too, which
+              put it in the same corner as the touch controls: on a landscape
+              phone the aim and interact buttons landed on top of it. It now
+              lives on the physical left edge, under the stats card, where no
+              thumb needs to be. */}
+          {/* On a touch screen the right edge belongs to the buttons: interact,
+              then aim, then the 2x2 grid. The prompt cards keep that much room
+              clear so the contextual button never lands on the objective. */}
+          <div className="flex items-start gap-2.5" style={showTouch ? { paddingRight: 112 } : undefined}>
             <div className="flex flex-col gap-1.5 min-w-0">
               {hud.activeMission && (
                 <div
