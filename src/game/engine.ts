@@ -153,6 +153,7 @@ import {
   CHARACTER_LOOKS,
   type CharacterLook,
   loadCharacterModel,
+  prefetchCharacterModel,
 } from './characters';
 import { calculateLevel } from './saveSystem';
 import {
@@ -359,7 +360,7 @@ const _projScreenMatrix = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 
 /** Which part of the world build is running, for the loading screen. */
-export type BuildPhase = 'textures' | 'city' | 'pools' | 'player' | 'shaders' | 'ready' | 'failed';
+export type BuildPhase = 'fetch' | 'textures' | 'city' | 'pools' | 'player' | 'shaders' | 'ready' | 'failed';
 
 /** How far the build has got, as the engine actually measures it. */
 export interface BuildProgress {
@@ -391,13 +392,15 @@ export class KtaGameEngine {
    * still carries it on to the next phase.
    */
   private static readonly BUILD_PHASES: Array<{ phase: BuildPhase; weight: number; steps: number }> = [
+    { phase: 'fetch', weight: 0.05, steps: 7 },
     { phase: 'textures', weight: 0.2, steps: 65 },
     { phase: 'city', weight: 0.6, steps: 350 },
     { phase: 'pools', weight: 0.04, steps: 0 },
     { phase: 'player', weight: 0.08, steps: 0 },
     { phase: 'shaders', weight: 0.08, steps: 0 },
   ];
-  private buildPhase: BuildPhase = 'textures';
+  private buildPhase: BuildPhase = 'fetch';
+  private prefetchDone = 0;
   private buildPhaseStart = 0;
   /** True once the loop is running: work held back for the first frame may start. */
   private worldReady = false;
@@ -751,7 +754,7 @@ export class KtaGameEngine {
     const plan = KtaGameEngine.BUILD_PHASES;
     const idx = plan.findIndex((entry) => entry.phase === this.buildPhase);
     const entry = plan[idx < 0 ? 0 : idx];
-    const done = workStepCount() - this.buildPhaseStart;
+    const done = entry.phase === 'fetch' ? this.prefetchDone : workStepCount() - this.buildPhaseStart;
     const fraction = entry.steps > 0 ? Math.min(0.99, Math.max(0, done / entry.steps)) : 0;
     let overall = 0;
     for (const phase of plan) {
@@ -759,6 +762,31 @@ export class KtaGameEngine {
       overall += phase.weight;
     }
     return { phase: this.buildPhase, fraction, overall: Math.min(1, overall + entry.weight * fraction) };
+  }
+
+  /**
+   * Download the models the world will need, without parsing them.
+   *
+   * Each finished download counts as a build step, so the loading screen shows
+   * this work instead of hiding it behind the city.
+   */
+  private startCharacterPrefetch() {
+    const look = CHARACTER_LOOKS[this.character.id] ?? CHARACTER_LOOKS.aseela;
+    const ids = new Set<CharacterModelId>([look.modelId, ...KtaGameEngine.NPC_MODEL_IDS]);
+    // Aseela is mission 9's, but her file is small and her scene is a load
+    // screen of its own if it has to fetch then.
+    ids.add('asila');
+    for (const id of ids) {
+      void prefetchCharacterModel(id)
+        .then(() => {
+          this.prefetchDone += 1;
+        })
+        .catch(() => {
+          // A failed download is not a failed build: the loader will try again
+          // when the model is actually needed.
+          this.prefetchDone += 1;
+        });
+    }
   }
 
   private beginBuildPhase(phase: BuildPhase) {
@@ -835,6 +863,10 @@ export class KtaGameEngine {
     onAutoSave?: (state: SavedGameState) => void;
   }): Promise<void> {
     resetSlice();
+    // The bytes for the cast download while the city is built: the network is
+    // idle through all of it, and the parse still waits for the first frame.
+    this.beginBuildPhase('fetch');
+    this.startCharacterPrefetch();
     this.beginBuildPhase('textures');
     this.textures = await createCityTextures(this.renderer);
     await maybeYield();

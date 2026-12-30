@@ -19,6 +19,7 @@ const TEXT = {
     ready: 'يلا بينا',
     failed: 'حصلت مشكلة والمدينة مبنتتش',
     phases: {
+      fetch: 'بنحمّل الشخصيات',
       textures: 'بنحضّر الخشب والحجر والرمل',
       city: 'بنبني الشوارع والعمارات',
       pools: 'بنجهّز المؤثرات',
@@ -33,6 +34,7 @@ const TEXT = {
     ready: 'Ready',
     failed: 'The city did not finish building',
     phases: {
+      fetch: 'Fetching the cast',
       textures: 'Mixing the wood, stone and sand',
       city: 'Building the streets and the blocks',
       pools: 'Warming up the effects',
@@ -50,7 +52,7 @@ interface LoadingScreenProps {
 export function LoadingScreen({ progress, language }: LoadingScreenProps) {
   const t = TEXT[language];
   const isRtl = language === 'ar';
-  const phase = progress?.phase ?? 'textures';
+  const phase = progress?.phase ?? 'fetch';
   const overall = Math.max(0, Math.min(1, progress?.overall ?? 0));
   const percent = Math.round(overall * 100);
   const failed = phase === 'failed';
