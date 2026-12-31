@@ -1,0 +1,124 @@
+From c0465eea349bf56046384e15bc39365bc2ec1e50 Mon Sep 17 00:00:00 2001
+From: Instinct <agent@instinct>
+Date: Thu, 31 Dec 2026 22:01:09 +0200
+Subject: [PATCH] Opening film: show it on a save that never saw it, and key
+ 'seen' to the cut
+
+---
+ src/data/films/opening.ts | 15 +++++++++++++++
+ src/game/engine.ts        | 32 ++++++++++++++++----------------
+ 2 files changed, 31 insertions(+), 16 deletions(-)
+
+diff --git a/src/data/films/opening.ts b/src/data/films/opening.ts
+index e31e254..460d77e 100644
+--- a/src/data/films/opening.ts
++++ b/src/data/films/opening.ts
+@@ -21,6 +21,21 @@ import { filmFromScene } from './sceneFormat';
+ /** The scene file's own id: `id` in `src/data/films/scenes/00-opening-boot.json`. */
+ export const OPENING_FILM_ID = 'opening-boot';
+ 
++/**
++ * The cut of the opening film this build ships, and what "already seen" is keyed
++ * to.
++ *
++ * Not a bare boolean. A player who sat through an earlier cut has seen *that*
++ * film, not this one: a re-aimed shot, a title card and a greeting that waits its
++ * turn are a different opening, and a boolean would keep them from ever seeing
++ * it. Bumping this number is how a materially changed film gets its one showing
++ * again, and an unchanged one never repeats.
++ */
++export const OPENING_FILM_VERSION = 2;
++
++/** What the device remembers: the film, and which cut of it. */
++export const OPENING_FILM_SEEN_KEY = `${OPENING_FILM_ID}@v${OPENING_FILM_VERSION}`;
++
+ /**
+  * The opening film, if this run has one for this character.
+  *
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 121edc1..aa158b9 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -205,7 +205,7 @@ import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timelin
+ import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
+ import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '../data/films';
+ import { legacyStoryRingVisible } from '../data/legacyStoryRing';
+-import { OPENING_FILM_ID, openingFilmFor } from '../data/films/opening';
++import { OPENING_FILM_ID, OPENING_FILM_SEEN_KEY, openingFilmFor } from '../data/films/opening';
+ import { PRELUDE_CAFE } from '../data/preludeCafe';
+ import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
+ import { MISSION_02 } from '../data/mission02PrintWorksCameras';
+@@ -808,8 +808,6 @@ export class KtaGameEngine {
+    */
+   private openingFilm: FilmDefinition | null = null;
+   private openingFilmState: 'idle' | 'playing' | 'done' = 'idle';
+-  /** True when the world was restored from a save: a resume never replays the opening. */
+-  private readonly startedFromSave: boolean = false;
+   /** Resolves when the hero's own body is attached, or when it never will be. */
+   private heroBodyReady: Promise<void> = Promise.resolve();
+   /**
+@@ -852,8 +850,6 @@ export class KtaGameEngine {
+     this.onAutoSave = options.onAutoSave;
+     this.maxHealth = options.character.stats.maxHealth;
+     this.health = this.maxHealth;
+-    // A run that came back from a save has already been opened once.
+-    this.startedFromSave = Boolean(options.initialSave);
+ 
+     this.isHandheld = isHandheldDevice();
+     // ?gl=hardware exercises the desktop/handheld rendering path on a software
+@@ -5334,17 +5330,20 @@ export class KtaGameEngine {
+   /**
+    * Whether this run gets an opening film at all.
+    *
+-   * Once per player, and never on a resume. That is the runner's own rule for a
+-   * mission film (FILM_ON_RESUME) applied one level up: a reload puts the player
+-   * back where he was, and replaying the opening every time is worse than not
+-   * playing it. The flag is kept beside the save rather than in it, so clearing
+-   * progress does not put the opening back in front of someone who watched it.
++   * Once per player per cut of the film, and that is all. Not "only on a fresh
++   * profile": a player whose save was made before the opening existed has never
++   * seen it, and a rule that skipped every resume would keep the film from him
++   * for ever. The seen flag is keyed to the film's id and version, so a changed
++   * cut plays once more and an unchanged one never repeats.
++   *
++   * This is not a reversal of FILM_ON_RESUME. That rule answers "should a film
++   * that was already watched play again on a reload" - no. This answers "has
++   * this player ever seen this film" - if not, it plays, save or no save.
+    */
+   private openingFilmForThisRun(): FilmDefinition | null {
+-    if (this.startedFromSave) return null;
+     const definition = openingFilmFor(this.character.id);
+     if (!definition) return null;
+-    if (openingFilmSeen(definition.id)) return null;
++    if (openingFilmSeen(OPENING_FILM_SEEN_KEY)) return null;
+     return definition;
+   }
+ 
+@@ -5436,7 +5435,7 @@ export class KtaGameEngine {
+     this.openingFilmState = 'playing';
+     try {
+       const stage = this.castFilm(definition, { showHero });
+-      const started = this.beginFilm(definition, stage, { showHero }, () => this.finishOpeningFilm(definition));
++      const started = this.beginFilm(definition, stage, { showHero }, () => this.finishOpeningFilm());
+       if (!started) {
+         this.openingFilmState = 'idle';
+         return false;
+@@ -5450,11 +5449,12 @@ export class KtaGameEngine {
+   }
+ 
+   /** The opening film's finished event: control comes back, and nothing starts. */
+-  private finishOpeningFilm(definition: FilmDefinition) {
++  private finishOpeningFilm() {
+     this.openingFilmState = 'done';
+     this.openingFilm = null;
+-    // Watched or skipped, it has been seen: a second run is not a second showing.
+-    markOpeningFilmSeen(definition.id);
++    // Watched or skipped, this cut has been seen: a second run is not a second
++    // showing.
++    markOpeningFilmSeen(OPENING_FILM_SEEN_KEY);
+     this.speakWelcome();
+     this.emitHud();
+   }
+-- 
+2.34.1
+
