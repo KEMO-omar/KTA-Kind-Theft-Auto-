@@ -70,7 +70,6 @@ const UI = {
     autoOff: 'بيستنى منك',
     waiting: 'مستني ردك',
     left: 'فاضل',
-    lines: 'سطر',
     radio: 'راديو',
     call: 'تليفون',
     newBadge: 'رسائل جديدة',
@@ -94,7 +93,6 @@ const UI = {
     autoOff: 'Manual',
     waiting: 'Waiting for you',
     left: 'Left',
-    lines: 'lines',
     radio: 'Radio',
     call: 'Phone',
     newBadge: 'new',
@@ -556,7 +554,7 @@ function ThreadView({ language, state, thread }: { language: Language; state: Ph
               <button
                 type="button"
                 onClick={() => controls?.next()}
-                className="font-arabic flex flex-1 items-center justify-center gap-1 rounded-md border border-white/15 bg-white/5 py-1 text-[9px] font-bold text-neutral-200 hover:bg-white/10 cursor-pointer"
+                className="font-arabic flex flex-1 items-center justify-center gap-1 rounded-md border border-white/15 bg-white/5 py-1.5 text-[10.5px] font-bold text-neutral-200 hover:bg-white/10 cursor-pointer"
               >
                 {t.next}
                 {language === 'ar' ? <ChevronLeft className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
@@ -564,7 +562,7 @@ function ThreadView({ language, state, thread }: { language: Language; state: Ph
               <button
                 type="button"
                 onClick={() => controls?.setAuto(!scene.auto)}
-                className={`font-arabic flex items-center gap-1 rounded-md border px-1.5 py-1 text-[8.5px] font-semibold cursor-pointer ${
+                className={`font-arabic flex items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] font-semibold cursor-pointer ${
                   scene.auto
                     ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
                     : 'border-white/15 bg-white/5 text-neutral-400'
@@ -573,11 +571,7 @@ function ThreadView({ language, state, thread }: { language: Language; state: Ph
                 {scene.auto ? <Timer className="h-2.5 w-2.5" /> : <TimerOff className="h-2.5 w-2.5" />}
                 {scene.auto ? t.autoOn : t.autoOff}
               </button>
-              {scene.pending > 0 && (
-                <span className="font-hud shrink-0 text-[8px] text-neutral-500 tabular-nums" data-scene-pending>
-                  {scene.pending} {t.lines}
-                </span>
-              )}
+
             </div>
           )}
         </div>
