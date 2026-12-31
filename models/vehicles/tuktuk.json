@@ -1,0 +1,88 @@
+{
+  "version": "0.2.0",
+  "name": "tuktuk",
+  "units": "meters",
+  "scale": 1.0,
+  "footprint": {
+    "width": 1.18,
+    "depth": 2.425,
+    "height": 1.56,
+    "note": "width is the full mesh extent including door mirrors; the body shell is 1.730 m wide at the arches (tyre outer faces 1.460 across)"
+  },
+  "axis": {
+    "front": "+Z",
+    "up": "+Y",
+    "right": "+X"
+  },
+  "colliders": [
+    {
+      "x": 0.0,
+      "z": 0.0,
+      "w": 1.18,
+      "d": 2.43,
+      "h": 0.98
+    },
+    {
+      "x": 0.0,
+      "z": -0.4,
+      "w": 1.12,
+      "d": 1.6,
+      "h": 1.56
+    }
+  ],
+  "colliderNote": "axis-aligned boxes in the model origin: x/z are box centres, w/d/h are full extents, every box starts at y=0 and grows upward",
+  "doors": [],
+  "doorNote": "no doors: the passenger side is open under the canopy",
+  "seats": [],
+  "seatNote": "no seat anchors on the tuk-tuk",
+  "interior": {
+    "floorHeight": 0.43,
+    "note": "metres above the model origin at wheel contact"
+  },
+  "groundOffset": 0.0,
+  "triangles": 628,
+  "materials": 1,
+  "lod": [
+    {
+      "level": 0,
+      "file": "tuktuk.glb",
+      "triangles": 628
+    }
+  ],
+  "animations": {
+    "wheelSpin": {
+      "clip": "wheel-spin",
+      "duration": 1.0,
+      "loop": true,
+      "wheelRadius": 0.215,
+      "nodes": [
+        "wheel_f",
+        "wheel_rl",
+        "wheel_rr"
+      ],
+      "note": "one full turn per second at playbackRate 1; set playbackRate = speed_mps / (2*pi*wheelRadius)"
+    },
+    "steer": {
+      "clip": "steer",
+      "duration": 1.2,
+      "nodes": []
+    },
+    "bodyIdle": {
+      "clip": "body-idle",
+      "duration": 1.6,
+      "loop": true,
+      "note": "small roll and bob on the body node, pivoting at the origin"
+    },
+    "doors": {
+      "clip": "doors-open",
+      "duration": 1.2,
+      "nodes": []
+    },
+    "lights": {
+      "headlights": "headlights-on",
+      "brake": "brake-on",
+      "indicators": "indicator-blink",
+      "note": "lamps are separate nodes; the clips scale them so the engine can also swap in an emissive material when it plays"
+    }
+  }
+}
