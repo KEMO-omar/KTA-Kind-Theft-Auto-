@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Volume2, VolumeX, Globe, ChevronRight, Shield, Zap, Sparkles, PlayCircle } from 'lucide-react';
-import { CHARACTERS, SELECTABLE_CHARACTERS, INTRO_BACKDROP_URL } from '../data/characters';
+import { CHARACTERS, SELECTABLE_CHARACTERS, INTRO_BACKDROP_URL, INTRO_BACKDROP_DESKTOP_URL } from '../data/characters';
 import { STRINGS } from '../data/i18n';
 import { CharacterProfile, Language, SavedGameState } from '../types/game';
 import { soundEngine } from '../game/audio';
@@ -37,13 +37,11 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   const t = STRINGS[language];
   const isRtl = language === 'ar';
 
-  const slides = [
-    { image: INTRO_BACKDROP_URL, caption: t.presents },
-    ...SELECTABLE_CHARACTERS.map((char) => ({
-      image: char.portraitUrl ?? '',
-      caption: `${char.name[language]} · ${char.title[language]}`,
-    })),
-  ];
+  // The painted poster art is off this screen. Its three uses were the slideshow, the
+  // select-screen backdrop and the card portraits; the portraits stay, because the cards are
+  // the characters and the portrait renders replace them when they land. The other two uses
+  // are backed by a real render of the city until the art pass arrives.
+  const slides = [{ image: INTRO_BACKDROP_URL, caption: t.presents }];
 
   const savedHero = savedGame
     ? CHARACTERS.find((c) => c.id === savedGame.characterId) ?? CHARACTERS[0]
@@ -93,17 +91,20 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
               src={s.image}
               alt={s.caption}
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-center animate-ken-burns"
+              className="w-full h-full object-cover object-center animate-ken-burns md:hidden"
+            />
+            <img
+              src={INTRO_BACKDROP_DESKTOP_URL}
+              alt={s.caption}
+              referrerPolicy="no-referrer"
+              className="hidden w-full h-full object-cover object-center animate-ken-burns md:block"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/55 to-neutral-950/60" />
           </div>
         ))}
 
         {/* Top Bar: Studio Credit + Language & Audio */}
-        <header className="relative z-10 flex items-center justify-between px-4 py-2.5 sm:px-6 sm:py-5 md:px-10">
-          <div className="text-sm font-semibold tracking-wide text-amber-400">
-            {t.presents}
-          </div>
+        <header className="relative z-10 flex items-center justify-end px-4 py-2.5 sm:px-6 sm:py-5 md:px-10">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -177,7 +178,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         <footer className="relative z-10 flex shrink-0 items-center justify-between px-4 py-2 sm:px-6 sm:py-5 md:px-10 text-[11px] sm:text-xs text-neutral-300">
           <span>{slides[slideIndex].caption}</span>
           <div className="flex items-center gap-2">
-            {slides.map((s, idx) => (
+            {slides.length > 1 && slides.map((s, idx) => (
               <button
                 key={s.image}
                 type="button"
@@ -205,9 +206,15 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
           src={INTRO_BACKDROP_URL}
           alt="Sunhaven Bay"
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover opacity-20"
+          className="w-full h-full object-cover opacity-75 md:hidden"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-neutral-950/90 via-neutral-950/85 to-neutral-950" />
+        <img
+          src={INTRO_BACKDROP_DESKTOP_URL}
+          alt="Sunhaven Bay"
+          referrerPolicy="no-referrer"
+          className="hidden w-full h-full object-cover opacity-75 md:block"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-neutral-950/75 via-neutral-950/60 to-neutral-950/95" />
       </div>
 
       {/* Header */}
