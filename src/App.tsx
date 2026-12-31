@@ -8,6 +8,7 @@ import { CheatModal } from './components/CheatModal';
 import { DialogueOverlay } from './components/DialogueOverlay';
 import { CinematicOverlay } from './components/CinematicOverlay';
 import { LoadingScreen } from './components/LoadingScreen';
+import { RotateOverlay } from './components/RotateOverlay';
 import { KtaGameEngine, type BuildProgress } from './game/engine';
 import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
 
@@ -178,7 +179,9 @@ export function App() {
 
   if (!activeCharacter) {
     return (
-      <IntroScreen
+      <>
+        <RotateOverlay language={language} />
+        <IntroScreen
         language={language}
         savedGame={savedGame}
         onLanguageChange={setLanguage}
@@ -188,12 +191,14 @@ export function App() {
           setActiveCharacter(char ?? CHARACTERS[0]);
         }}
         onContinueSave={handleContinueSaved}
-      />
+        />
+      </>
     );
   }
 
   return (
     <div className="relative w-full h-full bg-neutral-950 overflow-hidden">
+      <RotateOverlay language={language} />
       {/* Isolated WebGL mount container */}
       <div ref={canvasMountRef} className="w-full h-full touch-none select-none" />
 

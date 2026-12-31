@@ -23,6 +23,14 @@ export const STRINGS: Record<Language, {
   exitVehicleHint: string;
   startMissionHint: string;
   buyFoodHint: string;
+  /* The touch set says what to tap; the desktop set above says what to press.
+     Each is complete on its own and neither is a stripped version of the other. */
+  startMissionHintTouch: string;
+  buyFoodHintTouch: string;
+  enterVehicleHintTouch: string;
+  controlsListTouch: Array<{ key: string; desc: string }>;
+  rotateTitle: string;
+  rotateSub: string;
   pauseTitle: string;
   resume: string;
   changeCharacter: string;
@@ -103,6 +111,23 @@ export const STRINGS: Record<Language, {
     exitVehicleHint: 'F: انزل · Space: درفت · C: زاوية الكاميرا',
     startMissionHint: 'دوس E أو المس هنا عشان تبدأ',
     buyFoodHint: 'دوس E أو ادخل جوا المحل',
+    startMissionHintTouch: 'المس عشان تبدأ',
+    buyFoodHintTouch: 'المس عشان تشتري',
+    enterVehicleHintTouch: 'المس عشان تركب',
+    rotateTitle: 'خلي الموبايل بالعرض',
+    rotateSub: 'اللعبة متصممة بالعرض — لف الموبايل عشان تبدأ',
+    controlsListTouch: [
+      { key: 'الجويستيك', desc: 'حركة ناعمة على رجلك أو قيادة العربيات' },
+      { key: 'زرار النيترو', desc: 'جري سريع / نيترو في العربية' },
+      { key: 'زرار النط', desc: 'نط / فرملة يد ودرفت' },
+      { key: 'زرار العربية', desc: 'تركب أو تنزل من أي عربية أو موتوسيكل' },
+      { key: 'زرار التفاعل', desc: 'تتفاعل جوا بيتك أو تشتري أو تبدأ مهمات' },
+      { key: 'زرار التصويب', desc: 'تصويب دقيق وتثبيت على الهدف' },
+      { key: 'زرار الضرب', desc: 'تضرب نار على علامة التصويب' },
+      { key: 'سحب الشاشة', desc: 'لف الكاميرا 360°' },
+      { key: 'زرار الكاميرا', desc: 'تغير زاوية السواقة' },
+      { key: '⋯ أدوات', desc: 'الراديو · صاحبك · الوقت · الشيفرات' },
+    ],
     pauseTitle: 'القائمة والحفظ',
     resume: 'كمل اللعب',
     changeCharacter: 'غير الشخصية',
@@ -221,6 +246,23 @@ export const STRINGS: Record<Language, {
     exitVehicleHint: 'F: Exit · Space: Drift · C: Camera Angle',
     startMissionHint: 'Press E or Tap to Start',
     buyFoodHint: 'Press E or Walk Inside',
+    startMissionHintTouch: 'Tap to Start',
+    buyFoodHintTouch: 'Tap to Buy',
+    enterVehicleHintTouch: 'Tap to Drive',
+    rotateTitle: 'Turn the phone sideways',
+    rotateSub: 'The game is built for landscape — rotate the phone to start',
+    controlsListTouch: [
+      { key: 'Joystick', desc: 'Smooth movement on foot or driving' },
+      { key: 'Nitro', desc: 'Sprint on foot / Nitro boost' },
+      { key: 'Jump', desc: 'Jump on foot / Handbrake drift' },
+      { key: 'Car', desc: 'Enter or exit any vehicle' },
+      { key: 'Interact', desc: 'Interact inside safehouse, shops, or start missions' },
+      { key: 'Aim', desc: 'Precision aim zoom & target lock' },
+      { key: 'Fire', desc: 'Shoot toward the crosshair' },
+      { key: 'Drag screen', desc: 'Orbit the camera 360°' },
+      { key: 'Camera', desc: 'Cycle the driving camera angle' },
+      { key: '⋯ tools', desc: 'Radio · buddy · time · cheats' },
+    ],
     pauseTitle: 'Menu & Save',
     resume: 'Resume Game',
     changeCharacter: 'Switch Character',

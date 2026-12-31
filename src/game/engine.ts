@@ -205,6 +205,7 @@ import { MISSION_10 } from '../data/mission10TowerKeeper';
 import { MISSION_11 } from '../data/mission11HajSelim';
 import { MISSION_12 } from '../data/mission12SecondPulse';
 import { MISSION_03 } from '../data/mission03ExpressDelivery';
+import { isTouchScheme } from './device';
 import { MISSION_04 } from '../data/mission04WhoHeardWhat';
 import { playWeaponFire, playWeaponReload, updateWeaponAnimations } from './weaponModels';
 import { PostFx } from './postfx';
@@ -467,8 +468,7 @@ export class KtaGameEngine {
    * same way to show its touch controls, so a hint and the control it points at
    * cannot disagree about what the player has.
    */
-  private readonly touchOnly =
-    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  private readonly touchOnly = isTouchScheme();
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onPauseRequest: () => void;
   private onAutoSave?: (state: SavedGameState) => void;
@@ -7987,8 +7987,12 @@ export class KtaGameEngine {
           this.speak(
             this.getBuddyName(),
             this.language === 'ar'
-              ? `أنا صاحبك ${this.getBuddyName()}! دوس G عشان أجي معاك وننضف الشوارع سوا.`
-              : 'Press G anytime and I will roll with you as your co-op backup!',
+              ? this.touchOnly
+                ? `أنا صاحبك ${this.getBuddyName()}! المس زرار صاحبك عشان أجي معاك وننضف الشوارع سوا.`
+                : `أنا صاحبك ${this.getBuddyName()}! دوس G عشان أجي معاك وننضف الشوارع سوا.`
+              : this.touchOnly
+                ? 'Tap the buddy button anytime and I will roll with you as your co-op backup!'
+                : 'Press G anytime and I will roll with you as your co-op backup!',
             '#14b8a6',
             3.6,
           );

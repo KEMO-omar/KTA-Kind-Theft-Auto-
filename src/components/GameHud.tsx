@@ -31,6 +31,7 @@ import { STRINGS } from '../data/i18n';
 import { MinimapCanvas } from './MinimapCanvas';
 import { TouchControls } from './TouchControls';
 import { soundEngine } from '../game/audio';
+import { detectControlScheme, setControlScheme } from '../game/device';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -87,13 +88,15 @@ export const GameHud: React.FC<GameHudProps> = ({
   onInteract,
 }) => {
   const [muted, setMuted] = useState(soundEngine.isMuted());
-  const [showTouch, setShowTouch] = useState(false);
+  const [showTouch, setShowTouch] = useState(() => detectControlScheme() === 'touch');
+  const [showExtras, setShowExtras] = useState(false);
 
+  // The two control sets are separate on purpose: whatever the HUD shows here
+  // is also what the engine's own hints say, so a hint and the control it
+  // points at can never disagree.
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
-      setShowTouch(true);
-    }
-  }, []);
+    setControlScheme(showTouch ? 'touch' : 'desktop');
+  }, [showTouch]);
 
   // Landscape phones come in two heights that matter here: 390 and 360.
   const [shortScreen, setShortScreen] = useState(() => (typeof window !== 'undefined' ? window.innerHeight < 380 : false));
@@ -167,76 +170,101 @@ export const GameHud: React.FC<GameHudProps> = ({
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex flex-col gap-2 pointer-events-none max-w-[62vw] sm:max-w-md">
           {/* Well-spaced Top Utility Controls */}
-          <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+          {/* One row, two buttons. Everything that used to sit permanently in
+              this corner - cheats, radio, time, touch controls, the buddy call,
+              the mute toggle - was six chips of furniture on a phone screen,
+              most of them used once a session. The menu and mute stay out
+              because they are pressed constantly; the rest live behind the
+              chevron and are exactly as reachable, one tap deeper. Nothing is
+              removed: every one of them is still on screen, still labelled and
+              still working. */}
+          <div className="flex items-center gap-2 pointer-events-auto">
             <button
               type="button"
               onClick={onPause}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-neutral-950/80 hover:bg-neutral-900 border border-white/10 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
             >
               <Menu className="w-4 h-4 text-amber-400" />
               <span>{t.pauseTitle}</span>
             </button>
             <button
               type="button"
-              onClick={onOpenCheats}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-xs font-bold text-amber-300 cursor-pointer whitespace-nowrap"
-            >
-              <Smartphone className="w-4 h-4 text-amber-400" />
-              <span>{t.cheatsBtn}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onCycleRadio}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-xs font-medium text-neutral-200 cursor-pointer whitespace-nowrap"
-              title="R"
-            >
-              <Radio className="w-3.5 h-3.5 text-teal-400" />
-              <span className="hidden md:inline">{t.radioNames[hud.radioStation]}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onCycleTime}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-xs font-medium text-neutral-200 cursor-pointer whitespace-nowrap"
-              title="T"
-            >
-              <TimeIcon className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden lg:inline">{t.timeNames[hud.timeOfDay]}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowTouch((v) => !v)}
-              className={`flex items-center gap-1 px-2.5 py-1.5 sm:py-2 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap ${
-                showTouch
-                  ? 'bg-teal-500 text-neutral-950 border-teal-400'
-                  : 'bg-neutral-950/92 text-neutral-200 border-white/15 hover:bg-neutral-900'
+              onClick={() => setShowExtras((v) => !v)}
+              className={`flex items-center justify-center w-9 h-9 rounded-lg border text-sm font-bold cursor-pointer ${
+                showExtras
+                  ? 'bg-neutral-800 text-white border-white/25'
+                  : 'bg-neutral-950/80 text-neutral-300 border-white/10 hover:bg-neutral-900'
               }`}
-              title={t.touchControls}
+              aria-label={showExtras ? 'إخفاء الأدوات' : 'أدوات'}
+              aria-expanded={showExtras}
             >
-              <Gamepad2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t.touchControls}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onToggleBuddy}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                hud.buddyActive
-                  ? 'bg-cyan-500 text-neutral-950 border-cyan-300'
-                  : 'bg-neutral-950/92 text-cyan-300 border-white/15 hover:bg-neutral-900'
-              }`}
-              title="G"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{hud.buddyActive ? t.buddyWithYou : t.buddyCall}</span>
+              {showExtras ? '×' : '⋯'}
             </button>
             <button
               type="button"
               onClick={toggleMute}
-              className="p-1.5 sm:p-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-neutral-200 cursor-pointer"
+              className="p-1.5 rounded-lg bg-neutral-950/80 hover:bg-neutral-900 border border-white/10 text-neutral-200 cursor-pointer"
               aria-label={muted ? t.soundOff : t.soundOn}
             >
               {muted ? <VolumeX className="w-4 h-4 text-neutral-400" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
             </button>
           </div>
+          {showExtras && (
+            <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+              <button
+                type="button"
+                onClick={onOpenCheats}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-neutral-950/85 hover:bg-neutral-900 border border-white/10 text-[11px] font-semibold text-amber-300 cursor-pointer whitespace-nowrap"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-amber-400" />
+                <span>{t.cheatsBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onCycleRadio}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-neutral-950/85 hover:bg-neutral-900 border border-white/10 text-[11px] font-medium text-neutral-300 cursor-pointer whitespace-nowrap"
+                title="R"
+              >
+                <Radio className="w-3.5 h-3.5 text-teal-400" />
+                <span>{t.radioNames[hud.radioStation]}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onCycleTime}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-neutral-950/85 hover:bg-neutral-900 border border-white/10 text-[11px] font-medium text-neutral-300 cursor-pointer whitespace-nowrap"
+                title="T"
+              >
+                <TimeIcon className="w-3.5 h-3.5 text-amber-300" />
+                <span>{t.timeNames[hud.timeOfDay]}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTouch((v) => !v)}
+                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer whitespace-nowrap ${
+                  showTouch
+                    ? 'bg-teal-500 text-neutral-950 border-teal-400'
+                    : 'bg-neutral-950/85 text-neutral-300 border-white/10 hover:bg-neutral-900'
+                }`}
+                title={t.touchControls}
+              >
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>{t.touchControls}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleBuddy}
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                  hud.buddyActive
+                    ? 'bg-cyan-500 text-neutral-950 border-cyan-300'
+                    : 'bg-neutral-950/85 text-cyan-300 border-white/10 hover:bg-neutral-900'
+                }`}
+                title="G"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>{hud.buddyActive ? t.buddyWithYou : t.buddyCall}</span>
+              </button>
+            </div>
+          )}
 
           {/* Contextual Action Prompts. The radar used to sit here too, which
               put it in the same corner as the touch controls: on a landscape
@@ -376,7 +404,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         nothing left the title running straight into this hint,
                         so the separator is supplied here instead. */}
                     {hud.availableMissionPrompt.reward > 0 ? null : <span className="text-neutral-500">· </span>}
-                    {t.startMissionHint}
+                    {showTouch ? t.startMissionHintTouch : t.startMissionHint}
                   </div>
                 </button>
               )}
@@ -433,7 +461,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <span className="truncate">{hud.nearbyRestaurantPrompt.name[language]}</span>
                   </div>
                   <div className="text-[11px] text-neutral-200">
-                    -${hud.nearbyRestaurantPrompt.cost} (+{hud.nearbyRestaurantPrompt.heal} HP) · {t.buyFoodHint}
+                    -${hud.nearbyRestaurantPrompt.cost} (+{hud.nearbyRestaurantPrompt.heal} HP) ·{' '}
+                    {showTouch ? t.buyFoodHintTouch : t.buyFoodHint}
                   </div>
                 </button>
               )}
@@ -446,7 +475,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 >
                   <Car className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="truncate">
-                    {hud.nearbyVehiclePrompt} · {t.enterVehicleHint}
+                    {hud.nearbyVehiclePrompt} · {showTouch ? t.enterVehicleHintTouch : t.enterVehicleHint}
                   </span>
                 </button>
               )}
