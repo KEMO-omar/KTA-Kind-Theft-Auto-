@@ -38,6 +38,23 @@ def blur(arr: np.ndarray, radius: float) -> np.ndarray:
     return np.asarray(img.filter(ImageFilter.GaussianBlur(radius))).astype(np.float32)
 
 
+def dilate(mask: np.ndarray, radius: int) -> np.ndarray:
+    """Grow a boolean mask by `radius` texels."""
+    img = Image.fromarray((mask * 255).astype(np.uint8))
+    return np.asarray(img.filter(ImageFilter.MaxFilter(2 * radius + 1))) > 127
+
+
+def grow_into(mask: np.ndarray, allowed: np.ndarray, steps: int) -> np.ndarray:
+    """Dilate `mask` `steps` times, but only through texels `allowed` is true on."""
+    out = mask & allowed
+    for _ in range(steps):
+        nxt = dilate(out, 1) & allowed
+        if nxt.sum() == out.sum():
+            break
+        out = nxt
+    return out
+
+
 def value(rgb: np.ndarray) -> np.ndarray:
     return rgb.max(-1)
 
@@ -103,6 +120,23 @@ def bake(name: str, preview: bool = False) -> dict:
     brow_y = eye_y + 0.036 * height
     chin_y = hi[1] - 0.90 * height
     forehead_y = eye_y + 0.11 * height
+    # The delivered atlas carries a dark stain across the forehead just under the
+    # hairline, and the face zone used to stop below it, so the stain survived the
+    # pass and read as a band across the brow. Find the real hairline (the lowest
+    # height where the front of the head goes mostly near-black) and paint up to it.
+    dark_all = value(base) < 58
+    front_head = head & (front > 0.08) & (np.abs(x) < 0.42 * width)
+    hairline_y = None
+    step = 0.004 * height
+    yy = eye_y + 0.08 * height
+    while yy < hi[1] - 0.02 * height:
+        band = front_head & (y >= yy) & (y < yy + step)
+        if band.sum() > 30 and dark_all[band].mean() > 0.5:
+            hairline_y = yy
+            break
+        yy += step
+    if hairline_y is not None and hairline_y > forehead_y:
+        forehead_y = hairline_y - 0.006 * height
 
     skin = head & skin_mask(base)
     # The face patch is geometric, not skinned: the jaw of these models is partly
@@ -117,14 +151,26 @@ def bake(name: str, preview: bool = False) -> dict:
     # Frames and hair are the delivered black, and they are all above the mouth:
     # a dark stain on the lower face is a stain, not a frame, so it is repainted.
     dark = value(base) < 58
-    keep_dark = dark & (y > eye_y - 0.06 * height)
+    # The delivered atlas draws each frame as a thin near-black outline around its
+    # lens, and it also carries a broad near-black stain across the brow, just
+    # above the frames. A plain "near-black above the eyes is the frame" rule
+    # therefore preserved that stain, which is exactly what it looked like: a dark
+    # bar across the forehead the face pass never touched. So a near-black texel is
+    # a frame only if it is part of the dark structure that touches a lens; the
+    # brow stain is a separate island and gets repainted with the rest of the face.
+    lens_texels = lens_mask(base)
+    frame = grow_into(dark & dilate(lens_texels, 4), dark, 40)
+    keep_dark = dark & (y > eye_y - 0.06 * height) & frame
     # `dark` below the eye line is a stain (the delivered mouth and beard shadow),
-    # so it is repainted too; above it, the same near-black is the frame or hair.
+    # so it is repainted too; above the eyes only the frame survives.
     patch = zone & ~keep_dark & (skin_mask(base) | warm_dark | lens_mask(base) | dark)
     paint = patch
 
     tone = np.median(base[skin & patch], axis=0) if (skin & patch).sum() > 50 else np.median(base[skin], axis=0)
-    hair = np.median(base[head & keep_dark], axis=0) if (head & keep_dark).any() else tone * 0.18
+    # Hair and the cap sit outside the face zone: above the forehead line, or past
+    # the cheekbones. Take the hair tone from there, not from the frames.
+    hair_texels = head & dark & ((y > forehead_y) | (np.abs(x) > 0.42 * width))
+    hair = np.median(base[hair_texels], axis=0) if hair_texels.sum() > 50 else tone * 0.18
 
     out = base.copy()
     if DEBUG:
