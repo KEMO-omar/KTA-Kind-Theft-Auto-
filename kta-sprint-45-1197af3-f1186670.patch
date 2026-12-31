@@ -1,0 +1,30 @@
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 40ac2f7..0889400 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -7762,17 +7762,19 @@ export class KtaGameEngine {
+     // be run 2.2x before the old ceiling cut it, so his feet slid 3.8x under him
+     // and every step read as a skate. 30% slower, with the stride ceiling raised
+     // to match, keeps the planted foot still on the ground.
+-    // 3.0 walking, 5.0 sprinting, chosen from what the rig's clips can carry.
++    // 3.0 walking, 4.5 sprinting, chosen from what the rig's clips can carry.
+     //
+     // The run clip covers 0.971 m of ground per second of clip time - a jog
+     // with a half-metre step, not a sprint. At the old 4.83 the clip had to
+     // play at 4.97x to keep the feet planted: eight strides a second, which
+-    // reads as a scurry, and the player said so twice. At 3.0 it sits at 3.1x,
+-    // a cadence a person could hold, and the sprint at 5.0 is 5.2x, inside the
+-    // 6.5 ceiling so nothing slides. The cost is traversal time, accepted: the
+-    // cars are the point of this game.
++    // reads as a scurry, and the player said so twice. These numbers are base
++    // speeds: the character's own speedMultiplier scales them, so Kimo's 1.18
++    // puts walking at 3.54 in the world and the sprint at 5.31, which is 5.47x
++    // on the run clip - inside the 6.5 ceiling, so nothing slides, and it keeps
++    // a hard sprint from reading as the same scurry at a higher cadence. The
++    // cost is traversal time, accepted: the cars are the point of this game.
+     const baseSpeed =
+-      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 5.0 : 3.0) *
++      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 4.5 : 3.0) *
+       this.character.stats.speedMultiplier *
+       flashMul *
+       sizeSpeedBonus;
