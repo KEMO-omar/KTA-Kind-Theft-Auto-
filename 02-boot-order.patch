@@ -1,0 +1,266 @@
+From 292dab06dc66a8dbe0b4b205ca5fa7db09ba45f0 Mon Sep 17 00:00:00 2001
+From: Instinct <agent@instinct>
+Date: Thu, 31 Dec 2026 22:18:53 +0200
+Subject: [PATCH] Boot: the opening film plays before the start screen, not
+ after the pick
+
+The film is now the first thing a run shows. On a boot that owes a film, the
+world is built at mount with the default lead, the film plays through the
+existing runner, and the start screen comes up over that same world when it
+ends; pressing start hands the engine back instead of building another one.
+With no film owed, nothing changes: nothing is built until a character is
+picked.
+
+- the start screen opens on the pick when the film has just played
+  (initialStage='select'), so the intro is not played twice
+- dispose() no longer assumes the world finished building: React's dev
+  double-mount disposed a half-built engine and took the app down
+- engine reports the film's end through onOpeningFilmEnd; the app owns what
+  comes after it
+---
+ src/App.tsx        | 84 ++++++++++++++++++++++++++++++++++++++++++----
+ src/game/engine.ts | 30 ++++++++++++-----
+ 2 files changed, 100 insertions(+), 14 deletions(-)
+
+diff --git a/src/App.tsx b/src/App.tsx
+index d3d15fb..7eea7e0 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useRef, useState } from 'react';
+-import { CHARACTERS } from './data/characters';
++import { CHARACTERS, SELECTABLE_CHARACTERS } from './data/characters';
+ import { CharacterProfile, HudSnapshot, Language, SavedGameState, TimeOfDay } from './types/game';
+ import { IntroScreen } from './components/IntroScreen';
+ import { GameHud } from './components/GameHud';
+@@ -13,7 +13,19 @@ import { RotateOverlay } from './components/RotateOverlay';
+ import { KtaGameEngine, type BuildProgress } from './game/engine';
+ import { discardDialogue } from './dialogue/bridge';
+ import { phoneSnapshot, phoneState, resetPhone, restorePhone } from './phone/messages';
+-import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
++import { clearGameSave, loadGameSave, openingFilmSeen, writeGameSave } from './game/saveSystem';
++import { OPENING_FILM_SEEN_KEY, openingFilmFor } from './data/films/opening';
++
++/**
++ * Who the world is built with before anyone has been picked.
++ *
++ * The opening film needs a world and a player rig, and it now plays before the
++ * start screen, so it is built with the default lead. Kimo is the only
++ * selectable lead today; if a second one is ever added, picking him keeps this
++ * engine and picking anyone else builds another, which is the same teardown the
++ * game already does when the character changes.
++ */
++const BOOT_CHARACTER: CharacterProfile = SELECTABLE_CHARACTERS[0] ?? CHARACTERS[0];
+ 
+ /**
+  * `?hud=0` hides the HUD, the dialogue and the film bars.
+@@ -34,7 +46,17 @@ const HUD_HIDDEN = (() => {
+ export function App() {
+   const [language, setLanguage] = useState<Language>('ar');
+   const [savedGame, setSavedGame] = useState<SavedGameState | null>(() => loadGameSave());
+-  const [activeCharacter, setActiveCharacter] = useState<CharacterProfile | null>(null);
++  // The opening film comes before the start screen, so on a run that has one
++  // still to show, the world is built straight away with the default lead and
++  // the pick happens afterwards. With no film to show this is exactly what it
++  // was: nothing is built until a character is chosen.
++  const [opensWithFilm] = useState(
++    () => Boolean(openingFilmFor(BOOT_CHARACTER.id)) && !openingFilmSeen(OPENING_FILM_SEEN_KEY),
++  );
++  const [phase, setPhase] = useState<'film' | 'start' | 'play'>(opensWithFilm ? 'film' : 'start');
++  const [activeCharacter, setActiveCharacter] = useState<CharacterProfile | null>(
++    opensWithFilm ? BOOT_CHARACTER : null,
++  );
+   const [sessionSeed, setSessionSeed] = useState(0);
+   const [paused, setPaused] = useState(false);
+   const [cheatsOpen, setCheatsOpen] = useState(false);
+@@ -75,6 +97,12 @@ export function App() {
+           return next;
+         });
+       },
++      onOpeningFilmEnd: () => {
++        // The film is over: hold the world where it stands and put the start
++        // screen up. Control is only given back when a character is chosen.
++        engine.setPaused(true);
++        setPhase('start');
++      },
+       onAutoSave: (state) => {
+         // The phone is part of the save, written from wherever it stands now.
+         const withPhone = { ...state, phone: phoneSnapshot() };
+@@ -189,6 +217,27 @@ export function App() {
+     setPaused(false);
+     setHud(null);
+     setActiveCharacter(null);
++    setPhase('start');
++  };
++
++  /**
++   * A character has been chosen on the start screen.
++   *
++   * When the world already exists and it is his, there is nothing to rebuild:
++   * the film played in that world, and pressing start simply gives control back.
++   * Anyone else is a different world, and that is the existing teardown.
++   */
++  const handleStartGame = (char: CharacterProfile) => {
++    if (engineRef.current && activeCharacter && char.id === activeCharacter.id) {
++      setPaused(false);
++      engineRef.current.setPaused(false);
++      setPhase('play');
++      return;
++    }
++    pendingInitialSaveRef.current = null;
++    setPaused(false);
++    setPhase('play');
++    setActiveCharacter(char);
+   };
+ 
+   const handleContinueSaved = () => {
+@@ -198,7 +247,11 @@ export function App() {
+     pendingInitialSaveRef.current = latest;
+     setSavedGame(latest);
+     setPaused(false);
++    setPhase('play');
+     setActiveCharacter(hero);
++    // A save is restored into a world built with it, so the engine is rebuilt
++    // even when it is already standing for the same character.
++    setSessionSeed((s) => s + 1);
+   };
+ 
+   /**
+@@ -266,7 +319,7 @@ export function App() {
+       {/* Isolated WebGL mount container */}
+       <div ref={canvasMountRef} className="w-full h-full touch-none select-none" />
+ 
+-      {hud && !HUD_HIDDEN && (
++      {phase === 'play' && hud && !HUD_HIDDEN && (
+         <GameHud
+           hud={hud}
+           character={activeCharacter}
+@@ -297,6 +350,25 @@ export function App() {
+ 
+       {!HUD_HIDDEN && <DialogueOverlay language={language} />}
+ 
++      {/* The start screen, after the film and before play. It sits over the
++          world the film played in, which is held still underneath, and it opens
++          on the pick when the film has just played: the slideshow it would
++          otherwise start on is the intro the film has already been. */}
++      {phase === 'start' && (
++        <div className="absolute inset-0 z-30">
++          <IntroScreen
++            language={language}
++            savedGame={savedGame}
++            onLanguageChange={setLanguage}
++            onStartGame={handleStartGame}
++            onContinueSave={handleContinueSaved}
++            {...(opensWithFilm
++              ? ({ initialStage: 'select' } as unknown as Partial<React.ComponentProps<typeof IntroScreen>>)
++              : {})}
++          />
++        </div>
++      )}
++
+       {/* Kimo's phone: the messages, and the threads they land in. */}
+       <GamePhone
+         language={language}
+@@ -307,7 +379,7 @@ export function App() {
+       {/* The film in front of a mission: bars, the line, and the control lock. */}
+       <CinematicOverlay language={language} />
+ 
+-      {paused && hud && (
++      {phase === 'play' && paused && hud && (
+         <PauseMenu
+           hud={hud}
+           language={language}
+@@ -326,7 +398,7 @@ export function App() {
+         />
+       )}
+ 
+-      {cheatsOpen && hud && (
++      {phase === 'play' && cheatsOpen && hud && (
+         <CheatModal
+           language={language}
+           activeCheats={hud.activeCheats}
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index c717642..83816ea 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -486,6 +486,7 @@ export class KtaGameEngine {
+   private onHudUpdate: (snapshot: HudSnapshot) => void;
+   private onPauseRequest: () => void;
+   private onAutoSave?: (state: SavedGameState) => void;
++  private onOpeningFilmEnd?: () => void;
+ 
+   private playerRig!: CharacterRig;
+   private playerLight?: THREE.PointLight;
+@@ -843,6 +844,11 @@ export class KtaGameEngine {
+     onHudUpdate: (snapshot: HudSnapshot) => void;
+     onPauseRequest: () => void;
+     onAutoSave?: (state: SavedGameState) => void;
++    /**
++     * The opening film is over - watched, skipped or abandoned. The app opens
++     * the start screen on this and nothing else.
++     */
++    onOpeningFilmEnd?: () => void;
+   }) {
+     this.container = options.container;
+     this.character = options.character;
+@@ -850,6 +856,7 @@ export class KtaGameEngine {
+     this.onHudUpdate = options.onHudUpdate;
+     this.onPauseRequest = options.onPauseRequest;
+     this.onAutoSave = options.onAutoSave;
++    this.onOpeningFilmEnd = options.onOpeningFilmEnd;
+     this.maxHealth = options.character.stats.maxHealth;
+     this.health = this.maxHealth;
+ 
+@@ -5459,6 +5466,7 @@ export class KtaGameEngine {
+     markOpeningFilmSeen(OPENING_FILM_SEEN_KEY);
+     this.speakWelcome();
+     this.emitHud();
++    this.onOpeningFilmEnd?.();
+   }
+ 
+   /** Undo a half-started opening and open the game the way it opened before films. */
+@@ -5472,6 +5480,7 @@ export class KtaGameEngine {
+     this.cameraSnap = true;
+     this.speakWelcome();
+     this.emitHud();
++    this.onOpeningFilmEnd?.();
+   }
+ 
+   /** One frame of the film: its clock, its camera, and the city drawn from it. */
+@@ -9957,20 +9966,25 @@ export class KtaGameEngine {
+     this.reflection?.dispose();
+     this.reflection = null;
+ 
+-    // Properly dispose pooled geometries, materials, and all textures to prevent memory leaks
+-    this.sharedParticleGeo.dispose();
+-    this.sharedBulletGeo.dispose();
+-    this.sharedRocketGeo.dispose();
+-    this.sharedFireballGeo.dispose();
+-    this.sharedShockRingGeo.dispose();
++    // Properly dispose pooled geometries, materials, and all textures to prevent memory leaks.
++    // Everything below is built by the world build, so a view that goes away
++    // before the build finishes has nothing to release. That path never ran
++    // before the opening film started building a world at mount: React's dev
++    // double-mount disposed a half-built engine, dereferenced the city and the
++    // textures, and took the app down with no error boundary above it.
++    this.sharedParticleGeo?.dispose();
++    this.sharedBulletGeo?.dispose();
++    this.sharedRocketGeo?.dispose();
++    this.sharedFireballGeo?.dispose();
++    this.sharedShockRingGeo?.dispose();
+     this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
+     this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
+     this.shockwavePool.forEach((s) => {
+       (s.fireball.material as THREE.Material).dispose();
+       (s.ring.material as THREE.Material).dispose();
+     });
+-    this.city.pool.dispose();
+-    this.textures.dispose();
++    this.city?.pool.dispose();
++    this.textures?.dispose();
+     this.renderer.dispose();
+     if (this.renderer.domElement.parentNode === this.container) {
+       this.container.removeChild(this.renderer.domElement);
+-- 
+2.34.1
+
