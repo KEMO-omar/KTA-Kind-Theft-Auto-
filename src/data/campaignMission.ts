@@ -201,7 +201,15 @@ export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[
  * Line helpers. A line with no recorded take is text only, and the scene holds
  * it for a readable moment, exactly like a Kimo or Abqarino line.
  */
-export const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
+// Kimo's 122 takes are in the build at /audio/voices/takes/kimo_###.mp3, and
+// the line number is the script line number. Passing it is what makes him
+// audible: without a take the line is text only, which is why the café opening
+// played with Abqarino alone while the same words had both voices in the film.
+export const kimo = (text: string, line?: number): ScriptLine => ({
+  speaker: 'kimo',
+  text,
+  ...(line === undefined ? {} : { voice: { character: 'kimo' as const, line } }),
+});
 // Abqarino's 206 takes are in the repo as abqarino_L001..L206 and mapped to
 // their scripted lines in public/audio/voices/abqarino-take-map.csv, so each
 // line carries the take it was recorded as. No counter: the archive numbers

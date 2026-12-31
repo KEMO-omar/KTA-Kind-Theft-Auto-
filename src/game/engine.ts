@@ -204,6 +204,7 @@ import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
 import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '../data/films';
+import { legacyStoryRingVisible } from '../data/legacyStoryRing';
 import { OPENING_FILM_ID, openingFilmFor } from '../data/films/opening';
 import { PRELUDE_CAFE } from '../data/preludeCafe';
 import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
@@ -781,6 +782,13 @@ export class KtaGameEngine {
   private film: BeforeMissionFilm | null = null;
   /** The mission whose film just ended: its start is let through without a film. */
   private filmBypass: string | null = null;
+  /**
+   * The mission a film just opened, whether it played to the end or the player
+   * cut it short. The mission starts without its own dialogue lines: the film
+   * was the opening, and playing both is the duplicate Kareem hit on 31 Dec
+   * 2026 («كده كده الحوار بيتعاد و تاني مرة مش محتاجينه شيلوه»).
+   */
+  private filmOpenedMission: string | null = null;
   private filmUiClock = 0;
   private filmLodClock = 0;
   /** [dev] The film's clock, held still so a still frame can be taken of it. */
@@ -1373,6 +1381,7 @@ export class KtaGameEngine {
         // story marker in the old town stays exactly where it is and still
         // works. This is a second marker for the same mission, on the Corniche,
         // so the first frame offers something to do instead of an empty street.
+        if (legacyStoryRingVisible()) {
         const storyRing = new THREE.Mesh(
           new THREE.RingGeometry(2.4, 3.0, 24),
           new THREE.MeshBasicMaterial({
@@ -1406,6 +1415,7 @@ export class KtaGameEngine {
           isStory: true,
           ringMesh: storyRing,
         });
+        }
         // The chapter has to have somewhere to go. The café is built here, on
         // the ground the district left empty, so the first objective is a place
         // the player can drive to, walk into and eat at.
@@ -4724,12 +4734,13 @@ export class KtaGameEngine {
       });
 
       const mission = this.activeMission;
-      const countsForStreetMission = Boolean(
-        mission &&
-          (mission.id === 'sweep' || mission.id === 'coop-hack') &&
-          ped.isHostile &&
-          this.streetMissionGuards.has(ped),
-      );
+      // A kill counts for a street-mission ring when the dead body was spawned
+      // for it. That used to be spelled as a list of two ids ('sweep',
+      // 'coop-hack'), so chapter 2's five ambushers - which spawn into the same
+      // guard set - were killed and never counted: Kareem's "قتلت الخمسة ومحسبهاش".
+      // The set itself is the answer, so a ring added later cannot fall into the
+      // same hole.
+      const countsForStreetMission = Boolean(mission && ped.isHostile && this.streetMissionGuards.has(ped));
       const countsForCampaign = this.campaignFightActive && ped.isHostile && this.campaignGuards.has(ped);
       if (mission && (countsForStreetMission || countsForCampaign)) {
         mission.progress += 1;
@@ -5166,11 +5177,26 @@ export class KtaGameEngine {
     const definition = filmDefinitionForMission(missionId, this.storyChapter, this.character.id);
     if (!definition) return false;
     const stage = this.castFilm(definition, { showHero: false });
-    return this.beginFilm(definition, stage, { showHero: false }, () => {
-      this.filmBypass = missionId;
-      // The finished event is the only thing that starts the mission.
-      this.startMission(missionId);
-    });
+    // A film that cannot be built is not an opening. `beginFilm` throws before
+    // it hides or opens anything when the scene is wrong, so the mission falls
+    // through to its own dialogue lines - the fallback - instead of leaving the
+    // player standing in a mission that never began.
+    try {
+      return this.beginFilm(definition, stage, { showHero: false }, () => {
+        this.filmBypass = missionId;
+        // The film was this mission's opening. Skipped or played through, the
+        // mission starts without playing its lines a second time underneath
+        // (Kareem, 31 Dec 2026: «الحوار بيتعاد و تاني مرة مش محتاجينه شيلوه»).
+        this.filmOpenedMission = missionId;
+        // The finished event is the only thing that starts the mission.
+        this.startMission(missionId);
+      });
+    } catch (err) {
+      console.error('[cinema] failed to start', missionId, err);
+      this.setPaused(false);
+      this.cameraSnap = true;
+      return false;
+    }
   }
 
   /**
@@ -5757,11 +5783,48 @@ export class KtaGameEngine {
     this.activeCampaign = mission;
     this.campaignFightActive = false;
     this.activeMission = campaignMissionInfo(mission, lines);
+    // [cinema] A film just opened this mission, so its own lines are not played
+    // again. The film is the opening; the lines below stay on the mission as
+    // the fallback for a film that cannot run at all (no scene wired, or the
+    // film threw on the way up - `startBeforeMissionFilm` lets the mission
+    // through in that case, and then this branch is not taken).
+    if (this.takeFilmOpenedMission(mission.id)) {
+      this.beginMissionAfterFilm();
+      return;
+    }
     // [dialogue-hook] A mission with a script plays it instead of the flat
     // subtitle scene; the same lines are still in `lines` as the fallback.
     if (this.startMissionDialogue(mission.id, mission, lines)) return;
     this.startStoryScene(lines);
     this.emitHud();
+  }
+
+  /**
+   * Whether the film just opened this mission. Reads and clears the mark, so a
+   * second start of the same mission (a replay from its ring) gets its opening
+   * from whatever runs next.
+   */
+  private takeFilmOpenedMission(missionId: string): boolean {
+    if (this.filmOpenedMission !== missionId) return false;
+    this.filmOpenedMission = null;
+    return true;
+  }
+
+  /**
+   * The opening is already on screen: go straight to what the mission does.
+   *
+   * This is the same step `tickStoryScene` takes when a scene runs out of
+   * lines - the fight, or the mission itself when it has no gameplay - so a
+   * mission whose opening came from a film ends up in exactly the state a
+   * mission whose opening came from subtitles does.
+   */
+  private beginMissionAfterFilm() {
+    const fight = this.activeCampaignGameplay;
+    if (fight) {
+      this.beginCampaignFight(fight);
+      return;
+    }
+    this.completeMission();
   }
 
   /** The story mission the marker will start right now, chapter by chapter. */

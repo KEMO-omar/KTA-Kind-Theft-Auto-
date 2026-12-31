@@ -8,6 +8,7 @@ import { CityTextures, withRepeat } from './textures';
 import { createWaterMaterial, WaterUniforms } from './water';
 import { buildingMaterial, buildLowPolyBuilding, buildSittableChair } from './lowPolyBuildings';
 import { makeRng } from './noise';
+import { LEGACY_STORY_RING_IDS, legacyStoryRingVisible } from '../data/legacyStoryRing';
 import { PRELUDE_CAFE } from '../data/preludeCafe';
 import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
 import { MISSION_02 } from '../data/mission02PrintWorksCameras';
@@ -3665,8 +3666,17 @@ export async function buildCityWorld(
     MISSION_04.spot,
   ];
 
+  // Kareem, 31 Dec 2026: the old three-chapter story ring is not part of the
+  // game any more - the campaign (prelude, then 01-12) is the story, and the
+  // ring was offering its chapters at the same café the campaign opens at.
+  // Hidden here rather than deleted: the configs above stay, and flipping the
+  // flag puts the ring, its ring mesh and its map blip back as they were.
+  const visibleMissionConfigs = legacyStoryRingVisible()
+    ? missionConfigs
+    : missionConfigs.filter((mc) => !LEGACY_STORY_RING_IDS.includes(mc.id as (typeof LEGACY_STORY_RING_IDS)[number]));
+
   await maybeYield();
-  missionConfigs.forEach((mc) => {
+  visibleMissionConfigs.forEach((mc) => {
     const ringGeo = pool.trackGeo(new THREE.RingGeometry(2.4, 3.0, 24));
     const ringMat = pool.trackMat(
       new THREE.MeshBasicMaterial({

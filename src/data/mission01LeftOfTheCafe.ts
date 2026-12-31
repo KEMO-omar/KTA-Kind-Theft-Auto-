@@ -22,15 +22,21 @@ import type { ScriptLine } from './voiceLines';
  */
 export const MISSION_01_CAFE: ScriptLine[] = [
   abq('كاميرات الشارع اتشالت.', 1),
-  kimo('كلها؟'),
+  // Kimo's takes 6-10 are these five lines: they are the numbers the opening
+  // film asks for, and its per-line holds are each take's own length plus
+  // 0.35 s (kimo_006 is 1.59 s against a 1.94 s hold, kimo_010 3.79 s against
+  // 4.14 s), so the takes are confirmed to say these words. Without them the
+  // fallback scene played him silent - the film had both voices, the replay
+  // had only Abqarino, and the lines were never asking for a take at all.
+  kimo('كلها؟', 6),
   abq('اللي على الناصية واللي عند البوابة. فاضل واحد.', 2),
-  kimo('وأنا فاكر إنهم جم بالدرونات وبس.'),
+  kimo('وأنا فاكر إنهم جم بالدرونات وبس.', 7),
   abq('اللي شال الكاميرات مش بيطير.', 3),
-  kimo('يعني في حد تاني عارف المكان.'),
+  kimo('يعني في حد تاني عارف المكان.', 8),
   abq('في حد عارف المكان أحسن مننا.', 4),
-  kimo('أنا داخل آخد الموبايل من درج الكاشير وأطلع.'),
+  kimo('أنا داخل آخد الموبايل من درج الكاشير وأطلع.', 9),
   abq('أنا معاك لحد الدرج. وبعد الدرج بنطلع سوا.', 5),
-  kimo('ماشي. الدرج وبعدها الشارع.'),
+  kimo('ماشي. الدرج وبعدها الشارع.', 10),
 ];
 
 /**
