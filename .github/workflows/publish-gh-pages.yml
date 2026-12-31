@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # full history: the manifest's order number falls back to the commit count
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -36,6 +39,18 @@ jobs:
           npm run build
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
+
+      - name: Write the app update manifest (stable=false)
+        # The manifest is generated from the very dist this job publishes, so it
+        # cannot describe files that are not there. It is always written with
+        # stable=false; publishing a build to phones is a separate, deliberate edit.
+        run: |
+          set -euo pipefail
+          PUBLISHED=$(curl -fsS https://kemo-omar.github.io/KTA-Kind-Theft-Auto-/apk/app-manifest.json \
+            | python3 -c "import sys,json;print(json.load(sys.stdin).get('seq',0))" || echo 0)
+          COMMITS=$(git rev-list --count HEAD)
+          if [ "$PUBLISHED" -ge "$COMMITS" ]; then SEQ=$((PUBLISHED + 1)); else SEQ=$COMMITS; fi
+          python3 tools/publish_manifest.py dist dist/apk/app-manifest.json --seq "$SEQ"
 
       - name: Publish dist to gh-pages
         env:
