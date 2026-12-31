@@ -9452,6 +9452,16 @@ export class KtaGameEngine {
     return false;
   }
 
+  /**
+   * The closest the on-foot camera may sit to the player's head.
+   *
+   * Below this the frame fills with the player's own body. The trail collision
+   * used to allow zero - the camera sat on the head whenever a wall was behind
+   * the player - so this is the floor that keeps him able to see, with the
+   * sideways slide in `updateCamera` finding a clear spot at this distance.
+   */
+  private static readonly CAMERA_MIN_TRAIL = 1.9;
+
   private updateCamera(dt: number) {
     // Read once and clear, so a snap applies to exactly one frame and every
     // branch below honours it.
@@ -9607,14 +9617,71 @@ export class KtaGameEngine {
       if (!this.pointInsideBuilding(desiredX, desiredY, desiredZ)) break;
       camT = Math.max(0, camT - 1 / 16);
     }
+    // Where the trail collision wants the camera: the last clear point, or the
+    // head itself when even that is inside (a doorway, a stair landing).
+    const trailX = wantX - px;
+    const trailY = wantY - headY;
+    const trailZ = wantZ - pz;
+    const trailLen = Math.hypot(trailX, trailY, trailZ);
+    const placeOnTrail = (t: number) => {
+      desiredX = px + trailX * t;
+      desiredY = headY + trailY * t;
+      desiredZ = pz + trailZ * t;
+    };
     if (camT <= 0) {
-      // Even the head is inside (a doorway, a stair landing). Sit the camera on
-      // the head rather than inside the wall, so the player sees what he sees.
       desiredX = px;
       desiredY = headY;
       desiredZ = pz;
     } else {
-      setCameraOnTrail(camT);
+      placeOnTrail(camT);
+    }
+
+    // A player with his back to a wall used to get the trail pulled all the way
+    // onto his head - or, when the head itself tested as inside, the camera put
+    // there outright - and the frame filled with the inside of his own jacket.
+    // That is the one state where he can see nothing at all, and a street lined
+    // with buildings produces it constantly.
+    //
+    // So hold a floor: the camera keeps at least CAMERA_MIN_TRAIL from the head,
+    // and pays for it sideways - along the same shoulder axis the shot is offset
+    // along - until it finds a spot at that distance that is not inside a
+    // building. Only `pointInsideBuilding` is needed for that, so this adds no
+    // new geometry query. When both sides are blocked (a corner, a doorway) the
+    // pulled-in point above stands exactly as it did before.
+    if (trailLen > 0.01) {
+      const currentDist = Math.hypot(desiredX - px, desiredY - headY, desiredZ - pz);
+      if (currentDist < KtaGameEngine.CAMERA_MIN_TRAIL) {
+        const tMin = Math.min(1, KtaGameEngine.CAMERA_MIN_TRAIL / trailLen);
+        const baseX = px + trailX * tMin;
+        const baseY = headY + trailY * tMin;
+        const baseZ = pz + trailZ * tMin;
+        if (!this.pointInsideBuilding(baseX, baseY, baseZ)) {
+          desiredX = baseX;
+          desiredY = baseY;
+          desiredZ = baseZ;
+        } else {
+          const step = 0.45;
+          let slid = false;
+          for (const side of [1, -1]) {
+            for (let k = 1; k <= 4 && !slid; k++) {
+              const off = step * k * side;
+              const tx = baseX + rightX * off;
+              const tz = baseZ + rightZ * off;
+              // Two heights: the camera's own and a shoulder above it, so a low
+              // wall does not pass a test the camera itself would fail.
+              if (!this.pointInsideBuilding(tx, baseY, tz) && !this.pointInsideBuilding(tx, baseY + 0.35, tz)) {
+                desiredX = tx;
+                desiredY = baseY;
+                desiredZ = tz;
+                slid = true;
+              }
+            }
+          }
+          // Both sides blocked: keep the pulled-in point, which is at least not
+          // inside a wall.
+          void slid;
+        }
+      }
     }
 
     _vec3A.set(desiredX, desiredY, desiredZ);
