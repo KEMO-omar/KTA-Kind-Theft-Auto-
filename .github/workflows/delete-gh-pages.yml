@@ -1,0 +1,40 @@
+name: delete-gh-pages
+
+# One-shot: archive the gh-pages branch, then delete it, so the legacy branch
+# site stops claiming the Pages project directory. Runs once, from a throwaway
+# branch, using the workflow's own token.
+
+on:
+  push:
+    branches: [cleanup-gh-pages]
+
+permissions:
+  contents: write
+
+jobs:
+  delete:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Archive then delete gh-pages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+
+          SHA=$(curl -sS "${auth[@]}" "$API/git/ref/heads/gh-pages" | python3 -c "import json,sys;print(json.load(sys.stdin)['object']['sha'])")
+          echo "gh-pages is at ${SHA}"
+
+          echo "--- archive it as gh-pages-archive-20261231 ---"
+          curl -sS "${auth[@]}" -X POST \
+            -d "{\"ref\":\"refs/heads/gh-pages-archive-20261231\",\"sha\":\"${SHA}\"}" \
+            "$API/git/refs" -w '\narchive http %{http_code}\n' || echo "archive create returned an error"
+
+          echo "--- delete refs/heads/gh-pages ---"
+          curl -sS "${auth[@]}" -X DELETE "$API/git/refs/heads/gh-pages" -o /dev/null -w 'delete http %{http_code}\n'
+
+          echo "--- refs left ---"
+          curl -sS "${auth[@]}" "$API/git/matching-refs/heads/gh-pages" | python3 -c "import json,sys;print([r['ref'] for r in json.load(sys.stdin)])"
