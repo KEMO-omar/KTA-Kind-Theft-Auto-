@@ -1,0 +1,242 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 7014a4f..5b58d4f 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -12,6 +12,22 @@ import { RotateOverlay } from './components/RotateOverlay';
+ import { KtaGameEngine, type BuildProgress } from './game/engine';
+ import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
+ 
++/**
++ * `?hud=0` hides the HUD, the dialogue and the film bars.
++ *
++ * A dev switch and nothing else: no button, no menu entry, off unless the URL
++ * asks for it. It exists so a screenshot can show what the game looks like
++ * rather than what the interface looks like - judging a room's lighting through
++ * a stats card, a mission banner and a subtitle box is guesswork.
++ */
++const HUD_HIDDEN = (() => {
++  try {
++    return new URLSearchParams(window.location.search).get('hud') === '0';
++  } catch {
++    return false;
++  }
++})();
++
+ export function App() {
+   const [language, setLanguage] = useState<Language>('ar');
+   const [savedGame, setSavedGame] = useState<SavedGameState | null>(() => loadGameSave());
+@@ -218,7 +234,7 @@ export function App() {
+       {/* Isolated WebGL mount container */}
+       <div ref={canvasMountRef} className="w-full h-full touch-none select-none" />
+ 
+-      {hud && (
++      {hud && !HUD_HIDDEN && (
+         <GameHud
+           hud={hud}
+           character={activeCharacter}
+@@ -247,7 +263,7 @@ export function App() {
+       {/* The build's own screen: over everything, until the first playable frame. */}
+       {building && <LoadingScreen progress={build} language={language} />}
+ 
+-      <DialogueOverlay language={language} />
++      {!HUD_HIDDEN && <DialogueOverlay language={language} />}
+ 
+       {/* The film in front of a mission: bars, the line, and the control lock. */}
+       <CinematicOverlay language={language} />
+diff --git a/src/data/films/mission09NameInFile.ts b/src/data/films/mission09NameInFile.ts
+index 2bbe840..10fced1 100644
+--- a/src/data/films/mission09NameInFile.ts
++++ b/src/data/films/mission09NameInFile.ts
+@@ -49,7 +49,11 @@ export const MISSION_09_NAME_IN_FILE_FILM: FilmDefinition = {
+   title: { en: 'A Name in a File', ar: 'اسم في ملف' },
+   cast: [
+     { key: 'tamer', x: CAST.tamer.x, z: CAST.tamer.z, yaw: CAST.tamer.yaw },
+-    { key: 'rafai', x: CAST.rafai.x, z: CAST.rafai.z, yaw: CAST.rafai.yaw },
++    // The cast key is the character's: `refai`. `rafai` is the speaker and
++    // subtitle key and the voice-take id, and spawnStoryActor returns early on
++    // a key CHARACTER_LOOKS does not have - so this entry spawned nobody and
++    // the film framed an empty patch of street beside the officer.
++    { key: 'refai', x: CAST.rafai.x, z: CAST.rafai.z, yaw: CAST.rafai.yaw },
+     { key: 'bilal', x: CAST.bilal.x, z: CAST.bilal.z, yaw: CAST.bilal.yaw },
+   ],
+   write: (stage) => {
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 9a2fd52..35fee5c 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -478,6 +478,31 @@ export class KtaGameEngine {
+   private playerLight?: THREE.PointLight;
+   /** Six street lights that follow the player, so the light count never changes. */
+   private streetLights: THREE.PointLight[] = [];
++  /**
++   * Interior lamps, adopted out of the scene and served by a fixed pool.
++   *
++   * Every interior used to add its own lights to the world and leave them
++   * there: police HQ nine, the office five, the cafe, the market, the print
++   * works and the street furniture on top. Standing outside on the corniche the
++   * scene held 56 lights, 55 of them lit, and three renders forward - so every
++   * lit pixel of every material ran a 55-iteration loop. On a phone that is the
++   * frame cost that reads as a hang.
++   *
++   * The fix is the same shape as the street lamp pool that already worked: a
++   * fixed number of lights, created once, never added or removed, moved onto
++   * whichever interior lamps are nearest the player. The count is constant, so
++   * no material ever recompiles.
++   */
++  private interiorLightSpots: Array<{
++    x: number;
++    y: number;
++    z: number;
++    color: number;
++    intensity: number;
++    distance: number;
++    decay: number;
++  }> = [];
++  private interiorLightPool: THREE.PointLight[] = [];
+   private lampHeads: THREE.Vector3[] = [];
+   private heroCharacter: CharacterInstance | null = null;
+   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
+@@ -502,6 +527,8 @@ export class KtaGameEngine {
+    * and the lamp pool in this same patch - and not by thinning the street.
+    */
+   private static readonly NPC_MODEL_RANGE = 62;
++  /** Fixed interior lamp pool: constant count, so no material ever recompiles. */
++  private static readonly INTERIOR_LIGHT_POOL = 8;
+   /**
+    * Gap between warmed cast bodies: one per quiet moment, never a burst.
+    *
+@@ -1054,6 +1081,11 @@ export class KtaGameEngine {
+     for (const queued of models) {
+       this.loadNpcModel(queued.rig, queued.modelId, queued.height, queued.ped, queued.look);
+     }
++    // The deferred builds that just ran added their own lamps. Take them now,
++    // before the next frame draws, so the light count settles as soon as the
++    // world does instead of staying high for the rest of the session.
++    this.adoptInteriorLights();
++    this.updateInteriorLightPool();
+   }
+ 
+   /**
+@@ -1204,6 +1236,7 @@ export class KtaGameEngine {
+         result.group.updateMatrixWorld(true);
+         this.lampHeads = result.lampHeads.map((h) => h.clone().applyMatrix4(result.group.matrixWorld));
+         this.updateStreetLightPool();
++      this.updateInteriorLightPool();
+         this.showBanner(
+           this.language === 'ar' ? 'الكورنيش الجديد اتفتح' : 'New Corniche open',
+           'info',
+@@ -1312,6 +1345,9 @@ export class KtaGameEngine {
+         );
+         storyRing.rotation.x = -Math.PI / 2;
+         storyRing.position.set(-246.5, 0.34, 12);
++        // Tagged like the cafe's: the films hide gameplay markers, and this
++        // ring sits on paving the corniche shots include.
++        storyRing.userData.gameplayMarker = true;
+         this.scene.add(storyRing);
+         this.city.missionSpots.push({
+           id: 'story',
+@@ -1447,6 +1483,7 @@ export class KtaGameEngine {
+       '#ec4899',
+       5.2,
+     );
++    this.adoptInteriorLights();
+     this.emitHud();
+     this.startLoop();
+     // Playable. What was held back starts now, after one painted frame, so the
+@@ -1598,6 +1635,86 @@ export class KtaGameEngine {
+     }
+   }
+ 
++  /**
++   * Take every interior lamp out of the scene and remember where it was.
++   *
++   * Run once at world-ready and again after each deferred build pass, because
++   * the cafe, the market and the print works are built late and bring their own
++   * lamps. Nothing is deleted: each lamp's position, colour and reach go into a
++   * list, and the pool below serves the nearest of them.
++   */
++  private adoptInteriorLights() {
++    const adopted: typeof this.interiorLightSpots = [];
++    const doomed: THREE.Object3D[] = [];
++    this.scene.traverse((o) => {
++      const light = o as THREE.Light;
++      if (!light.isLight) return;
++      if (light === this.sunLight || light === this.hemiLight || light === this.playerLight) return;
++      if (this.streetLights.includes(light as THREE.PointLight)) return;
++      // The pool itself is not an interior lamp: adopting it would take the
++      // lights that serve the interiors out of the scene and leave nothing.
++      if (this.interiorLightPool.includes(light as THREE.PointLight)) return;
++      const point = light as THREE.PointLight;
++      if (!point.isPointLight && !(light as THREE.SpotLight).isSpotLight) return;
++      // A spot and a point cannot share a pool slot, and a narrow cone is rare
++      // here. Its reach and colour come across; the cone does not, which is the
++      // one visible compromise of this change.
++      adopted.push({
++        x: light.position.x,
++        y: light.position.y,
++        z: light.position.z,
++        color: light.color.getHex(),
++        intensity: light.intensity,
++        distance: point.distance ?? 0,
++        decay: point.decay ?? 2,
++      });
++      doomed.push(light);
++    });
++    for (const light of doomed) light.parent?.remove(light);
++    if (adopted.length) this.interiorLightSpots.push(...adopted);
++
++    // The pool is created once, on the first adoption, so the count it adds is
++    // the count that stays for the rest of the session.
++    if (this.interiorLightPool.length) return;
++    for (let i = 0; i < KtaGameEngine.INTERIOR_LIGHT_POOL; i++) {
++      const light = new THREE.PointLight(0xffffff, 0, 18, 2);
++      light.castShadow = false;
++      light.position.set(0, -1000, 0);
++      this.scene.add(light);
++      this.interiorLightPool.push(light);
++    }
++  }
++
++  /**
++   * Put the pooled interior lights on the nearest adopted lamps.
++   *
++   * Distance fades the light in and out rather than switching it, so crossing a
++   * doorway brightens the room instead of popping it on.
++   */
++  private updateInteriorLightPool() {
++    if (!this.interiorLightPool.length) return;
++    const px = this.getPlayerPosX();
++    const pz = this.getPlayerPosZ();
++    const ranked = this.interiorLightSpots
++      .map((spot) => ({ spot, d: Math.hypot(spot.x - px, spot.z - pz) }))
++      .sort((a, b) => a.d - b.d)
++      .slice(0, this.interiorLightPool.length);
++    for (let i = 0; i < this.interiorLightPool.length; i++) {
++      const light = this.interiorLightPool[i];
++      const hit = ranked[i];
++      if (!hit) {
++        light.intensity = 0;
++        continue;
++      }
++      const fade = hit.d < 14 ? 1 : Math.max(0, 1 - (hit.d - 14) / 18);
++      light.position.set(hit.spot.x, hit.spot.y, hit.spot.z);
++      light.color.setHex(hit.spot.color);
++      light.distance = hit.spot.distance;
++      light.decay = hit.spot.decay;
++      light.intensity = hit.spot.intensity * fade;
++    }
++  }
++
+   private setupLighting() {
+     this.hemiLight = new THREE.HemisphereLight(0xfde68a, 0x1e293b, 0.78);
+     this.scene.add(this.hemiLight);
+@@ -3031,6 +3148,9 @@ export class KtaGameEngine {
+     );
+     ring.rotation.x = -Math.PI / 2;
+     ring.position.set(CORNICHE_CAFE.arrival.x, 0.26, CORNICHE_CAFE.arrival.z);
++    // A gameplay marker, not scenery: the films hide everything tagged this
++    // way, and this ring sits on paving that half the corniche shots include.
++    ring.userData.gameplayMarker = true;
+     this.scene.add(ring);
+     this.city.restaurants.push({
+       id: 'aseela-cafe-corniche',

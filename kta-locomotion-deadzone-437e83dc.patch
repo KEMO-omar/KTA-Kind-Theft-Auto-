@@ -1,0 +1,57 @@
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 35fee5c..45ed37b 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -132,6 +132,15 @@ import { VoicePlayer, type VoiceCharacterId } from './voices';
+  */
+ const WALK_SPEED = 1.35;
+ 
++/**
++ * How far the touch stick must leave its centre before it counts as input.
++ *
++ * 0.18 of the stick's radius, about 8 px on the 44 px thumbstick: far enough
++ * that a resting thumb is silence, small enough that a deliberate push is
++ * always read.
++ */
++const STICK_DEADZONE = 0.18;
++
+ export interface VoiceLine {
+   character: VoiceCharacterId;
+   line: number;
+@@ -7422,6 +7431,17 @@ export class KtaGameEngine {
+   private updatePlayerOnFoot(dt: number) {
+     let moveX = this.touchInput.x;
+     let moveZ = this.touchInput.y;
++    // A thumb resting on the stick is not a command. The touch stick has no
++    // deadzone of its own, and any input above 0.05 is normalised to full speed
++    // further down, so a few pixels of drift both walked him and failed the
++    // standing test the aim pose makes, which cleared the aim pose every frame
++    // while the HUD still reported he was aiming. Below the threshold the stick
++    // reads as centred; the keys are added after this, so keyboard input is
++    // untouched.
++    if (Math.hypot(moveX, moveZ) < STICK_DEADZONE) {
++      moveX = 0;
++      moveZ = 0;
++    }
+     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
+     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
+     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
+@@ -7441,8 +7461,17 @@ export class KtaGameEngine {
+     // be run 2.2x before the old ceiling cut it, so his feet slid 3.8x under him
+     // and every step read as a skate. 30% slower, with the stride ceiling raised
+     // to match, keeps the planted foot still on the ground.
++    // 3.0 walking, 5.0 sprinting, chosen from what the rig's clips can carry.
++    //
++    // The run clip covers 0.971 m of ground per second of clip time - a jog
++    // with a half-metre step, not a sprint. At the old 4.83 the clip had to
++    // play at 4.97x to keep the feet planted: eight strides a second, which
++    // reads as a scurry, and the player said so twice. At 3.0 it sits at 3.1x,
++    // a cadence a person could hold, and the sprint at 5.0 is 5.2x, inside the
++    // 6.5 ceiling so nothing slides. The cost is traversal time, accepted: the
++    // cars are the point of this game.
+     const baseSpeed =
+-      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 8.12 : 4.83) *
++      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 5.0 : 3.0) *
+       this.character.stats.speedMultiplier *
+       flashMul *
+       sizeSpeedBonus;
