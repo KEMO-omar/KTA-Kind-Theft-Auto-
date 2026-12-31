@@ -4453,7 +4453,7 @@ export class KtaGameEngine {
       return false;
     }
     if (!allowFilm || this.film) return false;
-    const definition = filmDefinitionForMission(missionId, this.storyChapter);
+    const definition = filmDefinitionForMission(missionId, this.storyChapter, this.character.id);
     if (!definition) return false;
 
     const stage: StageMap = {

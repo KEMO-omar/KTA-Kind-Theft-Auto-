@@ -55,12 +55,20 @@ export const FILM_ON_RESUME = false;
  * and 3, and a film that belongs to one of them says so. A film with no chapter
  * belongs to the mission whatever chapter it is in.
  */
-export function filmDefinitionForMission(missionId: string, storyChapter?: number): FilmDefinition | null {
+export function filmDefinitionForMission(
+  missionId: string,
+  storyChapter?: number,
+  characterId?: string,
+): FilmDefinition | null {
   return (
     FILMS.find(
       (film) =>
         film.missionId === missionId &&
-        (film.storyChapter === undefined || film.storyChapter === storyChapter),
+        (film.storyChapter === undefined || film.storyChapter === storyChapter) &&
+        // A scene that names a character belongs to that route only. There is no
+        // fallback to another character's film: a route with no film gets no
+        // film, and the mission's own opening runs instead.
+        (film.character === undefined || film.character === characterId),
     ) ?? null
   );
 }

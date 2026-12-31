@@ -244,6 +244,8 @@ export interface FilmDefinition {
   missionId: string;
   /** Set when one ring starts several missions and this film belongs to one of them. */
   storyChapter?: number;
+  /** Set when a mission opens differently per character; absent means anyone. */
+  character?: string;
   title: { en: string; ar: string };
   cast: FilmCastMember[];
   write: (stage: StageMap) => Pick<Film, 'shots' | 'lines'> & Partial<Pick<Film, 'music' | 'events' | 'tail'>>;

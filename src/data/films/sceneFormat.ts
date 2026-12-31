@@ -65,6 +65,15 @@ export interface SceneFile {
   missionId: string;
   /** Only when one ring starts several missions (the story ring). */
   storyChapter?: number;
+  /**
+   * The character this scene belongs to, when a mission opens differently
+   * depending on who the player picked. Absent means it plays for whoever
+   * reaches the mission, which is every scene written before this field existed.
+   *
+   * A scene naming a character never plays for another one: the route with no
+   * scene gets no film and the mission's own in-game opening runs instead.
+   */
+  character?: string;
   title: { en: string; ar: string };
   cast?: SceneCast[];
   shots: SceneShot[];
@@ -117,6 +126,7 @@ export function filmFromScene(scene: SceneFile): FilmDefinition {
     id: scene.id,
     missionId: scene.missionId,
     storyChapter: scene.storyChapter,
+    character: scene.character,
     title: scene.title,
     cast: scene.cast ?? [],
     write: (stage) => ({

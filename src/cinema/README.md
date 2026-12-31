@@ -156,6 +156,7 @@ Fields, and what each one is for:
 | `id` | unique in the registry |
 | `missionId` | the engine's mission id this scene fronts (`name-in-file`, `tower-keeper`, `haj-selim`, `second-pulse`, `story`, ...) |
 | `storyChapter` | only for the story ring, which starts chapters 1-3 |
+| `character` | only when a mission opens differently per character: the scene belongs to that route and never plays for another character. Absent means it plays for whoever reaches the mission. |
 | `title` | the name card, both languages |
 | `cast` | who has to be in the world: a key the game knows, and where he stands |
 | `shots` | the camera, in film seconds — see the kinds below |
