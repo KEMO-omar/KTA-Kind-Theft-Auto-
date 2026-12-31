@@ -66,6 +66,12 @@ const STRIDE_TIME_SCALE_MAX = 2.2;
  * long as the player is aiming, without a second animation to blend into.
  */
 const AIM_HOLD_FRACTION = 0.8;
+/**
+ * Where the fall pose is frozen, as a fraction of the clip. The delivered fall clip
+ * settles onto the character's back in its last third; freezing before that keeps a
+ * falling body on screen and keeps the supine frame off it entirely.
+ */
+const FALL_HOLD_FRACTION = 0.55;
 
 interface LoadedModel {
   scene: THREE.Group;
@@ -353,12 +359,16 @@ export function createCharacterInstance(
   if (runClip) strideSpeeds.run = measureClipSpeed(body, runClip);
 
   let current: CharacterPose = 'idle';
-  // punch, shoot, hit and interaction play once and hand control back. death and
-  // fall play once and clamp on their settled frame, because looping them reads as
-  // dying or falling over and over. aim holds until the caller clears it. None of
-  // these may be picked by speed, so they sit above the walk/run/idle choice.
+  // punch, shoot, hit and interaction play once and hand control back. death plays
+  // once and clamps on its settled frame, because looping it reads as dying over and
+  // over. fall is NOT clamped: its last frame is the body flat on its back, and a
+  // clamped hold parks a landing there - the character lands a jump supine. The fall
+  // pose is frozen before that settle instead (see FALL_HOLD_FRACTION below), which
+  // keeps the fall reading as a fall and never shows the supine frame. aim holds
+  // until the caller clears it. None of these may be picked by speed, so they sit
+  // above the walk/run/idle choice.
   const ONE_SHOT: readonly CharacterPose[] = ['punch', 'shoot', 'hit', 'interaction'];
-  const CLAMPED_HOLD: readonly CharacterPose[] = ['death', 'fall'];
+  const CLAMPED_HOLD: readonly CharacterPose[] = ['death'];
   let oneShot: CharacterPose | null = null;
   let hold: CharacterPose | null = null;
   const play = (pose: CharacterPose) => {
@@ -370,7 +380,10 @@ export function createCharacterInstance(
     next.enabled = true;
     next.setEffectiveWeight(1);
     next.play();
-    if (prev) prev.crossFadeTo(next, 0.18, false);
+    // Coming out of the fall pose is the one transition the player sees at the exact
+    // moment his feet hit the ground, so it is quick: the fall clip's settled frame
+    // is supine, and a slow fade from it reads as landing on his back.
+    if (prev) prev.crossFadeTo(next, current === 'fall' ? 0.06 : 0.18, false);
     current = pose;
   };
 
@@ -431,6 +444,16 @@ export function createCharacterInstance(
       const held = actions[hold];
       if (hold === 'aim' && held) {
         const freezeAt = held.getClip().duration * AIM_HOLD_FRACTION;
+        if (held.time > freezeAt) {
+          held.time = freezeAt;
+          mixer.update(0);
+        }
+      }
+      // The fall clip ends with the body flat on its back. Hold the airborne part of
+      // it and never reach the settle, so a landing - which clears this pose on the
+      // first grounded frame - can only ever fade out of a falling body.
+      if (hold === 'fall' && held) {
+        const freezeAt = held.getClip().duration * FALL_HOLD_FRACTION;
         if (held.time > freezeAt) {
           held.time = freezeAt;
           mixer.update(0);
