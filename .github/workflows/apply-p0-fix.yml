@@ -1,0 +1,56 @@
+name: apply-p0-fix
+
+# One-shot: applies the patch at the root of this branch and commits the result
+# to main as a single commit, with the patch and this workflow left out of it.
+
+on:
+  push:
+    branches: [p0-fix]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no .patch file at the root of this branch" >&2
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            echo "--- dry run: $f ---"
+            patch -p1 --dry-run < "$f"
+            echo "--- applying: $f ---"
+            patch -p1 < "$f"
+          done
+
+      - name: Commit the result to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "KTA publish"
+          git config user.email "publish@users.noreply.github.com"
+          shopt -s nullglob
+          for f in *.patch; do rm -f "$f"; done
+          rm -rf .github/workflows/apply-p0-fix.yml
+          git add -A
+          git commit -m "Cafe: the mission-start prompt is tappable again, and a film no longer leaves a second Kimo in the street"
+          BASE=$(git merge-base HEAD origin/main)
+          echo "rebasing the single commit onto ${BASE}"
+          git reset --soft "$BASE"
+          git commit -m "Cafe: the mission-start prompt is tappable again, and a film no longer leaves a second Kimo in the street"
+          git log --oneline -2
+          git diff --stat HEAD~1 HEAD
+          git push origin HEAD:main
