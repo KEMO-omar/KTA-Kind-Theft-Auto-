@@ -91,6 +91,10 @@ export function scriptFromLines(
       who: line.speaker as SpeakerId,
       ar: line.text,
       voice: line.voice?.line,
+      // The take's own set, not the speaker's name: Aseela's current lines were
+      // recorded as asila_### and playing the aseela_L* set under them says
+      // different words.
+      voiceCharacter: line.voice?.character,
     })),
   };
 }

@@ -163,8 +163,12 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
       // line is held long enough to read, or as long as its take runs.
       const hasHold = frame.hold !== undefined && frame.hold > 0;
       let hold = hasHold ? (frame.hold as number) : readingTime(frame.text);
-      if (frame.voice !== undefined && speaker.voice) {
-        const seconds = await player.play(speaker.voice, frame.voice, 0.9);
+      // The line may name its own take set. Aseela's current script was
+      // recorded as asila_###, and the speaker's own set is an older recording
+      // that says different words.
+      const takeSet = frame.voiceCharacter ?? speaker.voice;
+      if (frame.voice !== undefined && takeSet) {
+        const seconds = await player.play(takeSet, frame.voice, 0.9);
         if (cancelled) return;
         if (!hasHold && seconds > 0.2) hold = Math.max(hold, seconds + 0.6);
       }

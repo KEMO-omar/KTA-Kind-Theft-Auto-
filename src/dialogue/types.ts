@@ -11,6 +11,7 @@
  */
 
 import type { Language } from '../types/game';
+import type { VoiceCharacterId } from '../game/voices';
 
 export type LocalizedText = { ar: string; en?: string };
 
@@ -80,6 +81,16 @@ export interface DialogueNode {
   en?: string;
   /** Recorded take number for this speaker, when Kimo recorded the line. */
   voice?: number;
+  /**
+   * Which recorded set the take number belongs to, when it is not the set its
+   * speaker is named after.
+   *
+   * Aseela has two: the older aseela_L* files, and the re-recorded asila_###
+   * takes that match the current script. Without this the runner resolves the
+   * take from the speaker alone and plays the old words under the new
+   * subtitles, which is exactly what Kareem heard.
+   */
+  voiceCharacter?: VoiceCharacterId;
   /** `phone` or `radio` shows a badge next to the speaker's name. */
   via?: LineChannel;
   /** Flags set the moment this line comes up. */
@@ -117,6 +128,8 @@ export interface DialogueFrame {
   text: string;
   via?: LineChannel;
   voice?: number;
+  /** The recorded set the take number belongs to, when it is not the speaker's own. */
+  voiceCharacter?: VoiceCharacterId;
   choices: DialogueChoice[];
   /** True when the player can move on by tapping. */
   canAdvance: boolean;
