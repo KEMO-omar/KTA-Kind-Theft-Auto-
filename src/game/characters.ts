@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { yieldToMain } from './cooperative';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeSkinnedBody, type MergeReport } from './mergeSkinnedBody';
 
 /**
  * Rigged character models (Quaternius, CC0 / CC BY 3.0 — see CREDITS.md).
@@ -178,26 +179,37 @@ export function prefetchCharacterModel(id: CharacterModelId): Promise<ArrayBuffe
   return run;
 }
 
-function parseBuffer(buffer: ArrayBuffer): Promise<LoadedModel> {
+/**
+ * Per-model merge outcome, for the in-page measurement and the node check.
+ * A model that could not be welded keeps every mesh it shipped with.
+ */
+export const mergeStats: Partial<Record<CharacterModelId, MergeReport>> = {};
+
+function prepareScene(scene: THREE.Group, id: CharacterModelId): void {
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = true;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (mat) {
+        mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
+        mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
+      }
+    }
+  });
+  mergeStats[id] = mergeSkinnedBody(scene);
+}
+
+function parseBuffer(buffer: ArrayBuffer, id: CharacterModelId): Promise<LoadedModel> {
   return new Promise<LoadedModel>((resolve, reject) => {
     loader.parse(
       buffer,
       '',
       (gltf) => {
         const scene = gltf.scene as THREE.Group;
-        scene.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (mesh.isMesh) {
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            mesh.frustumCulled = true;
-            const mat = mesh.material as THREE.MeshStandardMaterial;
-            if (mat) {
-              mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
-              mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
-            }
-          }
-        });
+        prepareScene(scene, id);
         resolve({ scene, clips: gltf.animations ?? [], height: measureHeight(scene) });
       },
       (err) => reject(err),
@@ -213,26 +225,14 @@ export function loadCharacterModel(id: CharacterModelId): Promise<LoadedModel> {
     const ready = prefetched.get(id);
     if (ready) {
       try {
-        return await parseBuffer(await ready);
+        return await parseBuffer(await ready, id);
       } catch {
         prefetched.delete(id);
       }
     }
     const gltf = await loader.loadAsync(MODEL_URLS[id]);
     const scene = gltf.scene as THREE.Group;
-    scene.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = true;
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (mat) {
-          mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
-          mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
-        }
-      }
-    });
+    prepareScene(scene, id);
     return { scene, clips: gltf.animations ?? [], height: measureHeight(scene) };
   });
   cache.set(id, promise);
