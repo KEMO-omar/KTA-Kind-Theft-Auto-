@@ -539,19 +539,17 @@ export function attachInstanceToRig(
     return false;
   };
   // The primitive body is nested inside limb pivot groups, so hide recursively.
-  // Every primitive mesh goes, transparent ones included: the engine keeps swinging
-  // the primitive limbs procedurally (engine.ts drives leftLeg/rightLeg/leftArm/
-  // rightArm every frame), so anything left visible walks to a different rhythm than
-  // the model standing in the same place - which reads as the wrong hand and leg
-  // moving, with something else swinging. The only primitive parts allowed to stay
-  // are the weapon and its effects, which ride the weapon mount.
   const hidden: THREE.Mesh[] = [];
   rigGroup.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
     if (inWeaponMount(mesh)) return;
-    mesh.visible = false;
-    hidden.push(mesh);
+    const mat = mesh.material as THREE.Material | THREE.Material[];
+    const transparent = Array.isArray(mat) ? mat.some((m) => m.transparent) : Boolean(mat && mat.transparent);
+    if (!transparent) {
+      mesh.visible = false;
+      hidden.push(mesh);
+    }
   });
   const armParent = weaponMount?.parent ?? null;
   const armTransform = weaponMount
