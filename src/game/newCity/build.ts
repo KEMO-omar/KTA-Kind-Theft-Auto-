@@ -3,7 +3,7 @@ import { buildCornicheStrip } from './corniche';
 import { buildStreetFurniture } from './streetProps';
 import { buildFacadeSpill } from './facadeLight';
 import { buildStreetLife } from './streetLife';
-import { buildParkedCars } from './parkedCars';
+import { buildParkedCars, type ParkedCarPlacement } from './parkedCars';
 import { cornicheSlots, cornicheTerminusSlots, CORNICHE } from './layout';
 import { loadBuildingManifest, placeGlbBuilding, prefetchGlbBuilding, type GlbCollider } from '../glbBuildings';
 import { maybeYield } from '../cooperative';
@@ -44,6 +44,8 @@ export interface NewCityOptions {
 export interface NewCityResult {
   group: THREE.Group;
   buildings: number;
+  /** Kerbside cars, in the district's own frame; the engine places them in the world. */
+  parkedCars: ParkedCarPlacement[];
   counts: { lamps: number; pointLights: number; furniture: Record<string, number> };
 }
 
@@ -291,6 +293,11 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
   });
   group.add(spill.group);
 
+  // The kerbside cars are collected here and returned: they are vehicles the
+  // engine owns, not meshes in this group, so a player can walk into them and
+  // get into them.
+  const parkedPlacements: ParkedCarPlacement[] = [];
+
   if (options.life !== false) {
     group.add(buildStreetLife({
       fromX: CORNICHE.fromX + 40,
@@ -303,16 +310,15 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     }).group);
 
     try {
-      const parked = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
-      fromX: CORNICHE.fromX + 60,
-      toX: CORNICHE.toX - 60,
-      kerbZ: 5.6,
-      groundY: 0.2,
-      lamps: strip.lampHeads.map((h) => h.x),
-      count: 14,
-    });
-      group.add(parked.group);
+      const parked = buildParkedCars({
+        fromX: CORNICHE.fromX + 60,
+        toX: CORNICHE.toX - 60,
+        kerbZ: 5.6,
+        groundY: 0.2,
+        lamps: strip.lampHeads.map((h) => h.x),
+        count: 14,
+      });
+      parkedPlacements.push(...parked.placements);
     } catch (err) {
       console.error('[new-city] parked cars missing', err);
     }
@@ -320,17 +326,16 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     // The building kerb gets cars too, so a car with a lit shopfront behind it
     // is something the map can actually show.
     try {
-      const parkedNorth = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
-      fromX: CORNICHE.fromX + 60,
-      toX: CORNICHE.toX - 60,
-      kerbZ: -5.4,
-      groundY: 0.2,
-      lamps: strip.lampHeads.map((h) => h.x),
-      count: 9,
-      seed: 777,
-    });
-      group.add(parkedNorth.group);
+      const parkedNorth = buildParkedCars({
+        fromX: CORNICHE.fromX + 60,
+        toX: CORNICHE.toX - 60,
+        kerbZ: -5.4,
+        groundY: 0.2,
+        lamps: strip.lampHeads.map((h) => h.x),
+        count: 9,
+        seed: 777,
+      });
+      parkedPlacements.push(...parkedNorth.placements);
     } catch (err) {
       console.error('[new-city] parked cars missing', err);
     }
@@ -341,6 +346,7 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
   return {
     group,
     buildings: placements.length,
+    parkedCars: parkedPlacements,
     counts: { lamps: strip.counts.lamps, pointLights: strip.counts.pointLights, furniture: furnitureCounts },
   };
 }
