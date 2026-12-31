@@ -918,6 +918,12 @@ export class KtaGameEngine {
     // The deferred interiors and the print works added colliders after the
     // first grid was built.
     this.rebuildBuildingGrid();
+    // The story ring and the café are created in here, and the HUD only emits
+    // when something asks it to. Without this the mission hint keeps whatever
+    // it picked before those spots existed - at spawn that was a mission 230 m
+    // away while the story ring stood 18 m off, and it stayed wrong until some
+    // unrelated event refreshed the snapshot.
+    this.emitHud();
     const models = this.pendingNpcModels;
     this.pendingNpcModels = [];
     for (const queued of models) {
