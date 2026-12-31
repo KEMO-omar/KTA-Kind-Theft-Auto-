@@ -91,7 +91,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         ))}
 
         {/* Top Bar: Studio Credit + Language & Audio */}
-        <header className="relative z-10 flex items-center justify-between px-6 py-5 md:px-10">
+        <header className="relative z-10 flex items-center justify-between px-4 py-2.5 sm:px-6 sm:py-5 md:px-10">
           <div className="text-sm font-semibold tracking-wide text-amber-400">
             {t.presents}
           </div>
@@ -116,18 +116,18 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         </header>
 
         {/* Center Hero Logo & CTA */}
-        <main className="relative z-10 flex flex-col items-center justify-center px-6 text-center max-w-3xl mx-auto">
-          <div className="animate-logo-reveal mb-5">
+        <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-2 text-center sm:px-6 sm:py-0 max-w-3xl mx-auto">
+          <div className="animate-logo-reveal mb-2 shrink-0 sm:mb-5">
             <img
               src={`${import.meta.env.BASE_URL}logo.png`}
               alt="Kind Theft Auto"
-              className="w-60 sm:w-80 md:w-96 h-auto mx-auto drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
+              className="h-[24vh] max-h-[220px] w-auto sm:h-auto sm:max-h-none sm:w-80 md:w-96 mx-auto drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
             />
           </div>
-          <p className="text-base sm:text-lg text-neutral-200 font-medium max-w-xl mb-8 text-balance">
+          <p className="text-[13px] leading-snug sm:text-lg text-neutral-200 font-medium max-w-xl mb-3 sm:mb-8 text-balance">
             {t.tagline}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3.5">
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3.5">
             {savedGame && savedHero && (
               <button
                 type="button"
@@ -135,7 +135,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                   soundEngine.unlock();
                   onContinueSave();
                 }}
-                className="flex items-center gap-2.5 px-6 py-3.5 bg-teal-500 hover:bg-teal-400 text-neutral-950 font-display text-base sm:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-2 px-4 py-2.5 sm:gap-2.5 sm:px-6 sm:py-3.5 bg-teal-500 hover:bg-teal-400 text-neutral-950 font-display text-sm sm:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
               >
                 <PlayCircle className="w-5 h-5" />
                 <span>
@@ -146,7 +146,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
             <button
               type="button"
               onClick={handleEnterSelect}
-              className="flex items-center gap-2.5 px-7 py-3.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-2 px-5 py-2.5 sm:gap-2.5 sm:px-7 sm:py-3.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display text-base sm:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
             >
               <span>{t.enterCity}</span>
               <ChevronRight className={`w-5 h-5 ${isRtl ? 'rotate-180' : ''}`} />
@@ -157,7 +157,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                 soundEngine.unlock();
                 onStartGame(selectedChar);
               }}
-              className="px-6 py-3.5 bg-neutral-900/90 hover:bg-neutral-800 text-white border border-white/20 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="px-4 py-2.5 sm:px-6 sm:py-3.5 bg-neutral-900/90 hover:bg-neutral-800 text-white border border-white/20 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {t.skipIntro}
             </button>
@@ -165,7 +165,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         </main>
 
         {/* Bottom Slide Caption & Progress Dots */}
-        <footer className="relative z-10 flex items-center justify-between px-6 py-5 md:px-10 text-xs text-neutral-300">
+        <footer className="relative z-10 flex shrink-0 items-center justify-between px-4 py-2 sm:px-6 sm:py-5 md:px-10 text-[11px] sm:text-xs text-neutral-300">
           <span>{slides[slideIndex].caption}</span>
           <div className="flex items-center gap-2">
             {slides.map((s, idx) => (
