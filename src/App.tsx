@@ -12,6 +12,22 @@ import { RotateOverlay } from './components/RotateOverlay';
 import { KtaGameEngine, type BuildProgress } from './game/engine';
 import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
 
+/**
+ * `?hud=0` hides the HUD, the dialogue and the film bars.
+ *
+ * A dev switch and nothing else: no button, no menu entry, off unless the URL
+ * asks for it. It exists so a screenshot can show what the game looks like
+ * rather than what the interface looks like - judging a room's lighting through
+ * a stats card, a mission banner and a subtitle box is guesswork.
+ */
+const HUD_HIDDEN = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('hud') === '0';
+  } catch {
+    return false;
+  }
+})();
+
 export function App() {
   const [language, setLanguage] = useState<Language>('ar');
   const [savedGame, setSavedGame] = useState<SavedGameState | null>(() => loadGameSave());
@@ -218,7 +234,7 @@ export function App() {
       {/* Isolated WebGL mount container */}
       <div ref={canvasMountRef} className="w-full h-full touch-none select-none" />
 
-      {hud && (
+      {hud && !HUD_HIDDEN && (
         <GameHud
           hud={hud}
           character={activeCharacter}
@@ -247,7 +263,7 @@ export function App() {
       {/* The build's own screen: over everything, until the first playable frame. */}
       {building && <LoadingScreen progress={build} language={language} />}
 
-      <DialogueOverlay language={language} />
+      {!HUD_HIDDEN && <DialogueOverlay language={language} />}
 
       {/* The film in front of a mission: bars, the line, and the control lock. */}
       <CinematicOverlay language={language} />

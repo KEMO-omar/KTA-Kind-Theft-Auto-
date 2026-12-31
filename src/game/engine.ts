@@ -132,6 +132,15 @@ import { VoicePlayer, type VoiceCharacterId } from './voices';
  */
 const WALK_SPEED = 1.35;
 
+/**
+ * How far the touch stick must leave its centre before it counts as input.
+ *
+ * 0.18 of the stick's radius, about 8 px on the 44 px thumbstick: far enough
+ * that a resting thumb is silence, small enough that a deliberate push is
+ * always read.
+ */
+const STICK_DEADZONE = 0.18;
+
 export interface VoiceLine {
   character: VoiceCharacterId;
   line: number;
@@ -478,6 +487,31 @@ export class KtaGameEngine {
   private playerLight?: THREE.PointLight;
   /** Six street lights that follow the player, so the light count never changes. */
   private streetLights: THREE.PointLight[] = [];
+  /**
+   * Interior lamps, adopted out of the scene and served by a fixed pool.
+   *
+   * Every interior used to add its own lights to the world and leave them
+   * there: police HQ nine, the office five, the cafe, the market, the print
+   * works and the street furniture on top. Standing outside on the corniche the
+   * scene held 56 lights, 55 of them lit, and three renders forward - so every
+   * lit pixel of every material ran a 55-iteration loop. On a phone that is the
+   * frame cost that reads as a hang.
+   *
+   * The fix is the same shape as the street lamp pool that already worked: a
+   * fixed number of lights, created once, never added or removed, moved onto
+   * whichever interior lamps are nearest the player. The count is constant, so
+   * no material ever recompiles.
+   */
+  private interiorLightSpots: Array<{
+    x: number;
+    y: number;
+    z: number;
+    color: number;
+    intensity: number;
+    distance: number;
+    decay: number;
+  }> = [];
+  private interiorLightPool: THREE.PointLight[] = [];
   private lampHeads: THREE.Vector3[] = [];
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
@@ -502,6 +536,8 @@ export class KtaGameEngine {
    * and the lamp pool in this same patch - and not by thinning the street.
    */
   private static readonly NPC_MODEL_RANGE = 62;
+  /** Fixed interior lamp pool: constant count, so no material ever recompiles. */
+  private static readonly INTERIOR_LIGHT_POOL = 8;
   /**
    * Gap between warmed cast bodies: one per quiet moment, never a burst.
    *
@@ -1054,6 +1090,11 @@ export class KtaGameEngine {
     for (const queued of models) {
       this.loadNpcModel(queued.rig, queued.modelId, queued.height, queued.ped, queued.look);
     }
+    // The deferred builds that just ran added their own lamps. Take them now,
+    // before the next frame draws, so the light count settles as soon as the
+    // world does instead of staying high for the rest of the session.
+    this.adoptInteriorLights();
+    this.updateInteriorLightPool();
   }
 
   /**
@@ -1204,6 +1245,7 @@ export class KtaGameEngine {
         result.group.updateMatrixWorld(true);
         this.lampHeads = result.lampHeads.map((h) => h.clone().applyMatrix4(result.group.matrixWorld));
         this.updateStreetLightPool();
+      this.updateInteriorLightPool();
         this.showBanner(
           this.language === 'ar' ? 'الكورنيش الجديد اتفتح' : 'New Corniche open',
           'info',
@@ -1312,6 +1354,9 @@ export class KtaGameEngine {
         );
         storyRing.rotation.x = -Math.PI / 2;
         storyRing.position.set(-246.5, 0.34, 12);
+        // Tagged like the cafe's: the films hide gameplay markers, and this
+        // ring sits on paving the corniche shots include.
+        storyRing.userData.gameplayMarker = true;
         this.scene.add(storyRing);
         this.city.missionSpots.push({
           id: 'story',
@@ -1447,6 +1492,7 @@ export class KtaGameEngine {
       '#ec4899',
       5.2,
     );
+    this.adoptInteriorLights();
     this.emitHud();
     this.startLoop();
     // Playable. What was held back starts now, after one painted frame, so the
@@ -1595,6 +1641,86 @@ export class KtaGameEngine {
       }
       light.position.copy(pick.head);
       light.intensity = 150;
+    }
+  }
+
+  /**
+   * Take every interior lamp out of the scene and remember where it was.
+   *
+   * Run once at world-ready and again after each deferred build pass, because
+   * the cafe, the market and the print works are built late and bring their own
+   * lamps. Nothing is deleted: each lamp's position, colour and reach go into a
+   * list, and the pool below serves the nearest of them.
+   */
+  private adoptInteriorLights() {
+    const adopted: typeof this.interiorLightSpots = [];
+    const doomed: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      const light = o as THREE.Light;
+      if (!light.isLight) return;
+      if (light === this.sunLight || light === this.hemiLight || light === this.playerLight) return;
+      if (this.streetLights.includes(light as THREE.PointLight)) return;
+      // The pool itself is not an interior lamp: adopting it would take the
+      // lights that serve the interiors out of the scene and leave nothing.
+      if (this.interiorLightPool.includes(light as THREE.PointLight)) return;
+      const point = light as THREE.PointLight;
+      if (!point.isPointLight && !(light as THREE.SpotLight).isSpotLight) return;
+      // A spot and a point cannot share a pool slot, and a narrow cone is rare
+      // here. Its reach and colour come across; the cone does not, which is the
+      // one visible compromise of this change.
+      adopted.push({
+        x: light.position.x,
+        y: light.position.y,
+        z: light.position.z,
+        color: light.color.getHex(),
+        intensity: light.intensity,
+        distance: point.distance ?? 0,
+        decay: point.decay ?? 2,
+      });
+      doomed.push(light);
+    });
+    for (const light of doomed) light.parent?.remove(light);
+    if (adopted.length) this.interiorLightSpots.push(...adopted);
+
+    // The pool is created once, on the first adoption, so the count it adds is
+    // the count that stays for the rest of the session.
+    if (this.interiorLightPool.length) return;
+    for (let i = 0; i < KtaGameEngine.INTERIOR_LIGHT_POOL; i++) {
+      const light = new THREE.PointLight(0xffffff, 0, 18, 2);
+      light.castShadow = false;
+      light.position.set(0, -1000, 0);
+      this.scene.add(light);
+      this.interiorLightPool.push(light);
+    }
+  }
+
+  /**
+   * Put the pooled interior lights on the nearest adopted lamps.
+   *
+   * Distance fades the light in and out rather than switching it, so crossing a
+   * doorway brightens the room instead of popping it on.
+   */
+  private updateInteriorLightPool() {
+    if (!this.interiorLightPool.length) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const ranked = this.interiorLightSpots
+      .map((spot) => ({ spot, d: Math.hypot(spot.x - px, spot.z - pz) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, this.interiorLightPool.length);
+    for (let i = 0; i < this.interiorLightPool.length; i++) {
+      const light = this.interiorLightPool[i];
+      const hit = ranked[i];
+      if (!hit) {
+        light.intensity = 0;
+        continue;
+      }
+      const fade = hit.d < 14 ? 1 : Math.max(0, 1 - (hit.d - 14) / 18);
+      light.position.set(hit.spot.x, hit.spot.y, hit.spot.z);
+      light.color.setHex(hit.spot.color);
+      light.distance = hit.spot.distance;
+      light.decay = hit.spot.decay;
+      light.intensity = hit.spot.intensity * fade;
     }
   }
 
@@ -3031,6 +3157,9 @@ export class KtaGameEngine {
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(CORNICHE_CAFE.arrival.x, 0.26, CORNICHE_CAFE.arrival.z);
+    // A gameplay marker, not scenery: the films hide everything tagged this
+    // way, and this ring sits on paving that half the corniche shots include.
+    ring.userData.gameplayMarker = true;
     this.scene.add(ring);
     this.city.restaurants.push({
       id: 'aseela-cafe-corniche',
@@ -7302,6 +7431,17 @@ export class KtaGameEngine {
   private updatePlayerOnFoot(dt: number) {
     let moveX = this.touchInput.x;
     let moveZ = this.touchInput.y;
+    // A thumb resting on the stick is not a command. The touch stick has no
+    // deadzone of its own, and any input above 0.05 is normalised to full speed
+    // further down, so a few pixels of drift both walked him and failed the
+    // standing test the aim pose makes, which cleared the aim pose every frame
+    // while the HUD still reported he was aiming. Below the threshold the stick
+    // reads as centred; the keys are added after this, so keyboard input is
+    // untouched.
+    if (Math.hypot(moveX, moveZ) < STICK_DEADZONE) {
+      moveX = 0;
+      moveZ = 0;
+    }
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
@@ -7321,8 +7461,17 @@ export class KtaGameEngine {
     // be run 2.2x before the old ceiling cut it, so his feet slid 3.8x under him
     // and every step read as a skate. 30% slower, with the stride ceiling raised
     // to match, keeps the planted foot still on the ground.
+    // 3.0 walking, 5.0 sprinting, chosen from what the rig's clips can carry.
+    //
+    // The run clip covers 0.971 m of ground per second of clip time - a jog
+    // with a half-metre step, not a sprint. At the old 4.83 the clip had to
+    // play at 4.97x to keep the feet planted: eight strides a second, which
+    // reads as a scurry, and the player said so twice. At 3.0 it sits at 3.1x,
+    // a cadence a person could hold, and the sprint at 5.0 is 5.2x, inside the
+    // 6.5 ceiling so nothing slides. The cost is traversal time, accepted: the
+    // cars are the point of this game.
     const baseSpeed =
-      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 8.12 : 4.83) *
+      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 5.0 : 3.0) *
       this.character.stats.speedMultiplier *
       flashMul *
       sizeSpeedBonus;

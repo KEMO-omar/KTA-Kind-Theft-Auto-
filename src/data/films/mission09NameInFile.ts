@@ -49,7 +49,11 @@ export const MISSION_09_NAME_IN_FILE_FILM: FilmDefinition = {
   title: { en: 'A Name in a File', ar: 'اسم في ملف' },
   cast: [
     { key: 'tamer', x: CAST.tamer.x, z: CAST.tamer.z, yaw: CAST.tamer.yaw },
-    { key: 'rafai', x: CAST.rafai.x, z: CAST.rafai.z, yaw: CAST.rafai.yaw },
+    // The cast key is the character's: `refai`. `rafai` is the speaker and
+    // subtitle key and the voice-take id, and spawnStoryActor returns early on
+    // a key CHARACTER_LOOKS does not have - so this entry spawned nobody and
+    // the film framed an empty patch of street beside the officer.
+    { key: 'refai', x: CAST.rafai.x, z: CAST.rafai.z, yaw: CAST.rafai.yaw },
     { key: 'bilal', x: CAST.bilal.x, z: CAST.bilal.z, yaw: CAST.bilal.yaw },
   ],
   write: (stage) => {
