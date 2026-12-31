@@ -106,10 +106,10 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             resetStick();
           }}
           onPointerCancel={resetStick}
-          className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-neutral-950/75 border-2 border-white/25 flex items-center justify-center touch-none select-none"
+          className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-neutral-950/45 border border-white/15 flex items-center justify-center touch-none select-none"
         >
           <div
-            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-500/90 border-2 border-white/80 shadow-lg"
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-300/85 border border-amber-100/50 shadow-md"
             style={{
               transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
             }}
@@ -177,10 +177,10 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               setBoosting(false);
               onMove(stickVectorRef.current.x, stickVectorRef.current.y, false);
             }}
-            className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full border text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center ${
+            className={`w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full border text-[11px] sm:text-xs font-semibold flex flex-col items-center justify-center transition-colors ${
               boosting
-                ? 'bg-amber-500 text-neutral-950 border-white'
-                : 'bg-neutral-950/85 text-amber-300 border-white/20'
+                ? 'bg-amber-400 text-neutral-950 border-amber-200'
+                : 'bg-neutral-950/60 text-amber-300 border-white/15 active:bg-neutral-800/70'
             }`}
           >
             <Flame className="w-4 h-4" />
@@ -193,7 +193,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               e.stopPropagation();
               onToggleVehicle();
             }}
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-neutral-950/85 active:bg-sky-500 active:text-neutral-950 border border-white/20 text-sky-300 text-[10px] sm:text-[11px] font-bold flex flex-col items-center justify-center"
+            className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-neutral-950/60 active:bg-sky-500 active:text-neutral-950 border border-white/15 text-sky-300 text-[10px] sm:text-[11px] font-semibold flex flex-col items-center justify-center transition-colors"
           >
             <Car className="w-4 h-4" />
             <span>{hud.inVehicle ? t.exitBtn : t.carBtn}</span>
@@ -210,7 +210,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               onJumpOrDrift(false);
             }}
             onPointerCancel={() => onJumpOrDrift(false)}
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-neutral-950/85 active:bg-teal-400 active:text-neutral-950 border border-white/20 text-teal-300 text-[10px] sm:text-[11px] font-bold flex flex-col items-center justify-center"
+            className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-neutral-950/60 active:bg-teal-400 active:text-neutral-950 border border-white/15 text-teal-300 text-[10px] sm:text-[11px] font-semibold flex flex-col items-center justify-center transition-colors"
           >
             <ArrowUp className="w-4 h-4" />
             <span>
@@ -230,7 +230,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
                 onFire(false);
               }}
               onPointerCancel={() => onFire(false)}
-              className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full bg-rose-600 active:bg-rose-400 border-2 border-white/40 text-white text-xs font-bold flex flex-col items-center justify-center shadow-lg"
+              className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full bg-rose-600/90 active:bg-rose-500 border border-rose-200/40 text-white text-xs font-semibold flex flex-col items-center justify-center shadow-md transition-colors"
             >
               <Crosshair className="w-4 h-4 sm:w-5 sm:h-5" />
               <span>{hud.inVehicle ? t.cannonBtn : t.fireBtn}</span>
@@ -246,7 +246,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
                 e.stopPropagation();
                 onFire(false);
               }}
-              className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full bg-amber-500 active:bg-amber-300 border-2 border-white/40 text-neutral-950 text-xs font-bold flex flex-col items-center justify-center shadow-lg"
+              className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full bg-amber-500/90 active:bg-amber-400 border border-amber-200/40 text-neutral-950 text-xs font-semibold flex flex-col items-center justify-center shadow-md transition-colors"
             >
               <span>{t.hornBtn}</span>
             </button>
