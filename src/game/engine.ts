@@ -159,6 +159,7 @@ import {
   CHARACTER_LOOKS,
   type CharacterLook,
   loadCharacterModel,
+  type LoadedModel,
   prefetchCharacterModel,
 } from './characters';
 import { calculateLevel } from './saveSystem';
@@ -501,6 +502,17 @@ export class KtaGameEngine {
    * and the lamp pool in this same patch - and not by thinning the street.
    */
   private static readonly NPC_MODEL_RANGE = 62;
+  /**
+   * Gap between warmed cast bodies: one per quiet moment, never a burst.
+   *
+   * Three seconds, not a tight loop. Each parse is 80 to 130 ms on a fast
+   * desktop and several times that on a phone, so warming the whole cast is
+   * twelve short stalls either way - spaced out, and only while nothing is
+   * happening, they are far cheaper than one of them landing in the middle of a
+   * scene. It also never runs during a mission or a film: those are the moments
+   * he is watching.
+   */
+  private static readonly CAST_WARM_GAP_MS = 3000;
   /**
    * Story actors: the same range, kept as its own name because a film's camera
    * sits far from the actor it is shooting, and a wide shot must never swap
@@ -939,6 +951,84 @@ export class KtaGameEngine {
     if (toPrintWorks < 70 || toPlanInteriors < 70) this.flushDeferredWork();
   }
 
+  /**
+   * Parse and compile the cast bodies a mission can put on screen, before a
+   * mission does.
+   *
+   * The boot downloads every character file but only parses the player's model,
+   * the pedestrian rigs and Aseela - those are the ones that spawn at once.
+   * Everything else in CHARACTER_LOOKS is parsed the first time that character
+   * appears, which for a mission character means in the middle of a scene, on
+   * the main thread, in front of the player: a measured 82 to 129 ms on a fast
+   * desktop for one body, and several times that on a phone.
+   *
+   * So the rest of the cast is walked here, after the world is playable, one
+   * body at a time with a gap between them, and each body is drawn once off
+   * screen so its shader programs compile now instead of the first time he
+   * looks at it. The gap is the point: one body per quiet moment, never a
+   * burst, and nothing here runs before the player is in control.
+   */
+  private startCastWarmup() {
+    const alreadyParsed = new Set<CharacterModelId>([...KtaGameEngine.NPC_MODEL_IDS, 'asila']);
+    const playerLook = CHARACTER_LOOKS[this.character.id] ?? CHARACTER_LOOKS.aseela;
+    alreadyParsed.add(playerLook.modelId);
+    const queue = [...new Set(Object.values(CHARACTER_LOOKS).map((look) => look.modelId))].filter(
+      (id) => !alreadyParsed.has(id),
+    );
+    if (queue.length === 0) return;
+
+    const step = () => {
+      if (this.disposed) return;
+      // Never while he is watching something: a mission, a film or a dialogue.
+      if (this.activeMission || this.film || this.paused) {
+        window.setTimeout(step, KtaGameEngine.CAST_WARM_GAP_MS);
+        return;
+      }
+      const id = queue.shift();
+      if (!id) return;
+      void loadCharacterModel(id)
+        .then((model) => this.warmBodyPrograms(model))
+        .catch(() => {
+          // A body that will not load here will be tried again when it is
+          // actually needed; a warm-up must never break the game.
+        })
+        .finally(() => {
+          if (!this.disposed) window.setTimeout(step, KtaGameEngine.CAST_WARM_GAP_MS);
+        });
+    };
+    // Two seconds in: the first painted frames and the deferred world build are
+    // the player's first impression and must not compete with this.
+    window.setTimeout(step, 2000);
+  }
+
+  /**
+   * Compile a warmed body's shaders off screen.
+   *
+   * The body is put in the real scene - the programs three builds depend on the
+   * lights, fog and shadow state of the scene it will actually be drawn in, so
+   * a stand-in scene would compile the wrong variant - and parked far below the
+   * world for the moment it takes to compile, then taken back out.
+   */
+  private warmBodyPrograms(model: LoadedModel) {
+    if (this.disposed) return;
+    const body = model.scene;
+    const home = body.parent;
+    body.position.set(0, -600, 0);
+    this.scene.add(body);
+    body.updateMatrixWorld(true);
+    const done = () => {
+      this.scene.remove(body);
+      if (home) home.add(body);
+    };
+    const compile = this.renderer.compileAsync?.(this.scene, this.camera);
+    if (compile && typeof compile.then === 'function') {
+      compile.then(done, done);
+    } else {
+      this.renderer.compile(this.scene, this.camera);
+      done();
+    }
+  }
+
   private flushDeferredWork() {
     if (this.disposed) return;
     const builds = this.deferredBuilds;
@@ -1369,6 +1459,7 @@ export class KtaGameEngine {
     // it: the animation frame below for the normal case, a timer that fires even
     // when the document is hidden and rAF is throttled to nothing, and an idle
     // callback for a browser that is happy to spend spare time on it.
+    this.startCastWarmup();
     requestAnimationFrame(() => window.setTimeout(() => this.flushDeferredWork(), 0));
     window.setTimeout(() => this.flushDeferredWork(), 1500);
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
@@ -9001,7 +9092,12 @@ export class KtaGameEngine {
     const playerIndoors = this.pointInsideBuilding(px, this.playerY + 1.0, pz);
     let nearbyVehiclePrompt: string | null = null;
     if (!this.drivenVehicle && !playerIndoors && !this.stealth) {
-      for (const v of this.vehicles) {
+      // Kerbside cars count too. Entering one has worked since they became
+      // vehicles, but the prompt only ever looked at the driving list, so the
+      // twenty-three parked saloons were enterable and never advertised - the
+      // player had to guess, and on a keyboard the guess is a key he was never
+      // shown.
+      for (const v of [...this.vehicles, ...this.parkedCars]) {
         if (!v.exploded && Math.hypot(v.x - px, v.z - pz) < 4.8) {
           nearbyVehiclePrompt = v.name;
           break;

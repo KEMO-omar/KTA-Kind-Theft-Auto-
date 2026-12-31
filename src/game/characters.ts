@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { yieldToMain } from './cooperative';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeSkinnedBody, type MergeReport } from './mergeSkinnedBody';
+import { perfBegin, perfEnd, perfOn } from './perf';
 
 /**
  * Rigged character models (Quaternius, CC0 / CC BY 3.0 — see CREDITS.md).
@@ -87,7 +88,7 @@ const AIM_HOLD_FRACTION = 0.8;
  */
 const FALL_HOLD_FRACTION = 0.55;
 
-interface LoadedModel {
+export interface LoadedModel {
   scene: THREE.Group;
   clips: THREE.AnimationClip[];
   /** Height of the source model in metres, measured from its own bounding box. */
@@ -186,6 +187,7 @@ export function prefetchCharacterModel(id: CharacterModelId): Promise<ArrayBuffe
 export const mergeStats: Partial<Record<CharacterModelId, MergeReport>> = {};
 
 function prepareScene(scene: THREE.Group, id: CharacterModelId): void {
+  if (perfOn) perfBegin(`prepare:${id}`);
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (mesh.isMesh) {
@@ -200,19 +202,29 @@ function prepareScene(scene: THREE.Group, id: CharacterModelId): void {
     }
   });
   mergeStats[id] = mergeSkinnedBody(scene);
+  if (perfOn) perfEnd(`prepare:${id}`);
 }
 
 function parseBuffer(buffer: ArrayBuffer, id: CharacterModelId): Promise<LoadedModel> {
   return new Promise<LoadedModel>((resolve, reject) => {
+    // This is main-thread work: the GLB's JSON, its buffers, its skin and its
+    // embedded texture are all decoded here, in one blocking call. If the game
+    // hitches when a body first appears, this is the thing to blame, and the
+    // bucket is named per model so the report says which body cost what.
+    if (perfOn) perfBegin(`parse:${id}`);
     loader.parse(
       buffer,
       '',
       (gltf) => {
+        if (perfOn) perfEnd(`parse:${id}`);
         const scene = gltf.scene as THREE.Group;
         prepareScene(scene, id);
         resolve({ scene, clips: gltf.animations ?? [], height: measureHeight(scene) });
       },
-      (err) => reject(err),
+      (err) => {
+        if (perfOn) perfEnd(`parse:${id}`);
+        reject(err);
+      },
     );
   });
 }
@@ -230,7 +242,9 @@ export function loadCharacterModel(id: CharacterModelId): Promise<LoadedModel> {
         prefetched.delete(id);
       }
     }
+    if (perfOn) perfBegin(`fetch:${id}`);
     const gltf = await loader.loadAsync(MODEL_URLS[id]);
+    if (perfOn) perfEnd(`fetch:${id}`);
     const scene = gltf.scene as THREE.Group;
     prepareScene(scene, id);
     return { scene, clips: gltf.animations ?? [], height: measureHeight(scene) };
