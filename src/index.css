@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+/* A phone held sideways has width but almost no height. Layout that is keyed
+   only to width (a stacked desktop column) then runs off the bottom of the
+   screen, so the select stage switches to a height-keyed compact layout.
+   Tailwind ships width breakpoints only; this is the missing height axis. */
+@custom-variant short (@media (max-height: 520px));
+
+/* The smallest phones held sideways (320px tall) have no room left for the
+   inspector's body copy at the short-tier sizes, so the tightest tier keeps the
+   name, the perk and the stats and gives the bio one less line. */
+@custom-variant tiny (@media (max-height: 360px));
+
 @layer base {
   html,
   body,
