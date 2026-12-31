@@ -763,6 +763,7 @@ export class KtaGameEngine {
    */
   public buildProgress(): BuildProgress {
     if (this.buildPhase === 'ready') return { phase: 'ready', fraction: 1, overall: 1 };
+    if (this.buildPhase === 'failed') return { phase: 'failed', fraction: 0, overall: 0 };
     const plan = KtaGameEngine.BUILD_PHASES;
     const idx = plan.findIndex((entry) => entry.phase === this.buildPhase);
     const entry = plan[idx < 0 ? 0 : idx];
@@ -867,6 +868,10 @@ export class KtaGameEngine {
   private reportBuildFailure(err: unknown): void {
     console.error('[build] the world failed to build', err);
     if (this.disposed) return;
+    // Without this the loading screen never hears about it: buildProgress() only
+    // reports a phase it knows, so a failed build read as "fetch, 0%" forever,
+    // the loading cover stayed up, and the panel below was painted behind it.
+    this.buildPhase = 'failed';
     const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
     const el = document.createElement('div');
     el.setAttribute('data-kta-build-error', '');
@@ -1169,7 +1174,14 @@ export class KtaGameEngine {
         else units.push(root);
       }
       for (const unit of units) {
-        this.renderer.compile(unit, this.camera);
+        // One unit that the driver refuses must not take the whole world down:
+        // its programs are compiled again the first time it is drawn, which is
+        // what used to happen for every unit. Log it and carry on.
+        try {
+          this.renderer.compile(unit, this.camera);
+        } catch (err) {
+          console.warn('[build] a unit failed to pre-compile; it will compile on first draw', err);
+        }
         await maybeYield();
         if (this.disposed) return;
       }
