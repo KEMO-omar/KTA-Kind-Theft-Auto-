@@ -65,14 +65,15 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
   const group = new THREE.Group();
   group.name = 'kta-street-furniture';
 
-  // A slot with no built height cannot know where its roof is, and falling back
-  // to the nominal height is exactly what put a stair head in the sky. Say so
-  // rather than do it quietly: this is a call site that forgot to pass the
-  // placed heights, not a design decision.
+  // A slot with no built height has no roof to stand on - its building failed to
+  // place - so it gets no rooftop props at all. The nominal plot height is not a
+  // fallback: standing a tank on it is what put a stair head in the sky over an
+  // empty plot. Say so rather than do it quietly: this is a call site that
+  // forgot to pass the placed heights, not a design decision.
   const noBuiltHeight = options.slots.filter((s) => s.builtHeight === undefined).length;
   if (noBuiltHeight > 0) {
     console.warn(
-      `[new-city] street furniture: ${noBuiltHeight} of ${options.slots.length} slots have no built height, so their rooftop props stand on the nominal plot height and will float`,
+      `[new-city] street furniture: ${noBuiltHeight} of ${options.slots.length} slots have no built height, so their rooftop props are skipped`,
     );
   }
 
