@@ -4,3 +4,4 @@ dist/
 harness.html
 src/harness.ts
 *.log
+tools/__pycache__/
