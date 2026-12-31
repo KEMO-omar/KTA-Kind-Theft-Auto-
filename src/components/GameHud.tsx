@@ -145,6 +145,83 @@ export const GameHud: React.FC<GameHudProps> = ({
   // A film owns the screen: no health bar, no stick, no mission prompt.
   if (hud.cinematic) return null;
 
+
+  // The weapon switcher, in one place so the phone and the computer cannot drift
+  // apart. `compact` is the phone version: no full weapon name, no aim or enter
+  // buttons (those live in the touch controls), just the two directions and the
+  // short name, sized to sit in the top row with the menu.
+  const weaponSwitcher = (compact: boolean) => (
+    <div
+      className={
+        compact
+          ? 'flex items-center gap-0.5 p-0.5 rounded-lg bg-neutral-950/80 border border-white/10'
+          : 'flex items-center gap-1 p-1 rounded-xl bg-neutral-950/92 border border-white/15 shadow-lg [@media(orientation:portrait)]:mb-[190px]'
+      }
+    >
+      <button
+        type="button"
+        onClick={() => onCycleWeapon(-1)}
+        className={`${compact ? 'p-1' : 'p-1.5 sm:p-2'} rounded-lg text-neutral-300 hover:bg-neutral-800 active:bg-amber-500 active:text-neutral-950 cursor-pointer`}
+        aria-label="Previous weapon"
+      >
+        {isRtl ? <ChevronRight className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} /> : <ChevronLeft className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />}
+      </button>
+
+      <div
+        className={
+          compact
+            ? 'flex items-center gap-1 px-1 text-[11px] font-bold text-amber-400 justify-center whitespace-nowrap'
+            : 'flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-amber-400 min-w-[78px] sm:min-w-[130px] justify-center'
+        }
+      >
+        <ActiveWeaponIcon className="w-4 h-4 shrink-0" />
+        {compact ? (
+          <span className="whitespace-nowrap">{t.weaponShort[hud.activeWeapon]}</span>
+        ) : (
+          <>
+            <span className="hidden sm:inline whitespace-nowrap">{t.weaponNames[hud.activeWeapon]}</span>
+            <span className="sm:hidden whitespace-nowrap">{t.weaponShort[hud.activeWeapon]}</span>
+          </>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onCycleWeapon(1)}
+        className={`${compact ? 'p-1' : 'p-1.5 sm:p-2'} rounded-lg text-neutral-300 hover:bg-neutral-800 active:bg-amber-500 active:text-neutral-950 cursor-pointer`}
+        aria-label="Next weapon"
+      >
+        {isRtl ? <ChevronLeft className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} /> : <ChevronRight className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />}
+      </button>
+
+      {!compact && !hud.inVehicle && (
+        <button
+          type="button"
+          onClick={onToggleAim}
+          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border-s border-white/10 cursor-pointer whitespace-nowrap ${
+            hud.isAiming ? 'text-amber-300 bg-neutral-900' : 'text-neutral-200 hover:bg-neutral-800'
+          }`}
+          title="V / Right-Click"
+        >
+          <Eye className="w-3.5 h-3.5" />
+          <span>{t.aimBtn}</span>
+        </button>
+      )}
+
+      {!compact && (
+        <button
+          type="button"
+          onClick={onToggleVehicle}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-neutral-200 hover:bg-neutral-800 border-s border-white/10 cursor-pointer whitespace-nowrap"
+          title="F"
+        >
+          <Car className="w-3.5 h-3.5 text-amber-400" />
+          <span>{hud.inVehicle ? t.exitBtn : t.carBtn}</span>
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5">
       {/* The radar, on the physical left edge in both directions: under the
@@ -208,6 +285,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             >
               {muted ? <VolumeX className="w-4 h-4 text-neutral-400" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
             </button>
+            {showTouch && weaponSwitcher(true)}
           </div>
           {showExtras && (
             <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
@@ -674,58 +752,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           )}
 
-          {/* Compact Single-Slot Weapon Switcher (< Current Weapon >) */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-950/92 border border-white/15 shadow-lg [@media(orientation:portrait)]:mb-[190px]">
-            <button
-              type="button"
-              onClick={() => onCycleWeapon(-1)}
-              className="p-1.5 sm:p-2 rounded-lg text-neutral-300 hover:bg-neutral-800 active:bg-amber-500 active:text-neutral-950 cursor-pointer"
-              aria-label="Previous weapon"
-            >
-              {isRtl ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-            </button>
-
-            <div className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-amber-400 min-w-[78px] sm:min-w-[130px] justify-center">
-              <ActiveWeaponIcon className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline whitespace-nowrap">{t.weaponNames[hud.activeWeapon]}</span>
-              <span className="sm:hidden whitespace-nowrap">{t.weaponShort[hud.activeWeapon]}</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onCycleWeapon(1)}
-              className="p-1.5 sm:p-2 rounded-lg text-neutral-300 hover:bg-neutral-800 active:bg-amber-500 active:text-neutral-950 cursor-pointer"
-              aria-label="Next weapon"
-            >
-              {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-            </button>
-
-            {!showTouch && !hud.inVehicle && (
-              <button
-                type="button"
-                onClick={onToggleAim}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border-s border-white/10 cursor-pointer whitespace-nowrap ${
-                  hud.isAiming ? 'text-amber-300 bg-neutral-900' : 'text-neutral-200 hover:bg-neutral-800'
-                }`}
-                title="V / Right-Click"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{t.aimBtn}</span>
-              </button>
-            )}
-
-            {!showTouch && (
-              <button
-                type="button"
-                onClick={onToggleVehicle}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-neutral-200 hover:bg-neutral-800 border-s border-white/10 cursor-pointer whitespace-nowrap"
-                title="F"
-              >
-                <Car className="w-3.5 h-3.5 text-amber-400" />
-                <span>{hud.inVehicle ? t.exitBtn : t.carBtn}</span>
-              </button>
-            )}
-          </div>
+          {!showTouch && weaponSwitcher(false)}
         </div>
       </div>
 
