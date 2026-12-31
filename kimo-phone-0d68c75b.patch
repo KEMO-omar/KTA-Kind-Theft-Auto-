@@ -1,0 +1,1873 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 22fec87..d3d15fb 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -6,10 +6,13 @@ import { GameHud } from './components/GameHud';
+ import { PauseMenu } from './components/PauseMenu';
+ import { CheatModal } from './components/CheatModal';
+ import { DialogueOverlay } from './components/DialogueOverlay';
++import { GamePhone } from './components/GamePhone';
+ import { CinematicOverlay } from './components/CinematicOverlay';
+ import { LoadingScreen } from './components/LoadingScreen';
+ import { RotateOverlay } from './components/RotateOverlay';
+ import { KtaGameEngine, type BuildProgress } from './game/engine';
++import { discardDialogue } from './dialogue/bridge';
++import { phoneSnapshot, phoneState, resetPhone, restorePhone } from './phone/messages';
+ import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
+ 
+ /**
+@@ -73,12 +76,17 @@ export function App() {
+         });
+       },
+       onAutoSave: (state) => {
+-        if (writeGameSave(state)) {
+-          setSavedGame(state);
++        // The phone is part of the save, written from wherever it stands now.
++        const withPhone = { ...state, phone: phoneSnapshot() };
++        if (writeGameSave(withPhone)) {
++          setSavedGame(withPhone);
+         }
+       },
+     });
+     engineRef.current = engine;
++    // A save carries the phone with it: continuing or loading puts the threads
++    // back exactly as they were read. A new run starts with an empty one.
++    restorePhone(initialSave?.phone ?? null);
+     if (new URLSearchParams(location.search).has('debug')) {
+       (window as unknown as { __kta: KtaGameEngine }).__kta = engine;
+       // A dev build also gets a teleport, so a route can be walked from a
+@@ -93,6 +101,11 @@ export function App() {
+         // is slow enough that the film runs on behind a screenshot.
+         (window as unknown as { __ktaFilmSeek: (t: number) => unknown }).__ktaFilmSeek = (t) => engine.debugFilmSeek(t);
+         (window as unknown as { __ktaFilmRelease: () => unknown }).__ktaFilmRelease = () => engine.debugFilmRelease();
++        // A mission by id, and the phone's own state, so a headless run can
++        // check what arrived instead of trusting a screenshot.
++        (window as unknown as { __ktaStartMission: (id: string) => unknown }).__ktaStartMission = (id) =>
++          engine.debugStartMission(id);
++        (window as unknown as { __ktaPhone: () => unknown }).__ktaPhone = () => phoneState();
+       }
+     }
+ 
+@@ -100,6 +113,11 @@ export function App() {
+       engine.dispose();
+       engineRef.current = null;
+       setBuilding(false);
++      // The view is going away (restart, character change): a scene left open
++      // would be waiting for a mission that no longer exists, and the phone's
++      // threads belong to the run that just ended.
++      discardDialogue();
++      resetPhone();
+     };
+     // Intentionally keyed only on character/sessionSeed so language toggles do not tear down WebGL
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+@@ -163,7 +181,7 @@ export function App() {
+ 
+   const handleChangeCharacter = () => {
+     if (engineRef.current) {
+-      const state = engineRef.current.exportSaveState();
++      const state = { ...engineRef.current.exportSaveState(), phone: phoneSnapshot() };
+       if (writeGameSave(state)) {
+         setSavedGame(state);
+       }
+@@ -201,7 +219,7 @@ export function App() {
+ 
+   const handleSaveNow = (): boolean => {
+     if (!engineRef.current) return false;
+-    const state = engineRef.current.exportSaveState();
++    const state = { ...engineRef.current.exportSaveState(), phone: phoneSnapshot() };
+     const ok = writeGameSave(state);
+     if (ok) setSavedGame(state);
+     return ok;
+@@ -212,12 +230,14 @@ export function App() {
+     if (!latest || !engineRef.current) return false;
+     setSavedGame(latest);
+     engineRef.current.applySaveState(latest, true);
++    restorePhone(latest.phone ?? null);
+     return true;
+   };
+ 
+   const handleClearSave = () => {
+     clearGameSave();
+     setSavedGame(null);
++    resetPhone();
+   };
+ 
+   if (!activeCharacter) {
+@@ -231,6 +251,7 @@ export function App() {
+         onStartGame={(char) => {
+           pendingInitialSaveRef.current = null;
+           setPaused(false);
++          resetPhone();
+           setActiveCharacter(char ?? CHARACTERS[0]);
+         }}
+         onContinueSave={handleContinueSaved}
+@@ -276,6 +297,13 @@ export function App() {
+ 
+       {!HUD_HIDDEN && <DialogueOverlay language={language} />}
+ 
++      {/* Kimo's phone: the messages, and the threads they land in. */}
++      <GamePhone
++        language={language}
++        mission={hud?.activeMission ?? null}
++        cinematic={Boolean(hud?.cinematic)}
++      />
++
+       {/* The film in front of a mission: bars, the line, and the control lock. */}
+       <CinematicOverlay language={language} />
+ 
+diff --git a/src/components/DialogueOverlay.tsx b/src/components/DialogueOverlay.tsx
+index 4036cec..c32dcc4 100644
+--- a/src/components/DialogueOverlay.tsx
++++ b/src/components/DialogueOverlay.tsx
+@@ -1,12 +1,10 @@
+-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+-import { ChevronLeft, ChevronRight, Phone, Radio, SkipForward, Timer, TimerOff } from 'lucide-react';
++import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import type { Language } from '../types/game';
+ import { VoicePlayer } from '../game/voices';
+ import { soundEngine } from '../game/audio';
+ import {
+   closeDialogue,
+   currentDialogue,
+-  discardDialogue,
+   markDialogueMounted,
+   subscribeDialogue,
+   type DialogueRequest,
+@@ -15,41 +13,33 @@ import { readingTime } from '../dialogue/conditions';
+ import { DialogueRunner } from '../dialogue/runner';
+ import { scriptById } from '../dialogue/missions';
+ import { speakerStyle } from '../dialogue/speakers';
+-import type { DialogueFrame } from '../dialogue/types';
++import type { DialogueFrame, SpeakerId } from '../dialogue/types';
++import {
++  deliverLine,
++  endScene,
++  sceneAuto,
++  sceneChoices,
++  scenePending,
++  setSceneControls,
++  startScene,
++} from '../phone/messages';
+ 
+ /**
+- * The dialogue box.
++ * The dialogue scene, played on Kimo's phone.
++ *
++ * The box that used to cover the play area is gone; the script, its runner, its
++ * takes and its choices are untouched. Each frame is handed to the phone as a
++ * message instead of being drawn, the world still holds still for the scene,
++ * and the answers are the replies at the bottom of the thread.
+  *
+- * It sits over the paused game, reads one frame at a time out of the runner, and
+- * hands the flags back when the scene ends. Style follows the HUD: near-black
+- * panels, a thin speaker-coloured rule, amber for anything the player can press.
++ * This component draws nothing. It is the driver: it owns the runner, the
++ * timing and the voice, and it tells the phone what arrived.
+  */
+ 
+ interface DialogueOverlayProps {
+   language: Language;
+ }
+ 
+-const UI_TEXT = {
+-  ar: {
+-    continue: 'دوس تكمل',
+-    pick: 'اختار — أو دوس الرقم',
+-    skip: 'تخطي المشهد',
+-    autoOn: 'بيمشي لوحده',
+-    autoOff: 'بيستنى منك',
+-    radio: 'راديو',
+-    phone: 'تليفون',
+-  },
+-  en: {
+-    continue: 'Tap to continue',
+-    pick: 'Choose — or press a number',
+-    skip: 'Skip scene',
+-    autoOn: 'Auto',
+-    autoOff: 'Manual',
+-    radio: 'Radio',
+-    phone: 'Phone',
+-  },
+-} as const;
+-
+ export function DialogueOverlay({ language }: DialogueOverlayProps) {
+   const request = useSyncExternalStore(subscribeDialogue, currentDialogue, currentDialogue);
+   if (!request) return null;
+@@ -65,20 +55,24 @@ export function DialogueOverlay({ language }: DialogueOverlayProps) {
+ function DialogueScene({ request, language }: { request: DialogueRequest; language: Language }) {
+   const script = useMemo(() => scriptById(request.scriptId), [request.scriptId]);
+   const [runner] = useState(() =>
+-    script
+-      ? new DialogueRunner(script, { language, context: request.context }).start()
+-      : null,
++    script ? new DialogueRunner(script, { language, context: request.context }).start() : null,
+   );
+   const [frame, setFrame] = useState<DialogueFrame | null>(() => runner?.frame() ?? null);
+-  const [revealed, setRevealed] = useState(0);
+   const [auto, setAuto] = useState(true);
+   const playerRef = useRef<VoicePlayer | null>(null);
+   const autoRef = useRef(auto);
+-  const text = UI_TEXT[language];
+-  const isRtl = language === 'ar';
++  const threadRef = useRef<string>('');
++  // A line is delivered once, even though React may run this component's
++  // effects twice while it is being checked in development.
++  const deliveredRef = useRef(new Set<string>());
+ 
+   autoRef.current = auto;
+ 
++  const playerSpeaker: SpeakerId = useMemo(() => {
++    const who = request.context?.player;
++    return who === 'abqarino' || who === 'aseela' || who === 'kimo' ? who : 'kimo';
++  }, [request.context?.player]);
++
+   const finish = useCallback(
+     (skipped: boolean) => {
+       if (!runner) return;
+@@ -95,15 +89,10 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
+ 
+   const advance = useCallback(() => {
+     if (!runner || !frame || frame.finished) return;
+-    // First tap finishes the line being typed, the second moves on.
+-    if (revealed < frame.text.length) {
+-      setRevealed(frame.text.length);
+-      return;
+-    }
+     if (frame.choices.length > 0) return;
+     runner.advance();
+     setFrame(runner.frame());
+-  }, [frame, revealed, runner]);
++  }, [frame, runner]);
+ 
+   const choose = useCallback(
+     (choiceId: string) => {
+@@ -115,40 +104,77 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
+     [runner],
+   );
+ 
+-  // The scene is on screen: tell the engine, which is holding the world paused
+-  // and waiting to know whether it has something to show.
++  const skip = useCallback(() => {
++    if (!runner) return;
++    runner.skip();
++    finish(true);
++  }, [finish, runner]);
++
++  // The phone answers with whatever the newest render's closures know.
++  const apiRef = useRef({ advance, choose, skip, setAuto });
++  apiRef.current = { advance, choose, skip, setAuto };
++
++  // The scene takes over the phone: one thread for this mission's conversation,
++  // opened the way a call would open it.
+   useEffect(() => {
++    if (!script) return;
++    threadRef.current = startScene({
++      scriptId: script.id,
++      missionId: request.missionId,
++      title: script.title,
++      place: script.place,
++      pending: script.nodes.length,
++    });
++    // The world is paused and waiting to know the scene has somewhere to play.
+     markDialogueMounted(request.scriptId);
+-  }, [request.scriptId]);
+-
+-  // If the game view is torn down under the scene (restart, character change),
+-  // drop it instead of leaving a stale scene for the next session to open.
+-  useEffect(() => () => discardDialogue(), []);
++    setSceneControls({
++      next: () => apiRef.current.advance(),
++      choose: (choiceId: string) => apiRef.current.choose(choiceId),
++      skip: () => apiRef.current.skip(),
++      setAuto: (value: boolean) => apiRef.current.setAuto(value),
++    });
++    return () => {
++      setSceneControls(null);
++      endScene();
++    };
++  }, [request.missionId, request.scriptId, script]);
+ 
+   // A scene with no script must not hold the game hostage.
+   useEffect(() => {
+     if (!runner) finish(true);
+   }, [finish, runner]);
+ 
+-  // Typewriter.
++  // Each line becomes a message the moment it comes up, and the thread keeps
++  // its count of what is still on its way.
+   useEffect(() => {
+-    if (!frame || frame.finished) return;
+-    const total = frame.text.length;
+-    setRevealed(0);
+-    if (total === 0) return;
+-    const step = Math.max(1, Math.round(total / 34));
+-    const id = window.setInterval(() => {
+-      setRevealed((current) => {
+-        const next = current + step;
+-        if (next >= total) {
+-          window.clearInterval(id);
+-          return total;
+-        }
+-        return next;
++    if (!frame) return;
++    if (frame.finished) {
++      finish(false);
++      return;
++    }
++    const key = `${frame.scriptId}:${frame.index}:${frame.echo ? 'echo' : 'line'}`;
++    if (!deliveredRef.current.has(key)) {
++      deliveredRef.current.add(key);
++      deliverLine({
++        threadId: threadRef.current,
++        who: frame.who,
++        text: { ar: frame.text },
++        via: frame.via,
++        playerSpeaker,
++        lineKey: key,
+       });
+-    }, 20);
+-    return () => window.clearInterval(id);
+-  }, [frame]);
++      soundEngine.playAction('message');
++    }
++    scenePending(Math.max(0, frame.total - frame.index - 1));
++    sceneChoices(
++      frame.choices.map((choice) => ({ id: choice.id, ar: choice.ar, en: choice.en })),
++    );
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [frame, playerSpeaker]);
++
++  useEffect(() => {
++    sceneAuto(auto);
++  }, [auto]);
+ 
+   // A recorded take plays with its line; a text-only line is held for reading.
+   useEffect(() => {
+@@ -157,16 +183,11 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
+     player.stop();
+     let cancelled = false;
+     let timer = 0;
+-    const speaker = speakerStyle(frame.who);
++    const speaker = frame.who;
+     const start = async () => {
+-      // A script that sets `hold` on the line owns the timing; otherwise the
+-      // line is held long enough to read, or as long as its take runs.
+       const hasHold = frame.hold !== undefined && frame.hold > 0;
+       let hold = hasHold ? (frame.hold as number) : readingTime(frame.text);
+-      // The line may name its own take set. Aseela's current script was
+-      // recorded as asila_###, and the speaker's own set is an older recording
+-      // that says different words.
+-      const takeSet = frame.voiceCharacter ?? speaker.voice;
++      const takeSet = frame.voiceCharacter ?? speakerStyle(speaker).voice;
+       if (frame.voice !== undefined && takeSet) {
+         const seconds = await player.play(takeSet, frame.voice, 0.9);
+         if (cancelled) return;
+@@ -185,12 +206,11 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
+       window.clearTimeout(timer);
+       player.stop();
+     };
+-    // The scene re-plans when the line changes; `auto` is read through the ref.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [frame]);
+ 
+-  // Keys: space/enter/right to move on, 1-9 to answer, and Escape stays inside
+-  // the scene so it cannot open the pause menu on top of it.
++  // Keys: space/enter move on, 1-9 answer, and Escape stays inside the scene so
++  // it cannot open the pause menu on top of it. The phone owns the pointer.
+   useEffect(() => {
+     const onKey = (event: KeyboardEvent) => {
+       if (event.key === 'Escape' || event.code === 'KeyP') {
+@@ -201,7 +221,7 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
+       if (event.key === ' ' || event.key === 'Enter' || event.key === 'ArrowLeft') {
+         event.preventDefault();
+         event.stopImmediatePropagation();
+-        advance();
++        apiRef.current.advance();
+         return;
+       }
+       if (/^[1-9]$/.test(event.key) && frame) {
+@@ -209,185 +229,13 @@ function DialogueScene({ request, language }: { request: DialogueRequest; langua
+         if (choice) {
+           event.preventDefault();
+           event.stopImmediatePropagation();
+-          choose(choice.id);
++          apiRef.current.choose(choice.id);
+         }
+       }
+     };
+     window.addEventListener('keydown', onKey, true);
+     return () => window.removeEventListener('keydown', onKey, true);
+-  }, [advance, choose, frame]);
+-
+-  // The last line ends the scene.
+-  useEffect(() => {
+-    if (frame?.finished) finish(false);
+-  }, [finish, frame?.finished]);
+-
+-  if (!frame || frame.finished) return null;
+-
+-  const speaker = speakerStyle(frame.who);
+-  const showName = !speaker.narration;
+-  const shown = frame.text.slice(0, revealed);
+-  const typing = revealed < frame.text.length;
+-  const Forward = isRtl ? ChevronLeft : ChevronRight;
+-  const progress = frame.total > 0 ? Math.min(1, (frame.index + 1) / frame.total) : 0;
+-
+-  return (
+-    <div
+-      dir={isRtl ? 'rtl' : 'ltr'}
+-      className="fixed inset-0 z-30 flex flex-col justify-end select-none"
+-      onClick={advance}
+-      role="dialog"
+-      data-dialogue={frame.scriptId}
+-      aria-label={frame.title.ar}
+-    >
+-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20" />
+-
+-      {/*
+-        A phone held upright is a supported way to play, so the box has to get
+-        out of the way of the touch controls rather than sit on top of them: the
+-        fire and jump buttons live in the bottom band of the screen, and this
+-        layer is above them, so in portrait the box used to cover them and take
+-        their taps. In portrait it now sits above that band and stops at 45vh, so
+-        the scene and the controls are both reachable. Landscape is unchanged.
+-      */}
+-      <div className="relative mx-auto w-full max-w-3xl px-2.5 pb-2.5 sm:px-5 sm:pb-5 [@media(max-height:520px)]:px-1.5 [@media(max-height:520px)]:pb-1.5 [@media(orientation:portrait)]:pb-[24vh]">
+-        <div className="max-h-[86vh] overflow-y-auto rounded-xl border border-white/12 bg-neutral-950/94 shadow-2xl backdrop-blur [@media(orientation:portrait)]:max-h-[45vh]">
+-          <div
+-            className="h-[3px] w-full"
+-            style={{ background: `linear-gradient(90deg, ${speaker.color}, transparent 85%)` }}
+-          />
+-          <div className="p-3 sm:p-4 [@media(max-height:520px)]:p-2">
+-            <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/10 pb-2 [@media(max-height:520px)]:mb-1 [@media(max-height:520px)]:pb-1">
+-              <div className="flex min-w-0 flex-col">
+-                <span className="font-arabic truncate text-[11px] font-bold text-amber-300/90">
+-                  {language === 'ar' ? frame.title.ar : frame.title.en ?? frame.title.ar}
+-                </span>
+-                {frame.place && (
+-                  <span className="font-arabic truncate text-[10px] text-neutral-500 [@media(max-height:520px)]:hidden">
+-                    {language === 'ar' ? frame.place.ar : frame.place.en ?? frame.place.ar}
+-                  </span>
+-                )}
+-              </div>
+-              <div className="flex shrink-0 items-center gap-1.5">
+-                <button
+-                  type="button"
+-                  onClick={(event) => {
+-                    event.stopPropagation();
+-                    setAuto((value) => !value);
+-                  }}
+-                  className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-semibold ${
+-                    auto
+-                      ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+-                      : 'border-white/15 bg-white/5 text-neutral-400'
+-                  }`}
+-                  title={auto ? text.autoOn : text.autoOff}
+-                >
+-                  {auto ? <Timer className="h-3 w-3" /> : <TimerOff className="h-3 w-3" />}
+-                  <span>{auto ? text.autoOn : text.autoOff}</span>
+-                </button>
+-                <button
+-                  type="button"
+-                  onClick={(event) => {
+-                    event.stopPropagation();
+-                    runner?.skip();
+-                    finish(true);
+-                  }}
+-                  className="flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10px] font-semibold text-neutral-300 hover:border-white/30 hover:text-white"
+-                  title={text.skip}
+-                >
+-                  <SkipForward className="h-3 w-3" />
+-                  <span>{text.skip}</span>
+-                </button>
+-              </div>
+-            </div>
+-
+-            {showName && (
+-              <div className="mb-2 flex items-center gap-2.5 [@media(max-height:520px)]:mb-1">
+-                {speaker.portraitUrl ? (
+-                  <img
+-                    src={speaker.portraitUrl}
+-                    alt=""
+-                    className="h-10 w-10 shrink-0 rounded-md object-cover [@media(max-height:520px)]:h-7 [@media(max-height:520px)]:w-7"
+-                    style={{ boxShadow: `0 0 0 1.5px ${speaker.color}88` }}
+-                  />
+-                ) : (
+-                  <div
+-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-sm font-bold [@media(max-height:520px)]:h-7 [@media(max-height:520px)]:w-7 [@media(max-height:520px)]:text-xs"
+-                    style={{ background: `${speaker.color}26`, color: speaker.color }}
+-                  >
+-                    {(isRtl ? speaker.name.ar : speaker.name.en ?? speaker.name.ar).slice(0, 1)}
+-                  </div>
+-                )}
+-                <div className="flex flex-wrap items-center gap-1.5">
+-                  <span className="font-arabic text-sm font-bold sm:text-base" style={{ color: speaker.color }}>
+-                    {isRtl ? speaker.name.ar : speaker.name.en ?? speaker.name.ar}
+-                  </span>
+-                  {frame.via && (
+-                    <span className="flex items-center gap-1 rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-300">
+-                      {frame.via === 'radio' ? <Radio className="h-2.5 w-2.5" /> : <Phone className="h-2.5 w-2.5" />}
+-                      {frame.via === 'radio' ? text.radio : text.phone}
+-                    </span>
+-                  )}
+-                  {frame.echo && (
+-                    <span className="rounded border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+-                      {isRtl ? 'كلامك' : 'You'}
+-                    </span>
+-                  )}
+-                </div>
+-              </div>
+-            )}
+-
+-            <p
+-              className={`font-arabic text-[15px] leading-relaxed sm:text-lg [@media(max-height:520px)]:text-[13px] [@media(max-height:520px)]:leading-snug ${
+-                speaker.narration ? 'italic text-neutral-300' : 'font-medium text-white'
+-              }`}
+-            >
+-              {shown}
+-              {typing && <span className="ms-0.5 inline-block h-4 w-[2px] animate-pulse bg-white/70 align-middle" />}
+-            </p>
+-
+-            {frame.choices.length > 0 && (
+-              <div className="mt-3 flex flex-col gap-1.5 [@media(max-height:520px)]:mt-1.5 [@media(max-height:520px)]:gap-1">
+-                {frame.choices.map((choice, index) => (
+-                  <button
+-                    key={choice.id}
+-                    type="button"
+-                    data-dialogue-choice={choice.id}
+-                    onClick={(event) => {
+-                      event.stopPropagation();
+-                      choose(choice.id);
+-                    }}
+-                    className="group flex w-full items-center gap-2.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-2 text-start transition-colors hover:border-amber-400/60 hover:bg-amber-500/15 [@media(max-height:520px)]:gap-1.5 [@media(max-height:520px)]:px-2 [@media(max-height:520px)]:py-1"
+-                  >
+-                    <span className="font-hud grid h-6 w-6 shrink-0 place-items-center rounded border border-amber-400/30 bg-amber-500/15 text-[11px] font-bold text-amber-300 [@media(max-height:520px)]:h-5 [@media(max-height:520px)]:w-5">
+-                      {index + 1}
+-                    </span>
+-                    <span className="font-arabic text-sm font-semibold leading-snug text-neutral-100 sm:text-[15px] [@media(max-height:520px)]:text-[12px]">
+-                      {language === 'ar' ? choice.ar : choice.en ?? choice.ar}
+-                    </span>
+-                    <Forward className="ms-auto h-4 w-4 shrink-0 text-neutral-500 group-hover:text-amber-300" />
+-                  </button>
+-                ))}
+-              </div>
+-            )}
++  }, [frame]);
+ 
+-            <div className="mt-2 flex items-center justify-between gap-2 [@media(max-height:520px)]:mt-1">
+-              <span className="font-arabic text-[11px] text-neutral-500">
+-                {frame.choices.length > 0 ? text.pick : text.continue}
+-              </span>
+-              <span className="font-hud text-[10px] tabular-nums text-neutral-600">
+-                {frame.index + 1}/{frame.total}
+-              </span>
+-            </div>
+-          </div>
+-          <div className="h-[2px] w-full bg-white/5">
+-            <div
+-              className="h-full transition-[width] duration-300"
+-              style={{ width: `${progress * 100}%`, background: speaker.color }}
+-            />
+-          </div>
+-        </div>
+-      </div>
+-    </div>
+-  );
++  return null;
+ }
+diff --git a/src/components/GameHud.tsx b/src/components/GameHud.tsx
+index dba3a0e..62689ee 100644
+--- a/src/components/GameHud.tsx
++++ b/src/components/GameHud.tsx
+@@ -30,6 +30,7 @@ import { CharacterProfile, HudSnapshot, Language, WeaponId } from '../types/game
+ import { STRINGS } from '../data/i18n';
+ import { MinimapCanvas } from './MinimapCanvas';
+ import { TouchControls } from './TouchControls';
++import { PhoneButton } from './GamePhone';
+ import { soundEngine } from '../game/audio';
+ import { detectControlScheme, setControlScheme } from '../game/device';
+ 
+@@ -243,8 +244,13 @@ export const GameHud: React.FC<GameHudProps> = ({
+           }}
+         />
+       )}
+-      {/* Top Row: Left Utility + Radar | Right Stats */}
+-      <div className="flex items-start justify-between gap-2.5">
++      {/* Top Row: Left Utility + Radar | Right Stats.
++          Above the reticle layer on purpose: a target's name chip is drawn at
++          the target's own screen position, and a target high on the screen used
++          to put it on top of the mission card, where the two ran into each
++          other and neither could be read. The card wins, the marker label does
++          not draw through it. */}
++      <div data-hud-top-row="1" className="relative z-10 flex items-start justify-between gap-2.5">
+         <div className="flex flex-col gap-2 pointer-events-none max-w-[62vw] sm:max-w-md">
+           {/* Well-spaced Top Utility Controls */}
+           {/* One row, two buttons. Everything that used to sit permanently in
+@@ -357,7 +363,8 @@ export const GameHud: React.FC<GameHudProps> = ({
+             <div className="flex flex-col gap-1.5 min-w-0">
+               {hud.activeMission && (
+                 <div
+-                  className={`p-2.5 rounded-lg bg-neutral-950/92 border text-white max-w-[196px] min-[700px]:max-w-[235px] ${
++                  data-mission-card="1"
++                  className={`p-2.5 rounded-lg bg-neutral-950 border text-white max-w-[196px] min-[700px]:max-w-[235px] ${
+                     hud.activeMission.isStory
+                       ? 'border-pink-400/60'
+                       : hud.activeMission.isCoop
+@@ -635,7 +642,7 @@ export const GameHud: React.FC<GameHudProps> = ({
+ 
+       {/* Precision Aiming Crosshair Reticle (On Foot, Tank & Helicopter) */}
+       {(!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli') && !hud.isWasted && (
+-        <div className="pointer-events-none fixed inset-0 z-0">
++        <div data-aim-layer="1" className="pointer-events-none fixed inset-0 z-0">
+           <div
+             className="absolute -translate-x-1/2 -translate-y-1/2"
+             style={{
+@@ -754,6 +761,16 @@ export const GameHud: React.FC<GameHudProps> = ({
+ 
+           {!showTouch && weaponSwitcher(false)}
+         </div>
++
++        {/*
++          The phone, where the dialogue box used to sit: one small control at
++          the bottom of the screen, under everything else and between the two
++          thumbs. It is not a new row in the HUD - the box that used to take
++          this band is gone, and the messages it showed live on the phone now.
++        */}
++        <div className="pointer-events-none flex justify-center pb-[max(0px,env(safe-area-inset-bottom))]">
++          <PhoneButton language={language} />
++        </div>
+       </div>
+ 
+       {/* Virtual Analog Touch Controls for Mobile & Tablet */}
+diff --git a/src/components/GamePhone.tsx b/src/components/GamePhone.tsx
+new file mode 100644
+index 0000000..2fbe081
+--- /dev/null
++++ b/src/components/GamePhone.tsx
+@@ -0,0 +1,587 @@
++import React, { useEffect, useRef, useSyncExternalStore } from 'react';
++import {
++  BatteryFull,
++  ChevronLeft,
++  ChevronRight,
++  MessageSquare,
++  Phone as PhoneIcon,
++  Radio,
++  Signal,
++  SkipForward,
++  Smartphone,
++  Target,
++  Timer,
++  TimerOff,
++  Wifi,
++  X,
++} from 'lucide-react';
++import type { Language, MissionInfo } from '../types/game';
++import { INTRO_BACKDROP_URL } from '../data/characters';
++import { soundEngine } from '../game/audio';
++import {
++  closePhone,
++  replyIsPending,
++  formatClock,
++  markThreadRead,
++  openPhone,
++  openPhoneThread,
++  phoneState,
++  pick,
++  sceneControls,
++  showPhoneHome,
++  showPhoneList,
++  subscribePhone,
++  threadMessages,
++  threadUnread,
++  unreadCount,
++  type PhoneMessage,
++  type PhoneState,
++  type PhoneThread,
++} from '../phone/messages';
++
++/**
++ * Kimo's phone, the one he carries in the game.
++ *
++ * It is where the story's lines live now: a mission's conversation, the orders
++ * the mission sends, and the answers Kimo gives back. It opens over the game
++ * and closes again, and while it is closed the play area has nothing on it but
++ * the button and its unread count.
++ *
++ * The whole panel is one device held in the hand: bezel, status bar, a home
++ * screen, a messages app and threads. Sizes are tuned for a landscape phone
++ * first (the game is landscape only), and it simply grows on a desktop.
++ */
++
++const UI = {
++  ar: {
++    phone: 'الموبايل',
++    replyShort: 'رد',
++    messages: 'الرسائل',
++    mission: 'المهمة',
++    noMessages: 'مفيش رسائل لسه',
++    noMessagesHint: 'أول ما حد يكلمك، الرسالة هتنزل هنا.',
++    kimoPhone: 'موبايل كيمو',
++    back: 'رجوع',
++    close: 'إغلاق',
++    reply: 'اختار ردك',
++    next: 'التالي',
++    skip: 'تخطي المشهد',
++    autoOn: 'بيمشي لوحده',
++    autoOff: 'بيستنى منك',
++    waiting: 'مستني ردك',
++    left: 'فاضل',
++    lines: 'سطر',
++    radio: 'راديو',
++    call: 'تليفون',
++    newBadge: 'رسائل جديدة',
++    order: 'أمر مهمة',
++    you: 'أنت',
++  },
++  en: {
++    phone: 'Phone',
++    replyShort: 'Reply',
++    messages: 'Messages',
++    mission: 'Mission',
++    noMessages: 'No messages yet',
++    noMessagesHint: 'When someone talks to you, it lands here.',
++    kimoPhone: "Kimo's phone",
++    back: 'Back',
++    close: 'Close',
++    reply: 'Pick your reply',
++    next: 'Next',
++    skip: 'Skip scene',
++    autoOn: 'Auto',
++    autoOff: 'Manual',
++    waiting: 'Waiting for you',
++    left: 'Left',
++    lines: 'lines',
++    radio: 'Radio',
++    call: 'Phone',
++    newBadge: 'new',
++    order: 'Mission order',
++    you: 'You',
++  },
++} as const;
++
++function usePhone(): PhoneState {
++  return useSyncExternalStore(subscribePhone, phoneState, phoneState);
++}
++
++/** The small control at the bottom of the screen, where the dialogue box was. */
++export function PhoneButton({ language }: { language: Language }) {
++  const state = usePhone();
++  const t = UI[language];
++  const unread = unreadCount(state);
++  const answer = replyIsPending(state);
++  const ringing = unread > 0 || answer;
++  return (
++    <button
++      type="button"
++      data-phone-button="1"
++      onClick={() => {
++        soundEngine.playAction('door');
++        if (state.open) closePhone();
++        else openPhone();
++      }}
++      className={`pointer-events-auto relative flex items-center gap-1.5 rounded-full border px-3 py-1.5 shadow-lg transition-colors cursor-pointer ${
++        ringing
++          ? 'border-amber-300/80 bg-amber-500 text-neutral-950'
++          : 'border-white/20 bg-neutral-950/85 text-neutral-200 hover:bg-neutral-900'
++      }`}
++      aria-label={t.phone}
++    >
++      {ringing && <span className="absolute inset-0 animate-ping rounded-full border border-amber-300/50" aria-hidden />}
++      <Smartphone className={`h-4 w-4 ${ringing ? 'text-neutral-950' : 'text-amber-400'}`} />
++      <span className="font-arabic text-[11px] font-bold leading-none">{answer ? t.replyShort : t.phone}</span>
++      {answer ? (
++        <span data-phone-answer="1" className="grid h-4 min-w-4 place-items-center rounded-full bg-neutral-950 px-1 font-hud text-[10px] font-bold leading-none text-amber-300">
++          !
++        </span>
++      ) : null}
++      {!answer && ringing && (
++        <span
++          data-phone-unread={unread}
++          className="grid h-4 min-w-4 place-items-center rounded-full bg-neutral-950 px-1 font-hud text-[10px] font-bold leading-none text-amber-300 tabular-nums"
++        >
++          {unread}
++        </span>
++      )}
++    </button>
++  );
++}
++
++export function GamePhone({
++  language,
++  mission,
++  cinematic,
++}: {
++  language: Language;
++  mission: MissionInfo | null;
++  cinematic: boolean;
++}) {
++  const state = usePhone();
++  const t = UI[language];
++  const isRtl = language === 'ar';
++
++  useEffect(() => {
++    if (cinematic) closePhone();
++  }, [cinematic]);
++
++  // The phone belongs to the game: Escape closes it instead of opening the
++  // pause menu on top of it.
++  useEffect(() => {
++    if (!state.open) return;
++    const onKey = (event: KeyboardEvent) => {
++      if (event.key !== 'Escape') return;
++      event.preventDefault();
++      event.stopImmediatePropagation();
++      closePhone();
++    };
++    window.addEventListener('keydown', onKey, true);
++    return () => window.removeEventListener('keydown', onKey, true);
++  }, [state.open]);
++
++  if (!state.open || cinematic) return null;
++
++  const thread = state.threadId ? state.threads.find((item) => item.id === state.threadId) ?? null : null;
++  const Back = isRtl ? ChevronRight : ChevronLeft;
++
++  return (
++    <div
++      dir={isRtl ? 'rtl' : 'ltr'}
++      data-game-phone="1"
++      className="fixed inset-0 z-40 flex items-center justify-center select-none"
++    >
++      <div className="absolute inset-0 bg-black/45" onClick={closePhone} aria-hidden data-phone-scrim="1" />
++      <div
++        className="relative rounded-[2.1rem] border border-white/15 bg-neutral-900 p-[5px] shadow-[0_28px_70px_-18px_rgba(0,0,0,0.95)]"
++        style={{ width: 'min(34vw, 322px)', height: 'min(calc(100dvh - 14px), 660px)' }}
++        onClick={(event) => event.stopPropagation()}
++      >
++        <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[1.75rem] bg-[#07070a]">
++          <StatusBar language={language} />
++          <div className="relative min-h-0 flex-1">
++            {state.screen === 'home' && (
++              <HomeScreen language={language} state={state} mission={mission} />
++            )}
++            {state.screen === 'list' && <MessageList language={language} state={state} />}
++            {state.screen === 'thread' && thread && <ThreadView language={language} state={state} thread={thread} />}
++            {state.screen === 'thread' && !thread && <MessageList language={language} state={state} />}
++          </div>
++          <div className="flex items-center justify-center pb-1.5 pt-0.5">
++            <button
++              type="button"
++              onClick={() => (state.screen === 'home' ? closePhone() : showPhoneHome())}
++              className="h-1.5 w-14 rounded-full bg-white/30 hover:bg-white/60"
++              aria-label={state.screen === 'home' ? t.close : t.back}
++            />
++          </div>
++        </div>
++        {/* The island, so the panel reads as a phone and not as a dialog. */}
++        <div className="pointer-events-none absolute left-1/2 top-[10px] h-[9px] w-[52px] -translate-x-1/2 rounded-full bg-black/85" />
++      </div>
++    </div>
++  );
++}
++
++function StatusBar({ language }: { language: Language }) {
++  const now = new Date();
++  const clock = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
++  return (
++    <div className="flex shrink-0 items-center justify-between px-4 pt-1.5 pb-1 text-white/80" dir="ltr">
++      <span className="font-hud text-[9px] font-bold tabular-nums">{clock}</span>
++      <span className="flex items-center gap-1">
++        <Signal className="h-2.5 w-2.5" />
++        <Wifi className="h-2.5 w-2.5" />
++        <BatteryFull className="h-3 w-3" />
++      </span>
++      <span className="sr-only">{language}</span>
++    </div>
++  );
++}
++
++function AppTile({
++  icon,
++  label,
++  badge,
++  hint,
++  onClick,
++}: {
++  icon: React.ReactNode;
++  label: string;
++  badge?: number;
++  hint?: string;
++  onClick: () => void;
++}) {
++  return (
++    <button
++      type="button"
++      onClick={onClick}
++      className="relative flex flex-col items-center gap-1 cursor-pointer"
++    >
++      <span className="relative grid h-11 w-11 place-items-center rounded-[0.9rem] border border-white/25 bg-gradient-to-br from-neutral-700/90 to-neutral-900 text-amber-300 shadow-lg">
++        {icon}
++        {badge ? (
++          <span className="absolute -end-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 font-hud text-[9px] font-bold leading-none text-white tabular-nums">
++            {badge}
++          </span>
++        ) : null}
++      </span>
++      <span className="font-arabic text-[9px] font-semibold text-white/90">{label}</span>
++      {hint ? <span className="font-arabic max-w-[64px] truncate text-[8px] text-white/45">{hint}</span> : null}
++    </button>
++  );
++}
++
++function HomeScreen({
++  language,
++  state,
++  mission,
++}: {
++  language: Language;
++  state: PhoneState;
++  mission: MissionInfo | null;
++}) {
++  const t = UI[language];
++  const unread = unreadCount(state);
++  const now = new Date();
++  const clock = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
++  const newestThread = state.threads[0];
++  return (
++    <div className="absolute inset-0">
++      <img src={INTRO_BACKDROP_URL} alt="" className="absolute inset-0 h-full w-full object-cover opacity-55" />
++      <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/45 to-black/85" />
++      <div className="relative flex h-full flex-col px-3 pb-2 pt-1">
++        <div className="pt-2 text-center">
++          <div className="font-hud text-[28px] font-bold leading-none text-white tabular-nums">{clock}</div>
++          <div className="font-arabic mt-1 text-[9px] text-white/60">{t.kimoPhone}</div>
++        </div>
++
++        <div className="mt-auto flex flex-col items-center gap-3">
++          <div className="grid w-full grid-cols-2 justify-items-center gap-1">
++            <AppTile
++              icon={<MessageSquare className="h-5 w-5" />}
++              label={t.messages}
++              badge={unread}
++              onClick={showPhoneList}
++            />
++            <AppTile
++              icon={<Target className="h-5 w-5" />}
++              label={t.mission}
++              hint={mission ? pick(mission.title, language) : undefined}
++              onClick={() => {
++                if (newestThread) openPhoneThread(newestThread.id);
++                else showPhoneList();
++              }}
++            />
++          </div>
++        </div>
++      </div>
++    </div>
++  );
++}
++
++function Avatar({ thread, size = 30 }: { thread: PhoneThread; size?: number }) {
++  if (thread.portraitUrl) {
++    return (
++      <img
++        src={thread.portraitUrl}
++        alt=""
++        className="shrink-0 rounded-full object-cover"
++        style={{ width: size, height: size, boxShadow: `0 0 0 1.5px ${thread.color}77` }}
++      />
++    );
++  }
++  return (
++    <span
++      className="grid shrink-0 place-items-center rounded-full"
++      style={{ width: size, height: size, background: `${thread.color}26`, color: thread.color, boxShadow: `0 0 0 1.5px ${thread.color}55` }}
++    >
++      <Target className="h-4 w-4" />
++    </span>
++  );
++}
++
++function ScreenHeader({
++  title,
++  subtitle,
++  onBack,
++  right,
++  isRtl,
++}: {
++  title: string;
++  subtitle?: string;
++  onBack: () => void;
++  right?: React.ReactNode;
++  isRtl: boolean;
++}) {
++  const Back = isRtl ? ChevronRight : ChevronLeft;
++  return (
++    <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-neutral-950/80 px-2 py-1.5">
++      <button
++        type="button"
++        onClick={onBack}
++        className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 cursor-pointer"
++      >
++        <Back className="h-3.5 w-3.5" />
++      </button>
++      <div className="min-w-0 flex-1">
++        <div className="font-arabic truncate text-[11px] font-bold text-white">{title}</div>
++        {subtitle ? <div className="font-arabic truncate text-[8px] text-neutral-400">{subtitle}</div> : null}
++      </div>
++      {right}
++    </div>
++  );
++}
++
++function MessageList({ language, state }: { language: Language; state: PhoneState }) {
++  const t = UI[language];
++  return (
++    <div className="flex h-full flex-col">
++      <ScreenHeader title={t.messages} onBack={showPhoneHome} isRtl={language === 'ar'} />
++      <div className="min-h-0 flex-1 overflow-y-auto">
++        {state.threads.length === 0 && (
++          <div className="flex h-full flex-col items-center justify-center gap-1 px-5 text-center">
++            <MessageSquare className="h-6 w-6 text-neutral-600" />
++            <div className="font-arabic text-[11px] font-bold text-neutral-300">{t.noMessages}</div>
++            <div className="font-arabic text-[9px] leading-relaxed text-neutral-500">{t.noMessagesHint}</div>
++          </div>
++        )}
++        {state.threads.map((thread) => {
++          const messages = threadMessages(thread.id);
++          const last = messages[messages.length - 1];
++          const unread = threadUnread(state, thread.id);
++          return (
++            <button
++              key={thread.id}
++              type="button"
++              data-thread-row={thread.id}
++              onClick={() => openPhoneThread(thread.id)}
++              className="flex w-full items-center gap-2 border-b border-white/5 px-2.5 py-2 text-start hover:bg-white/5 cursor-pointer"
++            >
++              <Avatar thread={thread} />
++              <div className="min-w-0 flex-1">
++                <div className="flex items-center justify-between gap-1">
++                  <span className="font-arabic truncate text-[10.5px] font-bold text-white">
++                    {pick(thread.title, language)}
++                  </span>
++                  <span className="font-hud shrink-0 text-[8px] text-neutral-500 tabular-nums">
++                    {last ? formatClock(last.at, language) : ''}
++                  </span>
++                </div>
++                <div className="flex items-center justify-between gap-1">
++                  <span className="font-arabic truncate text-[9px] text-neutral-400">
++                    {last ? (last.kind === 'system' ? pick(last.text, language) : pick(last.text, language)) : ''}
++                  </span>
++                  {unread > 0 && (
++                    <span className="grid h-3.5 min-w-3.5 shrink-0 place-items-center rounded-full bg-rose-500 px-1 font-hud text-[8px] font-bold leading-none text-white tabular-nums">
++                      {unread}
++                    </span>
++                  )}
++                </div>
++              </div>
++            </button>
++          );
++        })}
++      </div>
++    </div>
++  );
++}
++
++function Bubble({ message, language }: { message: PhoneMessage; language: Language }) {
++  const t = UI[language];
++  if (message.kind === 'system') {
++    return (
++      <div className="my-1 flex justify-center px-2">
++        <span className="font-arabic rounded-md bg-white/5 px-2 py-1 text-center text-[8.5px] italic leading-snug text-neutral-400">
++          {pick(message.text, language)}
++        </span>
++      </div>
++    );
++  }
++  const outgoing = message.kind === 'out';
++  return (
++    <div className={`flex w-full ${outgoing ? 'justify-end' : 'justify-start'}`}>
++      <div
++        data-message-kind={message.kind}
++        className={`max-w-[86%] rounded-2xl px-2 py-1.5 shadow-sm ${
++          outgoing
++            ? 'rounded-se-sm bg-amber-500 text-neutral-950'
++            : 'rounded-ss-sm border border-white/10 bg-neutral-800/90 text-white'
++        }`}
++      >
++        {!outgoing && (
++          <div className="mb-0.5 flex items-center gap-1">
++            <span className="font-arabic text-[8.5px] font-bold" style={{ color: message.color }}>
++              {pick(message.name, language)}
++            </span>
++            {message.via && (
++              <span className="flex items-center gap-0.5 rounded bg-white/10 px-1 text-[7px] font-semibold text-neutral-300">
++                {message.via === 'radio' ? <Radio className="h-2 w-2" /> : <PhoneIcon className="h-2 w-2" />}
++                {message.via === 'radio' ? t.radio : t.call}
++              </span>
++            )}
++          </div>
++        )}
++        <div className={`font-arabic text-[11px] leading-relaxed ${outgoing ? 'font-semibold' : 'font-medium'}`}>
++          {pick(message.text, language)}
++        </div>
++        <div
++          className={`mt-0.5 flex items-center justify-end gap-1 font-hud text-[7.5px] tabular-nums ${
++            outgoing ? 'text-neutral-900/60' : 'text-neutral-500'
++          }`}
++        >
++          {outgoing && <span className="font-arabic">{t.you}</span>}
++          {formatClock(message.at, language)}
++        </div>
++      </div>
++    </div>
++  );
++}
++
++function ThreadView({ language, state, thread }: { language: Language; state: PhoneState; thread: PhoneThread }) {
++  const t = UI[language];
++  const messages = threadMessages(thread.id);
++  const scene = state.scene && state.scene.threadId === thread.id ? state.scene : null;
++  const controls = sceneControls();
++  const scroller = useRef<HTMLDivElement | null>(null);
++
++  useEffect(() => {
++    const el = scroller.current;
++    if (el) el.scrollTop = el.scrollHeight;
++  }, [messages.length, scene?.choices.length]);
++
++  useEffect(() => {
++    markThreadRead(thread.id);
++  }, [thread.id, messages.length]);
++
++  return (
++    <div className="flex h-full flex-col">
++      <ScreenHeader
++        title={pick(thread.title, language)}
++        subtitle={thread.subtitle ? pick(thread.subtitle, language) : undefined}
++        onBack={showPhoneList}
++        isRtl={language === 'ar'}
++        right={
++          scene ? (
++            <button
++              type="button"
++              onClick={() => {
++                controls?.skip();
++              }}
++              className="flex shrink-0 items-center gap-1 rounded-md border border-white/15 bg-white/5 px-1.5 py-1 text-[8px] font-semibold text-neutral-300 hover:text-white cursor-pointer"
++              title={t.skip}
++            >
++              <SkipForward className="h-2.5 w-2.5" />
++              <span className="font-arabic">{t.skip}</span>
++            </button>
++          ) : null
++        }
++      />
++
++      <div ref={scroller} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 py-2" data-thread-scroll>
++        {messages.length === 0 && (
++          <div className="font-arabic pt-6 text-center text-[9px] text-neutral-500">{t.noMessages}</div>
++        )}
++        {messages.map((message) => (
++          <Bubble key={message.id} message={message} language={language} />
++        ))}
++      </div>
++
++      {scene && (
++        <div className="shrink-0 border-t border-white/10 bg-neutral-950/85 px-2 py-1.5" data-scene-footer>
++          {scene.choices.length > 0 ? (
++            <div className="flex flex-col gap-1">
++              <span className="font-arabic text-[8px] font-semibold text-amber-300/90">{t.reply}</span>
++              {scene.choices.map((choice, index) => (
++                <button
++                  key={choice.id}
++                  type="button"
++                  data-reply-choice={choice.id}
++                  onClick={() => {
++                    soundEngine.playAction('door');
++                    controls?.choose(choice.id);
++                  }}
++                  className="font-arabic flex w-full items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-start text-[10px] font-semibold text-amber-100 hover:bg-amber-500/20 cursor-pointer"
++                >
++                  <span className="font-hud grid h-4 w-4 shrink-0 place-items-center rounded bg-amber-500/25 text-[8px] font-bold text-amber-200">
++                    {index + 1}
++                  </span>
++                  <span className="leading-snug">{language === 'ar' ? choice.ar : choice.en ?? choice.ar}</span>
++                </button>
++              ))}
++            </div>
++          ) : (
++            <div className="flex items-center gap-1">
++              <button
++                type="button"
++                onClick={() => controls?.next()}
++                className="font-arabic flex flex-1 items-center justify-center gap-1 rounded-md border border-white/15 bg-white/5 py-1 text-[9px] font-bold text-neutral-200 hover:bg-white/10 cursor-pointer"
++              >
++                {t.next}
++                {language === 'ar' ? <ChevronLeft className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
++              </button>
++              <button
++                type="button"
++                onClick={() => controls?.setAuto(!scene.auto)}
++                className={`font-arabic flex items-center gap-1 rounded-md border px-1.5 py-1 text-[8.5px] font-semibold cursor-pointer ${
++                  scene.auto
++                    ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
++                    : 'border-white/15 bg-white/5 text-neutral-400'
++                }`}
++              >
++                {scene.auto ? <Timer className="h-2.5 w-2.5" /> : <TimerOff className="h-2.5 w-2.5" />}
++                {scene.auto ? t.autoOn : t.autoOff}
++              </button>
++              {scene.pending > 0 && (
++                <span className="font-hud shrink-0 text-[8px] text-neutral-500 tabular-nums" data-scene-pending>
++                  {scene.pending} {t.lines}
++                </span>
++              )}
++            </div>
++          )}
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/src/game/audio.ts b/src/game/audio.ts
+index 8a35d54..26e086f 100644
+--- a/src/game/audio.ts
++++ b/src/game/audio.ts
+@@ -461,7 +461,7 @@ class SoundEngine {
+     }
+   }
+ 
+-  public playAction(kind: 'pickup' | 'mission' | 'crash' | 'repair' | 'door') {
++  public playAction(kind: 'pickup' | 'mission' | 'crash' | 'repair' | 'door' | 'message') {
+     const ctx = this.ensureContext();
+     if (!ctx || !this.masterGain) return;
+     const now = ctx.currentTime;
+@@ -480,6 +480,11 @@ class SoundEngine {
+       this.triggerSnare(ctx, this.masterGain, now, 0.08);
+     } else if (kind === 'door') {
+       this.triggerPluck(ctx, this.masterGain, now, 190, 'triangle', 0.08, 0.07, 700);
++    } else if (kind === 'message') {
++      // Two short notes, the second a step up: a phone on a table, not a chime
++      // over the game. Quiet enough to hear while driving.
++      this.triggerPluck(ctx, this.masterGain, now, 987.77, 'sine', 0.09, 0.07, 2200);
++      this.triggerPluck(ctx, this.masterGain, now + 0.11, 1318.51, 'sine', 0.075, 0.09, 2400);
+     }
+   }
+ }
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 121edc1..3dab382 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -187,6 +187,7 @@ import {
+   type CampaignWitnessState,
+ } from '../data/campaignMission';
+ import {
++  MISSION_PREREQUISITE,
+   dialogueForMission,
+   missionIsUnlocked,
+   registerDialogueScript,
+@@ -200,6 +201,7 @@ import {
+   openDialogue,
+   type DialogueResult,
+ } from '../dialogue/bridge';
++import { deliverMissionOrder } from '../phone/messages';
+ import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
+ import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
+ import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
+@@ -5684,6 +5686,23 @@ export class KtaGameEngine {
+     return { x: this.playerX, y: this.playerY, z: this.playerZ };
+   }
+ 
++  /**
++   * Dev only: start a mission by id, for a frame test.
++   *
++   * A headless run cannot walk to a mission ring and press interact, and the
++   * film in front of a mission would eat the frames. This skips both and is
++   * reachable only behind `import.meta.env.DEV`, so it is not in the shipped
++   * bundle.
++   */
++  public debugStartMission(id: string): boolean {
++    if (!this.city) return false;
++    const needed = MISSION_PREREQUISITE[id];
++    if (needed && !this.completedMissionIds.includes(needed)) this.completedMissionIds.push(needed);
++    this.filmBypass = id;
++    this.startMission(id);
++    return true;
++  }
++
+   /**
+    * Dev-only: what the vehicle body under the player is doing right now.
+    * Also reachable behind `import.meta.env.DEV` in App.tsx, next to the
+@@ -5876,7 +5895,7 @@ export class KtaGameEngine {
+       this.activeMission.total = 1;
+       this.activeMission.timeLeft = fight.hold.seconds;
+       const banner = fight.startBanner;
+-      if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
++      if (banner) this.sendMissionLine(banner);
+       this.emitHud();
+       return;
+     }
+@@ -5889,7 +5908,7 @@ export class KtaGameEngine {
+       this.activeMission.total = 1;
+       this.activeMission.timeLeft = fight.timeLimit ?? 0;
+       const banner = fight.startBanner;
+-      if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
++      if (banner) this.sendMissionLine(banner);
+       this.emitHud();
+       return;
+     }
+@@ -5914,7 +5933,7 @@ export class KtaGameEngine {
+     this.activeMission.total = fight.hostiles.count;
+     this.activeMission.timeLeft = fight.timeLimit ?? 0;
+     const banner = fight.startBanner;
+-    if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
++    if (banner) this.sendMissionLine(banner);
+     this.emitHud();
+   }
+ 
+@@ -5980,7 +5999,7 @@ export class KtaGameEngine {
+     }
+ 
+     const banner = fight.startBanner;
+-    if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
++    if (banner) this.sendMissionLine(banner);
+     this.emitHud();
+   }
+ 
+@@ -6155,6 +6174,10 @@ export class KtaGameEngine {
+   /** [dialogue-hook] The player is done reading: run the fight the choices chose. */
+   private finishMissionDialogue(result: DialogueResult) {
+     this.setScenePaused(false);
++    // The scene is over and the world runs again: write what it said. A paused
++    // world does not tick, so the mission clock's autosave cannot reach the
++    // lines that arrived while it was held still.
++    this.triggerAutoSave();
+     const mission = this.dialogueMission;
+     this.dialogueMission = null;
+     if (!this.activeMission) return;
+@@ -6863,6 +6886,45 @@ export class KtaGameEngine {
+     this.emitHud();
+   }
+ 
++  /**
++   * The mission's order, as a message on Kimo's phone.
++   *
++   * A mission says what it wants once, and says it again when it moves to its
++   * next stage; that is the same text the HUD card shows, sent by the mission
++   * itself rather than by a character. Keyed on the text, so the many HUD
++   * emits a mission causes while it runs do not turn into a stream of
++   * identical messages.
++   */
++  private phoneOrderKey = '';
++
++  private sendMissionOrderToPhone() {
++    const mission = this.activeMission;
++    if (!mission) {
++      this.phoneOrderKey = '';
++      return;
++    }
++    const key = `${mission.id}:${mission.objective.ar}`;
++    if (key === this.phoneOrderKey) return;
++    this.phoneOrderKey = key;
++    deliverMissionOrder({
++      missionId: mission.id,
++      title: mission.title,
++      text: mission.objective,
++    });
++  }
++
++  /**
++   * A line the mission says, sent to the phone instead of the centre of the
++   * screen. Mission 8's "three men, and they know the café" is part of the
++   * mission, not a notice about the world, and the play area stays clear for
++   * everything that belongs to the story.
++   */
++  private sendMissionLine(text: { ar: string; en: string }) {
++    const mission = this.activeMission;
++    if (!mission) return;
++    deliverMissionOrder({ missionId: mission.id, title: mission.title, text });
++  }
++
+   private showBanner(text: string, tone: NonNullable<HudSnapshot['bannerMessage']>['tone'], sec = 3) {
+     this.bannerMessage = { text, tone };
+     this.bannerTimer = sec;
+@@ -9597,6 +9659,7 @@ export class KtaGameEngine {
+     // The world is built in slices now, so a HUD emit can arrive before the
+     // city exists. Nothing to show yet; buildWorld emits when it is done.
+     if (!this.city) return;
++    this.sendMissionOrderToPhone();
+     const px = this.getPlayerPosX();
+     const pz = this.getPlayerPosZ();
+ 
+diff --git a/src/game/saveSystem.ts b/src/game/saveSystem.ts
+index 5b2b7cf..252f79d 100644
+--- a/src/game/saveSystem.ts
++++ b/src/game/saveSystem.ts
+@@ -58,6 +58,12 @@ export function loadGameSave(): SavedGameState | null {
+       playerX: typeof parsed.playerX === 'number' ? parsed.playerX : -28,
+       playerZ: typeof parsed.playerZ === 'number' ? parsed.playerZ : -48,
+       activeMissionId: typeof parsed.activeMissionId === 'string' ? parsed.activeMissionId : null,
++      // The phone travels with the save: a player who reloads mid-mission gets
++      // his threads back, read state and all.
++      phone:
++        parsed.phone && Array.isArray(parsed.phone.threads) && Array.isArray(parsed.phone.messages)
++          ? parsed.phone
++          : undefined,
+       stats: {
+         missionsDone: parsed.stats?.missionsDone ?? 0,
+         carsDriven: parsed.stats?.carsDriven ?? 0,
+diff --git a/src/phone/messages.ts b/src/phone/messages.ts
+new file mode 100644
+index 0000000..244ba4f
+--- /dev/null
++++ b/src/phone/messages.ts
+@@ -0,0 +1,428 @@
++/**
++ * Kimo's phone: the messages that arrive in it, and which screen it is on.
++ *
++ * The phone is where a line is shown now. The dialogue layer still walks its
++ * script with the same runner and the same takes; it hands each line here
++ * instead of drawing a box over the play area. The engine hands the mission's
++ * own orders here too.
++ *
++ * Nothing in this file knows about three.js or React. The overlay writes, the
++ * phone reads, and both go through the same tiny store so the badge, the list
++ * and the open thread can never disagree about what has arrived.
++ */
++
++import type { Language } from '../types/game';
++import type { LocalizedText, SpeakerId } from '../dialogue/types';
++import { speakerStyle } from '../dialogue/speakers';
++
++export type PhoneScreen = 'home' | 'list' | 'thread';
++
++/** Who a line came from: a speaker in the cast, or the mission itself. */
++export type PhoneSenderId = SpeakerId | 'mission' | 'unknown';
++
++export interface PhoneMessage {
++  id: string;
++  threadId: string;
++  /** `in` from someone else, `out` from Kimo, `system` for narration. */
++  kind: 'in' | 'out' | 'system';
++  senderId: PhoneSenderId;
++  name: LocalizedText;
++  color: string;
++  portraitUrl?: string;
++  text: LocalizedText;
++  at: number;
++  via?: 'phone' | 'radio';
++  read: boolean;
++  /**
++   * The script line this message is, `scriptId:index`. A mission that restarts
++   * after a reload plays its opening scene again, and the thread is the record
++   * of the conversation, not a second copy of it.
++   */
++  lineKey?: string;
++}
++
++export interface PhoneThread {
++  id: string;
++  title: LocalizedText;
++  subtitle?: LocalizedText;
++  color: string;
++  portraitUrl?: string;
++  missionId?: string;
++  scriptId?: string;
++  updatedAt: number;
++}
++
++export interface PhoneChoice {
++  id: string;
++  ar: string;
++  en?: string;
++}
++
++export interface PhoneScene {
++  threadId: string;
++  scriptId: string;
++  missionId?: string;
++  title: LocalizedText;
++  place?: LocalizedText;
++  /** Lines still to arrive, for the thread's own progress line. */
++  pending: number;
++  /** Answers on offer right now; the scene waits until one is picked. */
++  choices: PhoneChoice[];
++  /** The scene moves on by itself. */
++  auto: boolean;
++}
++
++export interface PhoneState {
++  threads: PhoneThread[];
++  messages: PhoneMessage[];
++  scene: PhoneScene | null;
++  open: boolean;
++  screen: PhoneScreen;
++  threadId: string | null;
++  /** Bumped on every change so React can tell one snapshot from the next. */
++  rev: number;
++}
++
++/** What the open thread can ask the scene to do. Set by the dialogue driver. */
++export interface SceneControls {
++  next: () => void;
++  choose: (choiceId: string) => void;
++  skip: () => void;
++  setAuto: (auto: boolean) => void;
++}
++
++const UNKNOWN: LocalizedText = { ar: 'رقم غير معروف', en: 'Unknown number' };
++const MISSION: LocalizedText = { ar: 'المهمة', en: 'The mission' };
++
++let state: PhoneState = {
++  threads: [],
++  messages: [],
++  scene: null,
++  open: false,
++  screen: 'home',
++  threadId: null,
++  rev: 0,
++};
++
++const listeners = new Set<() => void>();
++let controls: SceneControls | null = null;
++let counter = 0;
++
++function commit(next: Partial<PhoneState>) {
++  state = { ...state, ...next, rev: state.rev + 1 };
++  listeners.forEach((listener) => listener());
++}
++
++export function subscribePhone(listener: () => void): () => void {
++  listeners.add(listener);
++  return () => {
++    listeners.delete(listener);
++  };
++}
++
++export function phoneState(): PhoneState {
++  return state;
++}
++
++/** Kept outside the snapshot: functions do not belong in render state. */
++export function setSceneControls(next: SceneControls | null): void {
++  controls = next;
++}
++
++export function sceneControls(): SceneControls | null {
++  return controls;
++}
++
++export function messageId(): string {
++  counter += 1;
++  return `msg-${Date.now().toString(36)}-${counter}`;
++}
++
++/** The thread a mission's scene and its orders share. */
++export function missionThreadId(missionId: string): string {
++  return `mission:${missionId}`;
++}
++
++export function sceneThreadId(scriptId: string, missionId?: string): string {
++  return missionId ? missionThreadId(missionId) : `scene:${scriptId}`;
++}
++
++function ensureThread(thread: Omit<PhoneThread, 'updatedAt'>): PhoneThread {
++  const found = state.threads.find((t) => t.id === thread.id);
++  if (found) return found;
++  const created: PhoneThread = { ...thread, updatedAt: Date.now() };
++  commit({ threads: [created, ...state.threads] });
++  return created;
++}
++
++function pushMessage(message: PhoneMessage) {
++  const thread = state.threads.find((t) => t.id === message.threadId);
++  const threads = thread
++    ? [{ ...thread, updatedAt: message.at }, ...state.threads.filter((t) => t.id !== thread.id)]
++    : state.threads;
++  // A thread on screen is read as it arrives; anything else waits for the badge.
++  const seen = state.open && state.screen === 'thread' && state.threadId === message.threadId;
++  commit({
++    messages: [...state.messages, seen ? { ...message, read: true } : message],
++    threads,
++  });
++  if (seen) markThreadRead(message.threadId);
++}
++
++/** Style for a speaker id, with a home for anyone who is not in the cast. */
++function senderStyle(senderId: PhoneSenderId): { name: LocalizedText; color: string; portraitUrl?: string } {
++  if (senderId === 'mission') return { name: MISSION, color: '#f59e0b' };
++  if (senderId === 'unknown') return { name: UNKNOWN, color: '#a3a3a3' };
++  const style = speakerStyle(senderId);
++  if (!style || style.id === 'scene') return { name: UNKNOWN, color: '#a3a3a3' };
++  return { name: style.name, color: style.color, portraitUrl: style.portraitUrl };
++}
++
++/** A line of a scene, arriving on the phone. */
++export function deliverLine(input: {
++  threadId: string;
++  who: SpeakerId;
++  text: LocalizedText;
++  via?: 'phone' | 'radio';
++  playerSpeaker: SpeakerId;
++  lineKey?: string;
++}): void {
++  if (input.lineKey && state.messages.some((m) => m.threadId === input.threadId && m.lineKey === input.lineKey)) {
++    return;
++  }
++  const narration = input.who === 'scene';
++  const outgoing = input.who === input.playerSpeaker;
++  const senderId: PhoneSenderId = narration ? 'mission' : input.who;
++  const style = senderStyle(senderId);
++  pushMessage({
++    id: messageId(),
++    threadId: input.threadId,
++    kind: narration ? 'system' : outgoing ? 'out' : 'in',
++    senderId,
++    name: style.name,
++    color: style.color,
++    portraitUrl: style.portraitUrl,
++    text: input.text,
++    at: Date.now(),
++    via: narration ? undefined : input.via,
++    read: false,
++    lineKey: input.lineKey,
++  });
++}
++
++/** A mission's order, from the mission itself. */
++export function deliverMissionOrder(input: {
++  missionId: string;
++  title: LocalizedText;
++  text: LocalizedText;
++  subtitle?: LocalizedText;
++}): void {
++  const threadId = missionThreadId(input.missionId);
++  ensureThread({
++    id: threadId,
++    title: input.title,
++    subtitle: input.subtitle,
++    color: '#f59e0b',
++    missionId: input.missionId,
++  });
++  pushMessage({
++    id: messageId(),
++    threadId,
++    kind: 'in',
++    senderId: 'mission',
++    name: MISSION,
++    color: '#f59e0b',
++    text: input.text,
++    at: Date.now(),
++    read: false,
++    // The same order for the same mission is one message, even when the
++    // mission is replayed after a reload.
++    lineKey: `order:${input.missionId}:${input.text.ar}`,
++  });
++}
++
++/** Open a thread for a scene that is starting, and make it the live one. */
++export function startScene(input: {
++  scriptId: string;
++  missionId?: string;
++  title: LocalizedText;
++  place?: LocalizedText;
++  pending: number;
++}): string {
++  const threadId = sceneThreadId(input.scriptId, input.missionId);
++  ensureThread({
++    id: threadId,
++    title: input.title,
++    subtitle: input.place,
++    color: '#f59e0b',
++    missionId: input.missionId,
++    scriptId: input.scriptId,
++  });
++  commit({
++    scene: {
++      threadId,
++      scriptId: input.scriptId,
++      missionId: input.missionId,
++      title: input.title,
++      place: input.place,
++      pending: input.pending,
++      choices: [],
++      auto: true,
++    },
++  });
++  // A scene plays over a paused world: the phone is the only thing to look at,
++  // so it comes up on its own the way a call would.
++  openPhoneThread(threadId);
++  return threadId;
++}
++
++export function scenePending(pending: number): void {
++  if (!state.scene) return;
++  commit({ scene: { ...state.scene, pending: Math.max(0, pending) } });
++}
++
++export function sceneChoices(choices: PhoneChoice[]): void {
++  if (!state.scene) return;
++  commit({ scene: { ...state.scene, choices } });
++  if (choices.length > 0) openPhoneThread(state.scene.threadId);
++}
++
++export function sceneAuto(auto: boolean): void {
++  if (!state.scene) return;
++  commit({ scene: { ...state.scene, auto } });
++}
++
++export function endScene(): void {
++  if (!state.scene) return;
++  commit({ scene: null });
++}
++
++/**
++ * Open the phone, by hand, from the pill.
++ *
++ * It always opens: a tap is never swallowed because there happens to be
++ * nothing new. Where it opens is the one useful thing on it - the story if one
++ * is running (a scene that is waiting for an answer especially), otherwise the
++ * conversation the newest unread message came from, otherwise the home screen.
++ */
++export function openPhone(): void {
++  if (state.open) return;
++  if (state.scene) {
++    openPhoneThread(state.scene.threadId);
++    return;
++  }
++  const waiting = [...state.messages].reverse().find((message) => !message.read && message.kind !== 'out');
++  if (waiting) {
++    openPhoneThread(waiting.threadId);
++    return;
++  }
++  commit({ open: true, screen: 'home', threadId: null });
++}
++
++export function openPhoneThread(threadId: string): void {
++  commit({ open: true, screen: 'thread', threadId });
++  markThreadRead(threadId);
++}
++
++export function showPhoneHome(): void {
++  commit({ screen: 'home', threadId: null });
++}
++
++export function showPhoneList(): void {
++  commit({ screen: 'list', threadId: null });
++}
++
++export function closePhone(): void {
++  if (!state.open) return;
++  // A scene waiting for an answer is the one thing the phone cannot be shut
++  // on: the world is held still behind it, and the answers are on this screen.
++  if (state.scene && state.scene.choices.length > 0) return;
++  commit({ open: false });
++}
++
++/** True while the running scene is waiting for Kimo to pick an answer. */
++export function replyIsPending(current: PhoneState): boolean {
++  return Boolean(current.scene && current.scene.choices.length > 0);
++}
++
++export function markThreadRead(threadId: string): void {
++  let changed = false;
++  const messages = state.messages.map((message) => {
++    if (message.threadId !== threadId || message.read) return message;
++    changed = true;
++    return { ...message, read: true };
++  });
++  if (changed) commit({ messages });
++}
++
++export function threadMessages(threadId: string): PhoneMessage[] {
++  return state.messages.filter((message) => message.threadId === threadId);
++}
++
++export function threadUnread(current: PhoneState, threadId: string): number {
++  return current.messages.filter((m) => m.threadId === threadId && !m.read && m.kind !== 'out').length;
++}
++
++export function unreadCount(current: PhoneState): number {
++  return current.messages.filter((m) => !m.read && m.kind !== 'out').length;
++}
++
++export function lastMessage(threadId: string): PhoneMessage | undefined {
++  const list = threadMessages(threadId);
++  return list[list.length - 1];
++}
++
++export function formatClock(at: number, language: Language): string {
++  const date = new Date(at);
++  const hours = date.getHours().toString().padStart(2, '0');
++  const minutes = date.getMinutes().toString().padStart(2, '0');
++  return language === 'ar' ? `${hours}:${minutes}` : `${hours}:${minutes}`;
++}
++
++export function pick(text: LocalizedText, language: Language): string {
++  return language === 'en' && text.en ? text.en : text.ar;
++}
++
++/** What the save carries: the threads and the messages in them. */
++export interface PhoneSnapshot {
++  threads: PhoneThread[];
++  messages: PhoneMessage[];
++  /** How many messages are kept when the phone is written to a save. */
++  kept?: number;
++}
++
++/** The phone as it stands, ready to be stored next to the mission state. */
++export function phoneSnapshot(limit = 240): PhoneSnapshot {
++  // A long run can pile up a lot of lines; the newest ones are the ones a
++  // player comes back for. The thread list is small and stays whole.
++  const messages = state.messages.length > limit ? state.messages.slice(-limit) : state.messages;
++  return {
++    threads: state.threads.map((thread) => ({ ...thread })),
++    messages: messages.map((message) => ({ ...message })),
++    kept: limit,
++  };
++}
++
++/** Put a saved phone back, with nothing open and no scene running. */
++export function restorePhone(snapshot?: PhoneSnapshot | null): void {
++  const threads = Array.isArray(snapshot?.threads) ? snapshot!.threads : [];
++  const messages = Array.isArray(snapshot?.messages) ? snapshot!.messages : [];
++  controls = null;
++  state = {
++    threads: threads.map((thread) => ({ ...thread })),
++    messages: messages.map((message) => ({ ...message })),
++    scene: null,
++    open: false,
++    screen: 'home',
++    threadId: null,
++    rev: state.rev + 1,
++  };
++  listeners.forEach((listener) => listener());
++}
++
++/** The phone a run starts with: nothing has arrived yet. */
++export function resetPhone(): void {
++  controls = null;
++  state = { threads: [], messages: [], scene: null, open: false, screen: 'home', threadId: null, rev: state.rev + 1 };
++  listeners.forEach((listener) => listener());
++}
+diff --git a/src/types/game.ts b/src/types/game.ts
+index aec4e07..9fd95e3 100644
+--- a/src/types/game.ts
++++ b/src/types/game.ts
+@@ -1,3 +1,5 @@
++import type { PhoneSnapshot } from '../phone/messages';
++
+ export type Language = 'ar' | 'en';
+ 
+ export type TimeOfDay = 'sunset' | 'day' | 'night';
+@@ -232,5 +234,7 @@ export interface SavedGameState {
+   activeMissionTimeLeft?: number;
+   /** Checkpoints already reached, which is what the progress counts. */
+   activeMissionCheckpointsDone?: number;
++  /** The phone: its threads and the messages in them, so a reload keeps them. */
++  phone?: PhoneSnapshot;
+   savedAt: number;
+ }
