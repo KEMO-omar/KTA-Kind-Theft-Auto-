@@ -1,0 +1,55 @@
+name: apply-takeset-fix
+
+# One-shot: applies the patch at the root of this branch onto the CURRENT main
+# and pushes the result to main as a single commit. Re-reads origin/main at run
+# time, so it still lands cleanly if main moved since the branch was cut.
+
+on:
+  push:
+    branches: [takeset-fix]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patch onto current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no .patch file at the root of this branch" >&2
+            exit 1
+          fi
+          mkdir -p /tmp/patches
+          for f in "${files[@]}"; do cp "$f" /tmp/patches/; done
+          git fetch origin main
+          echo "main is at $(git rev-parse origin/main)"
+          git checkout -B build origin/main
+          for f in /tmp/patches/*.patch; do
+            echo "--- dry run: $f ---"
+            patch -p1 --dry-run < "$f"
+            echo "--- applying: $f ---"
+            patch -p1 < "$f"
+          done
+
+      - name: Commit the result to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "KTA publish"
+          git config user.email "publish@users.noreply.github.com"
+          git add -A
+          git commit -m "Voices: the dialogue bridge keeps each line's take set, so Aseela's new subtitles play her new recording"
+          git log --oneline -2
+          git diff --stat HEAD~1 HEAD
+          git push origin HEAD:main
