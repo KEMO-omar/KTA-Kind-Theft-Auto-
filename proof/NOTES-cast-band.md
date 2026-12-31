@@ -77,3 +77,25 @@ Do not read the absence as "the shadow is weak": nothing has been measured about
 its strength yet. `proof/ingame_shadow2.mjs` is written to shoot the on/off pair
 once the blob can be found by name - it hides every match, shoots again, and
 restores them.
+
+## Item 3, second pass: where the blob search stands
+
+- Walking up from `kta.heroCharacter.root` reaches the real Scene (`top === kta.scene`,
+  1516 children), so the earlier traverse was in the right tree. No object matching
+  `/shadow|blob/i` exists anywhere in it.
+- The reason for the hero is now known: the player's model is **kimo**, and `kimo` is
+  not in `CAST_ATLAS` (src/game/characterDetail.ts), so `decorateCast` returns on its
+  first line for the player. That is deliberate - kimo is handled by another agent -
+  but it means the player is not a valid subject for checking the contact shadow.
+- Of the 12 street NPCs, 0 carry a `cast-contact-shadow` child. The one inspected in
+  detail is a Quaternius ped (`Root_Scene` / `CharacterArmature`), not a cast model, so
+  for that one the early return is correct.
+
+## Next: the one number that settles it
+
+Print each `npcModels[i]`'s model id and whether it has a blob child. If every street
+NPC is a ped, nothing is wrong and the shadow needs a cast character in frame - the
+vendor (shopowner) is one, but his feet are behind a counter, so the better subject is
+a mission character or a cast look spawned on the street. If a cast-model NPC is on the
+street without a blob, that is the finish pass not reaching the game, and it is a bug
+worth more than the shadow itself.
