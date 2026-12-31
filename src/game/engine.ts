@@ -8659,6 +8659,32 @@ export class KtaGameEngine {
       }
     }
 
+    // Where the next thing to do is. The mission ring is a flat 2.5 m decal on
+    // the road: from the spawn point it sits in the top strip of a phone
+    // screen, under the HUD row, and the minimap is 88 px. This is the line
+    // that says which way to walk. Bearing is relative to where the camera is
+    // looking, so the arrow turns with the view instead of pointing at a
+    // compass direction.
+    let nextSpot: HudSnapshot['nextSpot'] = null;
+    if (!this.activeMission && this.city) {
+      let best: { m: (typeof this.city.missionSpots)[number]; d: number } | null = null;
+      for (const m of this.city.missionSpots) {
+        if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+        const d = Math.hypot(m.x - px, m.z - pz);
+        if (!best || d < best.d) best = { m, d };
+      }
+      if (best) {
+        let bearing = Math.atan2(best.m.x - px, best.m.z - pz) - (this.cameraOrbitYaw + Math.PI);
+        while (bearing > Math.PI) bearing -= Math.PI * 2;
+        while (bearing < -Math.PI) bearing += Math.PI * 2;
+        nextSpot = {
+          title: this.language === 'ar' ? best.m.title.ar : best.m.title.en,
+          distance: best.d,
+          bearing,
+        };
+      }
+    }
+
     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
     if (!this.activeMission) {
       for (const m of this.city.missionSpots) {
@@ -8764,6 +8790,7 @@ export class KtaGameEngine {
       activeMission: this.activeMission ? { ...this.activeMission } : null,
       alarm: this.stealth ? { level: this.stealth.alarm.level, state: this.stealth.alarm.state } : null,
       availableMissionPrompt,
+      nextSpot,
       nearbyRestaurantPrompt,
       interact,
       nearbyVehiclePrompt,

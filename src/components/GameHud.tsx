@@ -317,6 +317,35 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </div>
               )}
 
+              {/* The next thing to do, in the slot the mission card uses, so
+                  it is replaced the moment a mission starts rather than
+                  sitting beside it. The arrow is the bearing from the camera,
+                  not a compass heading: it turns as he turns. */}
+              {!hud.activeMission && !hud.availableMissionPrompt && hud.nextSpot && (
+                <div
+                  data-next-spot="1"
+                  className="p-2 rounded-lg bg-neutral-950/92 border border-amber-400/40 text-white max-w-[196px] min-[700px]:max-w-[235px]"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="text-amber-300 text-sm leading-none"
+                      style={{ transform: `rotate(${(hud.nextSpot.bearing * 180) / Math.PI}deg)` }}
+                      aria-hidden
+                    >
+                      ▲
+                    </span>
+                    <span className="font-display text-xs font-bold text-amber-400 truncate">
+                      {hud.nextSpot.title}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-neutral-300 tabular-nums" dir="rtl">
+                    {isRtl
+                      ? `${Math.round(hud.nextSpot.distance)} م من هنا`
+                      : `${Math.round(hud.nextSpot.distance)} m away`}
+                  </div>
+                </div>
+              )}
+
               {!hud.activeMission && hud.availableMissionPrompt && (
                 <button
                   type="button"

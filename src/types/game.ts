@@ -163,6 +163,12 @@ export interface HudSnapshot {
   insideBuildingName: { en: string; ar: string } | null;
   interiorPrompt: InteriorInteractPrompt | null;
   aimLocked: boolean;
+  /**
+   * The nearest mission the player can start, while nothing is running. The
+   * ring on the road is invisible from the spawn point - a 2.5 m decal at 17 m
+   * lands in the top strip of a phone screen - so the HUD says where it is.
+   */
+  nextSpot: { title: string; distance: number; bearing: number } | null;
   aimTargetName: string | null;
   aimTargetScreen: { x: number; y: number } | null;
   /**
