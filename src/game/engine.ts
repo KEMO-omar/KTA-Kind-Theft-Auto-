@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { maybeYield, resetSlice, workStepCount } from './cooperative';
+import { perfBegin, perfCount, perfEnd, perfFrameStart, perfOn, perfSample } from './perf';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -793,6 +794,7 @@ export class KtaGameEngine {
    * shows a slow bar rather than a bar on a timer.
    */
   public buildProgress(): BuildProgress {
+    if (this.buildPhase === 'failed') return { phase: 'failed', fraction: 0, overall: 0 };
     if (this.buildPhase === 'ready') {
       if (this.newCityState === 'pending') {
         // The cover ends when the district exists, not when the hero first
@@ -914,6 +916,10 @@ export class KtaGameEngine {
   private reportBuildFailure(err: unknown): void {
     console.error('[build] the world failed to build', err);
     if (this.disposed) return;
+    // Without this the loading screen never hears about it: buildProgress() only
+    // reports a phase it knows, so a failed build read as "fetch, 0%" forever,
+    // the loading cover stayed up, and the panel below was painted behind it.
+    this.buildPhase = 'failed';
     const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
     const el = document.createElement('div');
     el.setAttribute('data-kta-build-error', '');
@@ -921,7 +927,22 @@ export class KtaGameEngine {
       'position:absolute;left:12px;right:12px;bottom:12px;z-index:60;padding:12px 14px;' +
       'border-radius:10px;background:#7f1d1d;color:#fee2e2;border:1px solid #ef4444;' +
       'font:13px/1.5 system-ui,sans-serif;max-height:45vh;overflow:auto;white-space:pre-wrap;';
-    el.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    const detailEl = document.createElement('div');
+    detailEl.style.whiteSpace = 'pre-wrap';
+    detailEl.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    // A way back. The panel used to end the session: the cover stayed up over
+    // it and there was nothing to press. A build that fails is a dead end a
+    // player can walk out of by reloading, and reloading is the retry - the
+    // world is built from scratch every time the page loads.
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.setAttribute('data-kta-build-retry', '');
+    retry.textContent = 'جرّب تاني';
+    retry.style.cssText =
+      'margin-top:10px;padding:9px 16px;border-radius:9px;border:1px solid #fca5a5;' +
+      'background:#fecaca;color:#450a0a;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;';
+    retry.addEventListener('click', () => window.location.reload());
+    el.append(detailEl, retry);
     if (getComputedStyle(this.container).position === 'static') {
       this.container.style.position = 'relative';
     }
@@ -957,6 +978,7 @@ export class KtaGameEngine {
     await maybeYield();
     if (this.disposed) return;
     this.beginBuildPhase('city');
+    const cityBuildStarted = performance.now();
     this.city = await buildCityWorld(this.scene, this.textures, {
       normalMaps: this.quality.normalMaps,
       decals: this.quality.decals,
@@ -965,6 +987,7 @@ export class KtaGameEngine {
       volumetricLamps: this.quality.volumetricLamps,
       detail: this.quality.modelDetail,
     });
+    if (perfOn) perfSample('buildCity', performance.now() - cityBuildStarted);
     await maybeYield();
     if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
@@ -1165,7 +1188,11 @@ export class KtaGameEngine {
         this.container.clientHeight || window.innerHeight,
       );
     }
-    this.adaptive = new AdaptiveQuality(this.quality, (profile) => this.applyQualityProfile(profile));
+    this.adaptive = new AdaptiveQuality(
+      this.quality,
+      (profile) => this.applyQualityProfile(profile),
+      this.isHandheld,
+    );
     await maybeYield();
 
     // Restore saved progress if launched via "Continue Saved Game"
@@ -1188,7 +1215,13 @@ export class KtaGameEngine {
     await maybeYield();
 
     this.beginBuildPhase('shaders');
-    if (!this.isSoftwareGl) {
+    {
+      // A software renderer compiles slowly, which is exactly why this has to
+      // happen here, behind the loading screen, instead of mid-play: the same
+      // work costs the same time either way, but here it costs a longer bar
+      // rather than a freeze. It used to be skipped on that path, and programs
+      // then compiled during play - 11.4 s inside getProgramInfoLog in one
+      // measured session.
       // Every program compiled up front: on a phone this is the last long block
       // before play. The parallel-compile path builds them while the thread stays
       // free; a driver without it falls back to the blocking compile, as before.
@@ -1215,7 +1248,14 @@ export class KtaGameEngine {
         else units.push(root);
       }
       for (const unit of units) {
-        this.renderer.compile(unit, this.camera);
+        // One unit that the driver refuses must not take the whole world down:
+        // its programs are compiled again the first time it is drawn, which is
+        // what used to happen for every unit. Log it and carry on.
+        try {
+          this.renderer.compile(unit, this.camera);
+        } catch (err) {
+          console.warn('[build] a unit failed to pre-compile; it will compile on first draw', err);
+        }
         await maybeYield();
         if (this.disposed) return;
       }
@@ -5910,7 +5950,12 @@ export class KtaGameEngine {
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed = 8, gravity = 14) {
-    for (let i = 0; i < count; i++) {
+    // The quality tier's particle budget, finally read: it was declared per tier
+    // (1 / 0.8 / 0.6) and nothing consumed it, so every device threw the same
+    // number of particles. A burst keeps at least one particle, so a low tier
+    // still shows the hit.
+    const particles = Math.max(1, Math.round(count * this.quality.particleScale));
+    for (let i = 0; i < particles; i++) {
       const pt = this.particlePool[this.particleCursor];
       this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
 
@@ -6281,8 +6326,14 @@ export class KtaGameEngine {
   }
 
   private startLoop() {
+    // With the probe on, the renderer's counters are reset once per frame
+    // instead of once per render call, so the numbers cover the whole frame -
+    // every post-processing pass, not just the last one.
+    if (perfOn) this.renderer.info.autoReset = false;
     const tick = () => {
       if (this.disposed) return;
+      perfFrameStart();
+      if (perfOn) this.renderer.info.reset();
       const rawDt = this.clock.getDelta();
       const dt = Math.min(0.05, rawDt);
       // [cinema] A film runs on its own clock, which is why it is ticked outside
@@ -6292,10 +6343,19 @@ export class KtaGameEngine {
       // cap is the floor: a stalled tab must not eat the film in one frame.
       if (this.film) this.tickFilm(Math.min(1, rawDt));
       if (!this.paused) {
+        if (perfOn) perfBegin('update');
         this.update(dt);
+        if (perfOn) perfEnd('update');
       }
       updateWeaponAnimations(dt);
-      this.renderFrame(dt);
+      if (perfOn) perfBegin('render');
+      // The frame rate is measured from the wall clock, not from `dt`: that is
+      // the physics step, clamped to 50 ms so a stalled tab does not teleport
+      // the world. Feeding the clamp to the fps counter meant a device running
+      // at 0.9 fps was told it was running at 20, and AdaptiveQuality believed
+      // it - so the one device that needed the load cut never asked for it.
+      this.renderFrame(rawDt);
+      if (perfOn) perfEnd('render');
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
     };
@@ -6303,20 +6363,22 @@ export class KtaGameEngine {
   }
 
   /** One frame: sky + reflections + the HDR post chain (or a plain render). */
-  private renderFrame(dt: number) {
+  private renderFrame(frameDt: number) {
     const elapsed = this.clock.elapsedTime;
 
-    this.fpsTimer += dt;
+    this.fpsTimer += frameDt;
     this.fpsFrames++;
     if (this.fpsTimer >= 0.5) {
       this.currentFps = this.fpsFrames / this.fpsTimer;
+      this.adaptive?.update(this.fpsTimer, this.currentFps);
       this.fpsTimer = 0;
       this.fpsFrames = 0;
-      this.adaptive?.update(0.5, this.currentFps);
     }
 
+    if (perfOn) perfBegin('sky');
     this.sky.update(elapsed, this.camera.position);
     this.updateSunScreen();
+    if (perfOn) perfEnd('sky');
 
     const wu = this.city.waterUniforms;
     wu.uTime.value = elapsed;
@@ -6327,6 +6389,7 @@ export class KtaGameEngine {
       const nearWater = this.camera.position.x > -30;
       this.reflection.enabled = nearWater;
       if (nearWater) {
+        if (perfOn) perfBegin('reflection');
         const matrix = this.reflection.update(this.scene, this.camera, this.city.waterMesh.position.y, [
           this.city.waterMesh,
         ]);
@@ -6335,20 +6398,29 @@ export class KtaGameEngine {
           wu.uReflect.value = this.reflection.texture;
           wu.uHasReflect.value = 1;
         }
+        if (perfOn) perfEnd('reflection');
       }
     }
 
     if (this.postFx && this.quality.postFx) {
       const speed = this.drivenVehicle ? Math.min(1, Math.abs(this.drivenVehicle.speed) / 40) : 0;
+      if (perfOn) perfBegin('draw');
       this.postFx.render(this.scene, this.camera, {
         sunScreen: this.sunScreen,
         sunVisible: this.sunVisible,
         speed,
         time: elapsed,
       });
+      if (perfOn) perfEnd('draw');
     } else {
+      if (perfOn) perfBegin('draw');
       this.renderer.render(this.scene, this.camera);
+      if (perfOn) perfEnd('draw');
     }
+    const info = this.renderer.info.render;
+    if (perfOn) perfCount('drawCalls', info.calls);
+    if (perfOn) perfCount('triangles', info.triangles);
+    if (perfOn) perfCount('geometries', this.renderer.info.memory.geometries);
   }
 
   private updateSunScreen() {
@@ -6371,14 +6443,20 @@ export class KtaGameEngine {
         this.frameId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.frameId = window.setTimeout(cb, 80);
+        // The fence is the guard: it says the rasteriser has finished this
+        // frame, so the next one can start. A fixed 80 ms sleep on top of it
+        // was not a guard, it was a ceiling - 12.5 fps however fast the
+        // rasteriser actually was.
+        this.frameId = window.setTimeout(cb, 0);
       }
     };
     this.frameId = window.setTimeout(poll, 5);
   }
 
   private update(dt: number) {
+    if (perfOn) perfBegin('deferredBuild');
     this.flushDeferredIfNear();
+    if (perfOn) perfEnd('deferredBuild');
     this.updateMission09(dt);
     this.autoSaveOnMissionChange();
     // A mission that runs also writes as it goes, so a reload costs the last
@@ -6477,19 +6555,31 @@ export class KtaGameEngine {
 
     this.updateInteriorState(dt);
     this.updateTowerLift(dt);
+    if (perfOn) perfBegin('traffic');
     this.updateTrafficAndPolice(dt);
+    if (perfOn) perfEnd('traffic');
+    if (perfOn) perfBegin('helis');
     this.updatePoliceHelicopters(dt);
+    if (perfOn) perfEnd('helis');
+    if (perfOn) perfBegin('collisions');
     this.resolveVehicleToVehicleCollisions();
+    if (perfOn) perfEnd('collisions');
     this.updateBreakableProps(dt);
+    if (perfOn) perfBegin('peds');
     this.updatePedestrians(dt);
+    if (perfOn) perfEnd('peds');
     this.updateNpcModels(dt);
     this.updateBuddyNpc(dt);
     this.updateProjectiles(dt);
+    if (perfOn) perfBegin('particles');
     this.updateParticles(dt);
     this.updateShockwaves(dt);
+    if (perfOn) perfEnd('particles');
     this.updatePickupsAndMissions(dt);
     this.updateWantedSystem(dt);
+    if (perfOn) perfBegin('camera');
     this.updateCamera(dt);
+    if (perfOn) perfEnd('camera');
 
     // GPU-driven Flag Wind Animation + LOD + Frustum Distance Culling
     const elapsed = this.clock.elapsedTime;
@@ -6508,7 +6598,9 @@ export class KtaGameEngine {
     this.lodUpdateTimer += dt;
     if (this.lodUpdateTimer >= 0.12) {
       this.lodUpdateTimer = 0;
+      if (perfOn) perfBegin('lodCulling');
       this.updateLodAndFrustumCulling();
+      if (perfOn) perfEnd('lodCulling');
     }
 
     this.autoSaveTimer += dt;
@@ -6520,7 +6612,9 @@ export class KtaGameEngine {
     this.hudEmitTimer += dt;
     if (this.hudEmitTimer >= 0.08) {
       this.hudEmitTimer = 0;
+      if (perfOn) perfBegin('hudEmit');
       this.emitHud();
+      if (perfOn) perfEnd('hudEmit');
     }
   }
 
