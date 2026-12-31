@@ -121,10 +121,10 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
             <img
               src={`${import.meta.env.BASE_URL}logo.png`}
               alt="Kind Theft Auto"
-              className="h-[24vh] max-h-[220px] w-auto sm:h-auto sm:max-h-none sm:w-80 md:w-96 mx-auto drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
+              className="mx-auto h-[22vh] max-h-[240px] w-auto [@media(min-height:640px)]:h-[32vh] [@media(min-height:640px)]:w-80 [@media(min-height:860px)]:w-96 drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
             />
           </div>
-          <p className="text-[13px] leading-snug sm:text-lg text-neutral-200 font-medium max-w-xl mb-3 sm:mb-8 text-balance">
+          <p className="text-[12px] leading-snug [@media(min-height:560px)]:text-base [@media(min-height:720px)]:text-lg text-neutral-200 font-medium max-w-xl mb-2 [@media(min-height:560px)]:mb-4 [@media(min-height:720px)]:mb-8 text-balance">
             {t.tagline}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3.5">
@@ -135,7 +135,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                   soundEngine.unlock();
                   onContinueSave();
                 }}
-                className="flex items-center gap-2 px-4 py-2.5 sm:gap-2.5 sm:px-6 sm:py-3.5 bg-teal-500 hover:bg-teal-400 text-neutral-950 font-display text-sm sm:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-2 px-3 py-2 [@media(min-height:560px)]:gap-2.5 [@media(min-height:560px)]:px-6 [@media(min-height:560px)]:py-3.5 bg-teal-500 hover:bg-teal-400 text-neutral-950 font-display text-[13px] [@media(min-height:560px)]:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
               >
                 <PlayCircle className="w-5 h-5" />
                 <span>
@@ -146,7 +146,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
             <button
               type="button"
               onClick={handleEnterSelect}
-              className="flex items-center gap-2 px-5 py-2.5 sm:gap-2.5 sm:px-7 sm:py-3.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display text-base sm:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-2 px-4 py-2 [@media(min-height:560px)]:gap-2.5 [@media(min-height:560px)]:px-7 [@media(min-height:560px)]:py-3.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display text-[13px] [@media(min-height:560px)]:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
             >
               <span>{t.enterCity}</span>
               <ChevronRight className={`w-5 h-5 ${isRtl ? 'rotate-180' : ''}`} />
@@ -157,7 +157,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                 soundEngine.unlock();
                 onStartGame(selectedChar);
               }}
-              className="px-4 py-2.5 sm:px-6 sm:py-3.5 bg-neutral-900/90 hover:bg-neutral-800 text-white border border-white/20 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 [@media(min-height:560px)]:px-6 [@media(min-height:560px)]:py-3.5 bg-neutral-900/90 hover:bg-neutral-800 text-white border border-white/20 text-[12px] [@media(min-height:560px)]:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {t.skipIntro}
             </button>
