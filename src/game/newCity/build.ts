@@ -3,7 +3,7 @@ import { buildCornicheStrip } from './corniche';
 import { buildStreetFurniture } from './streetProps';
 import { buildFacadeSpill } from './facadeLight';
 import { buildStreetLife } from './streetLife';
-import { buildParkedCars } from './parkedCars';
+import { buildParkedCars, type ParkedCarPlacement } from './parkedCars';
 import { cornicheSlots, cornicheTerminusSlots, CORNICHE } from './layout';
 import { loadBuildingManifest, placeGlbBuilding, prefetchGlbBuilding, type GlbCollider } from '../glbBuildings';
 import { maybeYield } from '../cooperative';
@@ -29,6 +29,8 @@ export interface NewCityOptions {
   lightBudget?: number;
   /** Register a building's collision boxes with the running city. */
   registerCollider?: (collider: GlbCollider) => void;
+  /** How many buildings the district plans to place, once that is known. */
+  onPlanned?: (count: number) => void;
   /** Called once per placed building, for measurement and reporting. */
   onBuilding?: (result: { url: string; x: number; z: number; width: number; depth: number; height: number; triangles: number }) => void;
   /** Build the cross-street terminus. Default true. */
@@ -40,8 +42,12 @@ export interface NewCityOptions {
 }
 
 export interface NewCityResult {
+  /** Every lamp head on the strip, in the group's own space. */
+  lampHeads: THREE.Vector3[];
   group: THREE.Group;
   buildings: number;
+  /** Kerbside cars, in the district's own frame; the engine places them in the world. */
+  parkedCars: ParkedCarPlacement[];
   counts: { lamps: number; pointLights: number; furniture: Record<string, number> };
 }
 
@@ -166,6 +172,10 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     });
   }
 
+  // The plan, before any of it is placed, so the loading cover can show a real
+  // count while the district arrives instead of a bar with nothing behind it.
+  options.onPlanned?.(placements.length);
+
   // Load each manifest once, then place. One copy of each file is cached inside
   // the importer, so repeats are clones that share geometry.
   const manifests = new Map<string, Awaited<ReturnType<typeof loadBuildingManifest>>>();
@@ -285,6 +295,11 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
   });
   group.add(spill.group);
 
+  // The kerbside cars are collected here and returned: they are vehicles the
+  // engine owns, not meshes in this group, so a player can walk into them and
+  // get into them.
+  const parkedPlacements: ParkedCarPlacement[] = [];
+
   if (options.life !== false) {
     group.add(buildStreetLife({
       fromX: CORNICHE.fromX + 40,
@@ -297,16 +312,18 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     }).group);
 
     try {
-      const parked = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
-      fromX: CORNICHE.fromX + 60,
-      toX: CORNICHE.toX - 60,
-      kerbZ: 5.6,
-      groundY: 0.2,
-      lamps: strip.lampHeads.map((h) => h.x),
-      count: 14,
-    });
-      group.add(parked.group);
+      // The kerbside cars are placements, not a group: the engine builds each
+      // one as a vehicle from the delivered sedan body, so a car that can be
+      // walked into and got into is still the GLB the animation pass ships.
+      const parked = buildParkedCars({
+        fromX: CORNICHE.fromX + 60,
+        toX: CORNICHE.toX - 60,
+        kerbZ: 5.6,
+        groundY: 0.2,
+        lamps: strip.lampHeads.map((h) => h.x),
+        count: 14,
+      });
+      parkedPlacements.push(...parked.placements);
     } catch (err) {
       console.error('[new-city] parked cars missing', err);
     }
@@ -314,27 +331,36 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     // The building kerb gets cars too, so a car with a lit shopfront behind it
     // is something the map can actually show.
     try {
-      const parkedNorth = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
-      fromX: CORNICHE.fromX + 60,
-      toX: CORNICHE.toX - 60,
-      kerbZ: -5.4,
-      groundY: 0.2,
-      lamps: strip.lampHeads.map((h) => h.x),
-      count: 9,
-      seed: 777,
-    });
-      group.add(parkedNorth.group);
+      const parkedNorth = buildParkedCars({
+        fromX: CORNICHE.fromX + 60,
+        toX: CORNICHE.toX - 60,
+        kerbZ: -5.4,
+        groundY: 0.2,
+        lamps: strip.lampHeads.map((h) => h.x),
+        count: 9,
+        seed: 777,
+      });
+      parkedPlacements.push(...parkedNorth.placements);
     } catch (err) {
       console.error('[new-city] parked cars missing', err);
     }
   }
+
+  // [edge] The 2400 m ground plane that stood here is gone. It was a stopgap
+  // for a hole the district no longer has: the city now ends in a row of
+  // buildings along its inland edge (newCity/cityEdge.ts), so nothing the
+  // player can reach shows him the end of the ground, and a plane in the
+  // pavement's colour across the whole map only made the field look deliberate.
 
   options.scene.add(group);
 
   return {
     group,
     buildings: placements.length,
+    parkedCars: parkedPlacements,
+    // The lamp heads, so the engine can pool its point lights onto the nearest
+    // six instead of paying for sixteen static ones everywhere.
+    lampHeads: strip.lampHeads,
     counts: { lamps: strip.counts.lamps, pointLights: strip.counts.pointLights, furniture: furnitureCounts },
   };
 }

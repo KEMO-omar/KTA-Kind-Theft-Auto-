@@ -71,6 +71,7 @@ export function App() {
       if (import.meta.env.DEV) {
         (window as unknown as { __ktaTeleport: (x: number, z: number, y?: number) => unknown }).__ktaTeleport =
           (x, z, y) => engine.debugTeleport(x, z, y);
+        (window as unknown as { __ktaVehicleAnim: () => unknown }).__ktaVehicleAnim = () => engine.debugVehicleAnimation();
       }
     }
 

@@ -73,9 +73,13 @@ export const PRELUDE_CAFE: CampaignMission = {
       en: 'Aseela is closing up and wants to tell you who came to the café.',
       ar: 'أصيلة بتقفل الكافيه وعايزة تقولك مين جه الكافيه.',
     },
-    // Seven metres west of mission 1's ring, on the same pavement line. Both
-    // read the café's own front point, so the two rings cannot drift apart.
-    x: pointOf('cornicheCafe', 'front').x - 7,
+    // Five metres west of mission 1's ring, along the café's apron. The old
+    // seven was measured against the old café's pavement; the new café's apron
+    // ends at x -235.5 (engine.ts CAFE_PARTS.apron), so seven would have put
+    // this ring a metre and a half off the paving and in the street. Five keeps
+    // both rings on the apron and still leaves a metre of clear ground between
+    // them. Both read the café's own front point, so they cannot drift apart.
+    x: pointOf('cornicheCafe', 'front').x - 5,
     z: pointOf('cornicheCafe', 'front').z,
     reward: 0,
     color: 0xec4899,

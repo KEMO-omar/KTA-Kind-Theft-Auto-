@@ -70,8 +70,28 @@ export function buildPlanGround(scene: THREE.Scene): PlanGroundResult {
   for (const [px, pz, wPlan, dPlan] of PLAN_BLOCKS) {
     const c = planToWorld(px, pz);
     // A quarter turn: the plan's width becomes the world's Z extent.
-    const g = new THREE.BoxGeometry(dPlan, 0.16, wPlan);
-    g.translate(c.x, 0.08, c.z);
+    //
+    // A plot is a raised box, 16 cm tall, so it sits 6 cm PROUD of the
+    // district's carriageway (0.1) and pavement (0.2) wherever the two overlap.
+    // That is not a detail: with a building on the plot nobody could see it, and
+    // the moment the building was clipped out of the road the plot stayed
+    // behind as a cream slab lying across the asphalt - a player stood on it at
+    // (-262,-60) and the road simply was not there. The plots are clipped away
+    // from the carriageway by the same rule the buildings are, so the surface
+    // and the thing that stands on it always agree.
+    const LANE_WEST_EDGE = -267;
+    const LANE_EAST_EDGE = -253;
+    const LANE_CLEAR_X = -268;
+    let width = dPlan;
+    let centreX = c.x;
+    if (c.x + width / 2 > LANE_WEST_EDGE && c.x - width / 2 < LANE_EAST_EDGE) {
+      const west = c.x - width / 2;
+      if (LANE_CLEAR_X - west < 1) continue;
+      width = LANE_CLEAR_X - west;
+      centreX = (west + LANE_CLEAR_X) / 2;
+    }
+    const g = new THREE.BoxGeometry(width, 0.16, wPlan);
+    g.translate(centreX, 0.08, c.z);
     plotGeos.push(g);
   }
   const plots = new THREE.Mesh(mergeAll(plotGeos), plotMat);

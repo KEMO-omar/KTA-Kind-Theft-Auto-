@@ -15,6 +15,9 @@ import { buildFilm, checkFilm, FilmTimeline, type Film } from '../timeline';
 import type { FilmHost, ResolvedLine } from '../beforeMission';
 import { BeforeMissionFilm } from '../beforeMission';
 import { MISSION_09_NAME_IN_FILE_FILM } from '../../data/films/mission09NameInFile';
+import { checkScene, filmFromScene, type SceneFile } from '../../data/films/sceneFormat';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const STAGE = {
   tamer: { pos: { x: -37.2, y: 0.22, z: 97.6 }, yaw: Math.PI },
@@ -83,10 +86,10 @@ function makeHost(voiceMode: 'real' | 'missing' | 'never'): { host: FilmHost; tr
   return { host, trail, lines };
 }
 
-async function runFilm(mode: 'real' | 'missing' | 'never', frame = 1 / 60, limitSeconds = 120) {
+async function runFilm(mode: 'real' | 'missing' | 'never', frame = 1 / 60, limitSeconds = 120, source: Film = film) {
   const { host, trail, lines } = makeHost(mode);
   const results: Array<{ playedSeconds: number; missingTakes: number; skipped: boolean; finishedAt: number }> = [];
-  const runner = new BeforeMissionFilm(film, host, (result) => results.push(result));
+  const runner = new BeforeMissionFilm(source, host, (result) => results.push(result));
   const started = Date.now();
   runner.start();
   let frames = 0;
@@ -150,3 +153,96 @@ line('line starts before', before);
 line('extended by a 6 s take', moved ? 'yes' : 'no');
 line('line starts after', after);
 line('duration grew to', stretch.duration.toFixed(2));
+
+// ---------------------------------------------------------------------------
+// The scene-file path: the shape a delivered scene arrives in.
+// ---------------------------------------------------------------------------
+const FIXTURE: SceneFile = {
+  id: 'format-fixture',
+  missionId: 'tower-keeper',
+  title: { en: 'Fixture', ar: 'اختبار' },
+  cast: [{ key: 'mostashar', x: 279, z: -84, yaw: -Math.PI / 2 }],
+  shots: [
+    { kind: 'pushIn', id: 'in', start: 0, duration: 3, subject: 'mostashar', fromDist: 8, toDist: 2.5 },
+    { kind: 'overShoulder', id: 'shoulder', start: 3, duration: 2, near: 'mostashar', far: 'player' },
+    { kind: 'hold', id: 'wide', start: 5, duration: 2, pos: { x: 270, y: 9, z: -80 }, look: { x: 279, y: 1.6, z: -84 } },
+  ],
+  lines: [{ at: 0.5, speaker: 'mostashar', text: 'سطر واحد', voice: { character: 'mostashar', line: 1 } }],
+  tail: 0.5,
+};
+
+console.log('\n=== a scene file, as delivered ===');
+const fixtureProblems = checkScene(FIXTURE);
+line('problems', fixtureProblems.length ? fixtureProblems.join(' | ') : 'none');
+const fixtureFilm = buildFilm(filmFromScene(FIXTURE), {
+  mostashar: { pos: { x: 279, y: 0.28, z: -84 }, yaw: -Math.PI / 2 },
+  player: { pos: { x: 270, y: 0.3, z: -56 }, yaw: 2.5 },
+});
+line('built film id', fixtureFilm.id);
+line('shots built', fixtureFilm.shots.map((s) => `${s.id} ${s.start}-${s.start + s.duration}`).join(', '));
+line('lines built', fixtureFilm.lines.map((l) => `${l.at}s ${l.speaker}${l.voice ? ` take ${l.voice.line}` : ' (text)'}`).join(', '));
+const fixtureTimeline = new FilmTimeline(fixtureFilm);
+line('duration (s)', fixtureTimeline.duration.toFixed(2));
+
+// A shot pointing at someone who is not in the cast must fail loudly, by name.
+const broken: SceneFile = { ...FIXTURE, shots: [{ kind: 'face', id: 'x', start: 0, duration: 2, subject: 'selim' }] };
+line('a bad subject is caught', checkScene(broken).join(' | ') || 'NOT CAUGHT');
+
+const overlapping: SceneFile = {
+  ...FIXTURE,
+  shots: [
+    { kind: 'hold', id: 'a', start: 0, duration: 4, pos: { x: 0, y: 2, z: 0 }, look: { x: 0, y: 1, z: 1 } },
+    { kind: 'hold', id: 'b', start: 3, duration: 2, pos: { x: 0, y: 2, z: 0 }, look: { x: 0, y: 1, z: 1 } },
+  ],
+};
+line('overlapping shots caught', checkScene(overlapping).join(' | ') || 'NOT CAUGHT');
+
+const shortCamera: SceneFile = { ...FIXTURE, lines: [{ at: 12, speaker: 'mostashar', text: 'متأخر' }] };
+line('camera shorter than lines', checkScene(shortCamera).join(' | ') || 'NOT CAUGHT');
+
+
+// ---------------------------------------------------------------------------
+// The delivered scenes: every .json in src/data/films/scenes, read from disk.
+// This is what a build actually ships, so it is what gets checked.
+// ---------------------------------------------------------------------------
+console.log('\n=== delivered scene files ===');
+const scenesDir = join(process.cwd(), 'src/data/films/scenes');
+let sceneFiles: string[] = [];
+try {
+  sceneFiles = readdirSync(scenesDir).filter((f: string) => f.endsWith('.json')).sort();
+} catch {
+  sceneFiles = [];
+}
+if (sceneFiles.length === 0) console.log('(no scene files found at ' + scenesDir + ')');
+for (const file of sceneFiles) {
+  const scene = JSON.parse(readFileSync(join(scenesDir, file), 'utf8')) as SceneFile;
+  console.log(`\n-- ${file}`);
+  const sceneProblems = checkScene(scene);
+  line('  problems', sceneProblems.length ? sceneProblems.join(' | ') : 'none');
+  const stage: Record<string, { pos: { x: number; y: number; z: number }; yaw: number }> = {};
+  for (const member of scene.cast ?? []) {
+    stage[member.key] = { pos: { x: member.x, y: 0.22, z: member.z }, yaw: member.yaw };
+  }
+  if (!stage.player) {
+    const anchor = scene.cast?.[0];
+    stage.player = anchor
+      ? { pos: { x: anchor.x + 1.5, y: 0.3, z: anchor.z + 6 }, yaw: 0 }
+      : { pos: { x: 0, y: 0.3, z: 0 }, yaw: 0 };
+  }
+  const sceneFilm = buildFilm(filmFromScene(scene), stage);
+  const sceneTimeline = new FilmTimeline(sceneFilm);
+  line('  film id', sceneFilm.id);
+  line('  shots', sceneFilm.shots.length);
+  line('  lines', sceneFilm.lines.length);
+  line('  written duration (s)', sceneTimeline.duration.toFixed(2));
+  const lastShotEnd = Math.max(...sceneFilm.shots.map((s) => s.start + s.duration));
+  const lastLineAt = sceneFilm.lines.length ? Math.max(...sceneFilm.lines.map((l) => l.at)) : 0;
+  line('  last shot ends (s)', lastShotEnd.toFixed(2));
+  line('  last line at (s)', lastLineAt.toFixed(2));
+  const sceneRun = await runFilm('missing', 1 / 60, 300, sceneFilm);
+  const sceneResult = sceneRun.results[0];
+  line('  finished events fired', sceneRun.results.length);
+  line('  played (s)', sceneResult ? sceneResult.playedSeconds.toFixed(2) : 'NEVER FINISHED');
+  line('  finished after the last shot', sceneResult && sceneResult.playedSeconds >= lastShotEnd ? 'yes' : 'NO');
+  line('  lock/unlock order', sceneRun.order.join(' -> '));
+}

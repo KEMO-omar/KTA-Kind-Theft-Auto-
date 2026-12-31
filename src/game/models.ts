@@ -1673,7 +1673,12 @@ export function createHouseLOD(
 
   lod.addLevel(high, 0);
   lod.addLevel(med, 68);
-  lod.addLevel(new THREE.Group(), 155);
+  // The last level used to be an empty Group at 155 m, which does not coarsen a
+  // house - it deletes it. A player thirty metres inland was standing in front
+  // of a row of houses that had stopped existing: no coarse stand-in, no
+  // silhouette, nothing, and the field they walked into was the city they had
+  // just left. The coarsest level now carries the house to the far plane.
+  lod.addLevel(med, 520);
   return lod;
 }
 
@@ -2614,6 +2619,10 @@ export function createEnterableInteriorBuilding(cfg: {
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(cfg.counterX ?? 0, 0.14, interactLocalZ + 1.1);
+  // A gameplay affordance, not scenery: it says "you can use this counter", and
+  // a film is not a player. Tagged so the engine can take every marker out of
+  // the frame while a film runs.
+  ring.userData.gameplayMarker = true;
   g.add(ring);
 
   // Door Entrance Mat outside

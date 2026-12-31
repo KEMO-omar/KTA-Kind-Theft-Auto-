@@ -122,12 +122,20 @@ const paperShop: Landmark = {
 const cornicheCafe: Landmark = {
   id: 'corniche-cafe',
   name: { ar: 'كافيه الكورنيش', en: 'The Corniche Café' },
-  x: 76,
-  z: -26,
+  // The café the story means. Chapter 1 drives the player to the one built on
+  // the new corniche (engine.ts CORNICHE_CAFE, door -230,-15.6, arrival
+  // -230,-12.4), so the landmark has to be that café and not the old-town one
+  // at 76,-26. While it pointed at the old town, the prologue and mission 1 sat
+  // 300 m from where chapter 1 leaves the player: the first thing the game
+  // pointed at after the first chapter was a café he had already left.
+  x: -230,
+  z: -20,
   height: 4,
   roofY: roofOf(4),
   points: {
-    front: { x: 76, z: -26, y: 0.2 },
+    // The apron in front of the door, the same point chapter 1's arrival fires
+    // on, so the two cannot drift apart.
+    front: { x: -230, z: -12.4, y: 0.2 },
   },
 };
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { maybeYield, resetSlice, workStepCount } from './cooperative';
+import { perfBegin, perfCount, perfEnd, perfFrameStart, perfOn, perfSample } from './perf';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -21,15 +22,18 @@ import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 // registers its colliders here, so the district is part of the live world
 // instead of a folder nothing calls.
 import { buildNewCity } from './newCity/build';
+import { createParkedCarRig, loadParkedCarTemplate } from './parkedCars';
 import { buildPlanGround } from './newCity/planGround';
 import { PLAN_CORNICHE, PLAN_ISLAND, PLAN_PIER } from './planFrame';
-import type { BuildingCollider } from './city';
+import type { BuildingCollider, MissionSpot } from './city';
 import { buildPlanBuildings } from './newCity/planBuildings';
 import { buildPlanPierIsland } from './newCity/planPierIsland';
 import { buildPlanKiosks } from './newCity/planKiosks';
+import { buildCityEdge } from './newCity/cityEdge';
 import { buildPlanMissionInteriors } from './newCity/planMissionInteriors';
 import { buildPrintWorks } from './newCity/printWorks';
 import { mergeStaticGeometry, setStaticMergeEnabled, type StaticMergeResult } from './staticMerge';
+import { attachVehicleAnimation, preloadVehicleAssets, updateVehicleAnimation, vehicleAnimationState } from './vehicleAnim';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -100,6 +104,7 @@ const CAFE_PARTS = {
 } as const;
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
+import { CORNICHE_SPAWNS } from './cornicheSpawns';
 import {
   BLOCK_CENTERS,
   buildCityWorld,
@@ -239,6 +244,8 @@ interface VehicleEntity {
   barrelRecoil: number;
   shootCooldown: number;
   trafficRider?: CharacterRig;
+  /** A kerbside car: solid, enterable, and never moved by the traffic AI. */
+  isParked?: boolean;
 }
 
 interface PedEntity {
@@ -334,6 +341,7 @@ const VEHICLE_NAMES: Record<VehicleKind, { en: string; ar: string }> = {
   pickup: { en: 'El-Torky Pickup', ar: 'بيك أب التركي' },
   minibus: { en: 'Cairo Microbus', ar: 'ميكروباص القاهرة' },
   tuktuk: { en: 'Tuk-Tuk', ar: 'توكتوك' },
+  sedan: { en: 'Fiat 128 Sedan', ar: 'فيات ١٢٨' },
 };
 
 const VEHICLE_MASS: Record<VehicleKind, number> = {
@@ -349,6 +357,7 @@ const VEHICLE_MASS: Record<VehicleKind, number> = {
   pickup: 1.5,
   minibus: 2.2,
   tuktuk: 0.34,
+  sedan: 1.05,
 };
 
 const MAX_PARTICLES = 120;
@@ -367,6 +376,13 @@ export type BuildPhase = 'fetch' | 'textures' | 'city' | 'pools' | 'player' | 's
 
 /** How far the build has got, as the engine actually measures it. */
 export interface BuildProgress {
+  /**
+   * How many of the new district's buildings have been placed, and how many it
+   * plans to place. Present only while the district is still arriving, which is
+   * the stretch that used to show a bare hero on an empty plane.
+   */
+  placed?: number;
+  expected?: number;
   phase: BuildPhase;
   /** 0-1 through the current phase. */
   fraction: number;
@@ -403,6 +419,12 @@ export class KtaGameEngine {
     { phase: 'shaders', weight: 0.08, steps: 0 },
   ];
   private buildPhase: BuildPhase = 'fetch';
+  // The Corniche district is built asynchronously and lands after the first
+  // playable frame, so the cover stays up until it reports back rather than
+  // dropping the player onto bare ground to watch it assemble around him.
+  private newCityPlanned = 0;
+  private newCityPlaced = 0;
+  private newCityState: 'pending' | 'done' | 'failed' = 'pending';
   private prefetchDone = 0;
   private buildPhaseStart = 0;
   /** True once the loop is running: work held back for the first frame may start. */
@@ -453,6 +475,9 @@ export class KtaGameEngine {
 
   private playerRig!: CharacterRig;
   private playerLight?: THREE.PointLight;
+  /** Six street lights that follow the player, so the light count never changes. */
+  private streetLights: THREE.PointLight[] = [];
+  private lampHeads: THREE.Vector3[] = [];
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
   private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity }[] = [];
@@ -466,7 +491,23 @@ export class KtaGameEngine {
     'ped_worker',
     'ped_female_worker',
   ];
+  /**
+   * How far a pedestrian keeps its full model instead of the primitive body.
+   *
+   * The frame-cost patch that came with this one halved this to 30 m. It is not
+   * taken: Kareem's complaint this morning was that the street looked empty, and
+   * halving the distance at which people are drawn makes it emptier. Frame cost
+   * is real, but it is bought elsewhere - the HUD cadence, the frustum culling
+   * and the lamp pool in this same patch - and not by thinning the street.
+   */
   private static readonly NPC_MODEL_RANGE = 62;
+  /**
+   * Story actors: the same range, kept as its own name because a film's camera
+   * sits far from the actor it is shooting, and a wide shot must never swap
+   * Aseela or the buddy for the primitive body. Equal to the pedestrian range on
+   * purpose, so the per-entry choice has nothing to choose.
+   */
+  private static readonly NPC_STORY_MODEL_RANGE = 62;
   // [new-city] The player starts on the Corniche, in front of the new frontage,
   // facing it. The old district is a short walk east along the same street.
   /** The plan's own building colliders, for checks. */
@@ -529,6 +570,15 @@ export class KtaGameEngine {
   private timeOfDay: TimeOfDay = 'sunset';
 
   private vehicles: VehicleEntity[] = [];
+  /**
+   * The kerbside cars.
+   *
+   * Kept out of `vehicles` on purpose: the 26-car cap in the cheat spawner and
+   * the traffic AI both walk that list, and twenty-three parked cars would sit
+   * in both for no reason. They are solid and enterable, and a car that gets
+   * entered is promoted into `vehicles` where all the driving code already is.
+   */
+  private parkedCars: VehicleEntity[] = [];
   /** Abqarino's car, waiting at the exit for as long as the attempt lasts. */
   private mission09Car: VehicleEntity | null = null;
   private peds: PedEntity[] = [];
@@ -600,6 +650,15 @@ export class KtaGameEngine {
   /** A stand-still objective: inside the circle the clock runs, outside it resets. */
   private campaignHold: { x: number; z: number; radius: number; seconds: number } | null = null;
   private campaignGuards = new Set<PedEntity>();
+  /**
+   * The men a street mission (the sweep, the co-op raid) actually spawned.
+   *
+   * Roughly every seventh ambient pedestrian is hostile, so counting any
+   * hostile's death let a player start the sweep, drive away, and watch it
+   * finish itself when a car or an explosion killed somebody he never touched.
+   * Only these count.
+   */
+  private streetMissionGuards = new Set<PedEntity>();
   private campaignReach: { x: number; z: number; y?: number; radius?: number } | null = null;
   /**
    * A run's clock before the first checkpoint: the seconds the mission holds
@@ -650,6 +709,16 @@ export class KtaGameEngine {
   private autoSaveTimer = 0;
   private lodUpdateTimer = 0;
   private paused = false;
+  /**
+   * World-space gameplay markers: interaction rings, mission rings, checkpoint
+   * columns. They are affordances for a player, and a film has no player, so they
+   * come out of the frame while control is away and come back with it.
+   *
+   * Collected once, by tag, instead of each system handing its own objects over:
+   * a marker added later only has to set `userData.gameplayMarker`.
+   */
+  private gameplayMarkers: THREE.Object3D[] = [];
+  private gameplayMarkersCollected = false;
   // [cinema] The film in front of the current mission, if one is registered for
   // it. While this is set the world is paused and the film owns the camera.
   private film: BeforeMissionFilm | null = null;
@@ -717,6 +786,9 @@ export class KtaGameEngine {
     this.quality = createQualityProfile(this.isSoftwareGl, this.isHandheld);
     this.renderScale = this.quality.renderScale;
     setModelDetail(this.quality.modelDetail);
+    // Vehicle bodies are small GLBs with a clip per part; warming them here
+    // means the street is not waiting on a fetch when it spawns its traffic.
+    preloadVehicleAssets();
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl && !this.quality.postFx,
@@ -728,7 +800,13 @@ export class KtaGameEngine {
     // A phone at devicePixelRatio 3 draws nine times the pixels of one at 1 for
     // the same picture, and on a handheld that is the whole budget. Handhelds
     // render at 1; desktops keep the cap they had.
-    this.renderer.setPixelRatio(this.isSoftwareGl || this.isHandheld ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+    // The cap comes from the tier instead of a flat 1 for every handheld: a
+    // phone at devicePixelRatio 1.5 was being drawn at 1 and read as pixelated.
+    // Software GL still renders at 1, and the adaptive stepper drops the cap
+    // back to 1 if the device cannot hold the frame.
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, this.quality.pixelRatioCap),
+    );
     this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -761,7 +839,24 @@ export class KtaGameEngine {
    * shows a slow bar rather than a bar on a timer.
    */
   public buildProgress(): BuildProgress {
-    if (this.buildPhase === 'ready') return { phase: 'ready', fraction: 1, overall: 1 };
+    if (this.buildPhase === 'failed') return { phase: 'failed', fraction: 0, overall: 0 };
+    if (this.buildPhase === 'ready') {
+      if (this.newCityState === 'pending') {
+        // The cover ends when the district exists, not when the hero first
+        // stands. The bar is driven by buildings that are actually placed, so a
+        // slow phone shows a slow bar instead of one stuck at its minimum.
+        const expected = Math.max(this.newCityPlanned, this.newCityPlaced);
+        const fraction = expected > 0 ? Math.min(0.98, this.newCityPlaced / expected) : 0;
+        return {
+          phase: 'city',
+          fraction,
+          overall: Math.min(0.99, 0.9 + 0.09 * fraction),
+          placed: this.newCityPlaced,
+          expected: expected || undefined,
+        };
+      }
+      return { phase: 'ready', fraction: 1, overall: 1 };
+    }
     const plan = KtaGameEngine.BUILD_PHASES;
     const idx = plan.findIndex((entry) => entry.phase === this.buildPhase);
     const entry = plan[idx < 0 ? 0 : idx];
@@ -850,6 +945,12 @@ export class KtaGameEngine {
     // The deferred interiors and the print works added colliders after the
     // first grid was built.
     this.rebuildBuildingGrid();
+    // The story ring and the café are created in here, and the HUD only emits
+    // when something asks it to. Without this the mission hint keeps whatever
+    // it picked before those spots existed - at spawn that was a mission 230 m
+    // away while the story ring stood 18 m off, and it stayed wrong until some
+    // unrelated event refreshed the snapshot.
+    this.emitHud();
     const models = this.pendingNpcModels;
     this.pendingNpcModels = [];
     for (const queued of models) {
@@ -866,6 +967,10 @@ export class KtaGameEngine {
   private reportBuildFailure(err: unknown): void {
     console.error('[build] the world failed to build', err);
     if (this.disposed) return;
+    // Without this the loading screen never hears about it: buildProgress() only
+    // reports a phase it knows, so a failed build read as "fetch, 0%" forever,
+    // the loading cover stayed up, and the panel below was painted behind it.
+    this.buildPhase = 'failed';
     const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
     const el = document.createElement('div');
     el.setAttribute('data-kta-build-error', '');
@@ -873,7 +978,22 @@ export class KtaGameEngine {
       'position:absolute;left:12px;right:12px;bottom:12px;z-index:60;padding:12px 14px;' +
       'border-radius:10px;background:#7f1d1d;color:#fee2e2;border:1px solid #ef4444;' +
       'font:13px/1.5 system-ui,sans-serif;max-height:45vh;overflow:auto;white-space:pre-wrap;';
-    el.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    const detailEl = document.createElement('div');
+    detailEl.style.whiteSpace = 'pre-wrap';
+    detailEl.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    // A way back. The panel used to end the session: the cover stayed up over
+    // it and there was nothing to press. A build that fails is a dead end a
+    // player can walk out of by reloading, and reloading is the retry - the
+    // world is built from scratch every time the page loads.
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.setAttribute('data-kta-build-retry', '');
+    retry.textContent = 'جرّب تاني';
+    retry.style.cssText =
+      'margin-top:10px;padding:9px 16px;border-radius:9px;border:1px solid #fca5a5;' +
+      'background:#fecaca;color:#450a0a;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;';
+    retry.addEventListener('click', () => window.location.reload());
+    el.append(detailEl, retry);
     if (getComputedStyle(this.container).position === 'static') {
       this.container.style.position = 'relative';
     }
@@ -909,6 +1029,7 @@ export class KtaGameEngine {
     await maybeYield();
     if (this.disposed) return;
     this.beginBuildPhase('city');
+    const cityBuildStarted = performance.now();
     this.city = await buildCityWorld(this.scene, this.textures, {
       normalMaps: this.quality.normalMaps,
       decals: this.quality.decals,
@@ -917,6 +1038,7 @@ export class KtaGameEngine {
       volumetricLamps: this.quality.volumetricLamps,
       detail: this.quality.modelDetail,
     });
+    if (perfOn) perfSample('buildCity', performance.now() - cityBuildStarted);
     await maybeYield();
     if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
@@ -950,6 +1072,17 @@ export class KtaGameEngine {
     void buildNewCity({
       scene: this.scene,
       focus: { x: this.playerX, z: this.playerZ },
+      // The strip builds no lights of its own: the six pooled street lights
+      // follow the player along the same heads. Every point light in the scene
+      // is a loop iteration in every fragment of every lit material, so sixteen
+      // of them cost the same whether the player is near them or not.
+      lightBudget: 0,
+      onPlanned: (count) => {
+        this.newCityPlanned = count;
+      },
+      onBuilding: () => {
+        this.newCityPlaced += 1;
+      },
       registerCollider: (collider) => {
         // A quarter turn swaps the box's two horizontal extents as well as
         // moving its centre: width runs along the new Z, depth along the new X.
@@ -965,6 +1098,14 @@ export class KtaGameEngine {
         // then faces away from the map instead of pouring over the old city.
         result.group.rotation.y = -Math.PI / 2;
         result.group.position.set(NEW_CITY_ORIGIN.x, 0, NEW_CITY_ORIGIN.z);
+        // The kerbside cars come back as placements, not as meshes: they are
+        // vehicles from here on, so they can be walked into and got into.
+        void this.spawnParkedCars(result.parkedCars ?? []);
+        // The heads are in the district's own frame; the pool needs world space,
+        // and the group has just been turned and moved.
+        result.group.updateMatrixWorld(true);
+        this.lampHeads = result.lampHeads.map((h) => h.clone().applyMatrix4(result.group.matrixWorld));
+        this.updateStreetLightPool();
         this.showBanner(
           this.language === 'ar' ? 'الكورنيش الجديد اتفتح' : 'New Corniche open',
           'info',
@@ -991,6 +1132,17 @@ export class KtaGameEngine {
         await maybeYield();
         const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
         this.city.buildings.push(...planBuildings.colliders);
+
+        // [edge] The inland edge of the built district. The plan is sparse by
+        // design - 110 blocks over 668 by 790 m - so a player who walked off the
+        // promenade crossed twenty metres of paving and stood in a field with
+        // the city behind him, which is the recording. This is one continuous
+        // row of buildings along the back of the promenade band: what he can
+        // reach now ends in a street wall instead of in nothing, and the plan's
+        // own blocks stand behind it so the skyline still reads as a city.
+        const cityEdge = buildCityEdge(this.scene, this.city.buildings);
+        this.city.buildings.push(...cityEdge.colliders);
+        console.info('[edge] district edge', cityEdge.count, 'buildings', cityEdge.skipped, 'slots left to the plan');
         // Kept by reference so a check can tell the plan's buildings from the
         // ones that were already standing without guessing from their heights.
         this.planBuildingColliders = planBuildings.colliders;
@@ -1087,7 +1239,12 @@ export class KtaGameEngine {
         this.staticMerge = mergeStaticGeometry(this.scene);
         console.info('[perf] merged', this.staticMerge.merged, 'static meshes into', this.staticMerge.meshes, 'draws');
       })
+      .then(() => {
+        // The district is standing. Only now does the cover come down.
+        this.newCityState = 'done';
+      })
       .catch((err) => {
+        this.newCityState = 'failed';
         console.error('[new-city] failed', err);
       });
 
@@ -1106,7 +1263,11 @@ export class KtaGameEngine {
         this.container.clientHeight || window.innerHeight,
       );
     }
-    this.adaptive = new AdaptiveQuality(this.quality, (profile) => this.applyQualityProfile(profile));
+    this.adaptive = new AdaptiveQuality(
+      this.quality,
+      (profile) => this.applyQualityProfile(profile),
+      this.isHandheld,
+    );
     await maybeYield();
 
     // Restore saved progress if launched via "Continue Saved Game"
@@ -1129,7 +1290,13 @@ export class KtaGameEngine {
     await maybeYield();
 
     this.beginBuildPhase('shaders');
-    if (!this.isSoftwareGl) {
+    {
+      // A software renderer compiles slowly, which is exactly why this has to
+      // happen here, behind the loading screen, instead of mid-play: the same
+      // work costs the same time either way, but here it costs a longer bar
+      // rather than a freeze. It used to be skipped on that path, and programs
+      // then compiled during play - 11.4 s inside getProgramInfoLog in one
+      // measured session.
       // Every program compiled up front: on a phone this is the last long block
       // before play. The parallel-compile path builds them while the thread stays
       // free; a driver without it falls back to the blocking compile, as before.
@@ -1156,7 +1323,14 @@ export class KtaGameEngine {
         else units.push(root);
       }
       for (const unit of units) {
-        this.renderer.compile(unit, this.camera);
+        // One unit that the driver refuses must not take the whole world down:
+        // its programs are compiled again the first time it is drawn, which is
+        // what used to happen for every unit. Log it and carry on.
+        try {
+          this.renderer.compile(unit, this.camera);
+        } catch (err) {
+          console.warn('[build] a unit failed to pre-compile; it will compile on first draw', err);
+        }
         await maybeYield();
         if (this.disposed) return;
       }
@@ -1285,6 +1459,46 @@ export class KtaGameEngine {
     return this.language === 'ar' ? 'عبقرينو' : 'Abqarino';
   }
 
+  /**
+   * Six point lights, created once and never added, removed or hidden.
+   *
+   * A light that appears or disappears changes the light count the renderer
+   * compiles into every material, and that recompiles the whole scene: worse
+   * than the lights themselves. So the count is fixed at six and the lights are
+   * only ever moved, onto the six lamp heads nearest the player.
+   */
+  private createStreetLightPool(): void {
+    if (this.streetLights.length) return;
+    for (let i = 0; i < 6; i++) {
+      const light = new THREE.PointLight(0xffd9a0, 0, 34, 2);
+      light.castShadow = false;
+      light.position.set(0, -1000, 0);
+      this.scene.add(light);
+      this.streetLights.push(light);
+    }
+  }
+
+  /** Put the six pooled lights on the six nearest lamp heads. */
+  private updateStreetLightPool(): void {
+    if (!this.streetLights.length || !this.lampHeads.length) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const ranked = this.lampHeads
+      .map((head) => ({ head, d: (head.x - px) * (head.x - px) + (head.z - pz) * (head.z - pz) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, this.streetLights.length);
+    for (let i = 0; i < this.streetLights.length; i++) {
+      const pick = ranked[i];
+      const light = this.streetLights[i];
+      if (!pick) {
+        light.intensity = 0;
+        continue;
+      }
+      light.position.copy(pick.head);
+      light.intensity = 150;
+    }
+  }
+
   private setupLighting() {
     this.hemiLight = new THREE.HemisphereLight(0xfde68a, 0x1e293b, 0.78);
     this.scene.add(this.hemiLight);
@@ -1292,6 +1506,7 @@ export class KtaGameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffd7a3, 1.85);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = this.quality.shadows;
+    this.createStreetLightPool();
     // The shadow camera now follows the player, so a much tighter frustum gives
     // crisper contact shadows at the same texel budget.
     const size = this.quality.shadowMapSize;
@@ -1562,6 +1777,10 @@ export class KtaGameEngine {
       this.postFx.motionBlurEnabled = profile.motionBlur;
     }
     this.renderer.shadowMap.enabled = profile.shadows;
+    // The stepper can change the pixel ratio, so re-apply it here or the canvas
+    // keeps the resolution it was created with.
+    const ratio = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, profile.pixelRatioCap);
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) > 0.01) this.renderer.setPixelRatio(ratio);
     this.handleResize();
   }
 
@@ -1766,6 +1985,9 @@ export class KtaGameEngine {
           : this.textures.brandAssets.logoE;
 
     const rig = createVehicleMesh(kind, color, this.city.pool, brandSlot);
+    // The GLB body carries the wheels and their clips. The procedural rig stays
+    // underneath it for the physics, the seat mounts and the contact shadow.
+    attachVehicleAnimation(rig, kind, color);
     const startY = extra?.y ?? this.getSupportingSurfaceY(x, z, 0.25, 1.5);
     rig.group.position.set(x, startY, z);
     rig.group.rotation.y = yaw;
@@ -1784,6 +2006,7 @@ export class KtaGameEngine {
       pickup: { maxSpeed: 22, accel: 7.5, hp: 120 },
       minibus: { maxSpeed: 19, accel: 6.0, hp: 150 },
       tuktuk: { maxSpeed: 14, accel: 6.5, hp: 45 },
+      sedan: { maxSpeed: 22, accel: 8.0, hp: 100 },
     }[kind];
 
     const finalHp = extra?.hp ?? spec.hp;
@@ -1895,6 +2118,16 @@ export class KtaGameEngine {
       this.createVehicle(`traffic-${i}`, kind, palette[i % palette.length], x, z, yaw, true, dir, i);
     }
 
+    // [district] Twelve more on the Corniche the player spawns on. The stock set
+    // is all old-town streets, so the road he stands in had its nearest moving
+    // car 86 m away and read as empty - which is what he filmed. Additive: the
+    // fourteen above are untouched, and these are placed on the district's two
+    // lane centres (x -263.5 northbound, -256.5 southbound) heading along the
+    // street, never at an angle, so a car is never born on a kerb.
+    for (const row of CORNICHE_SPAWNS) {
+      this.createVehicle(row.id, row.kind, row.color, row.x, row.z, row.yaw, true, row.dir, row.brand);
+    }
+
     // [plan] Traffic on the plan's own roads, section 2. The Corniche is a
     // straight 17 m carriageway along z at x 104, so it fits the lane model as
     // it stands: two lanes, one each way, at +-2.8 from the centre. The
@@ -1915,7 +2148,21 @@ export class KtaGameEngine {
     ];
     cornicheLanes.forEach(([x, z, yaw], i) => {
       const kind = kinds[(i + 3) % kinds.length];
-      this.createVehicle(`plan-corniche-${i}`, kind, palette[(i + 2) % palette.length], x, z, yaw, true, yaw === 0 ? 1 : 3, 20 + i);
+      // The lanes are written in the district's frame; the engine drives in the
+      // world's. Without this the Corniche's cars sat ~400 m off the road they
+      // belong to, which is why the street he plays on had no moving traffic.
+      const world = NEW_CITY_TO_WORLD(x, z);
+      this.createVehicle(
+        `plan-corniche-${i}`,
+        kind,
+        palette[(i + 2) % palette.length],
+        world.x,
+        world.z,
+        yaw - Math.PI / 2,
+        true,
+        yaw === 0 ? 1 : 3,
+        20 + i,
+      );
     });
 
     const arterial: Array<[number, number]> = [
@@ -1931,7 +2178,8 @@ export class KtaGameEngine {
       // A car born inside a block spins on the spot, turning a quarter turn
       // every frame: settleSpawn moves it clear first.
       const spot = this.settleSpawn(mx, mz, 0, 2.2);
-      this.createVehicle(`plan-arterial-${s}`, kind, palette[(s + 4) % palette.length], spot.x, spot.z, heading, true, 0, 30 + s);
+      const world = NEW_CITY_TO_WORLD(spot.x, spot.z);
+      this.createVehicle(`plan-arterial-${s}`, kind, palette[(s + 4) % palette.length], world.x, world.z, heading - Math.PI / 2, true, 0, 30 + s);
     }
   }
 
@@ -1954,6 +2202,104 @@ export class KtaGameEngine {
       }
     }
     return { x: first.x, z: first.z };
+  }
+
+  /**
+   * The district's kerbside cars, as vehicles.
+   *
+   * The plan hands back where each car stands, in its own frame; the body is
+   * the delivered sedan GLB, cloned and painted. They go into `parkedCars`, not
+   * `vehicles`, so the traffic AI and the cheat spawner's 26-car cap never see
+   * them - and the moment one is entered it is promoted into `vehicles` and
+   * driven like any other car.
+   */
+  private async spawnParkedCars(placements: Array<{ x: number; z: number; yaw: number; paint: number }>) {
+    if (!placements.length) return;
+    const tpl = await loadParkedCarTemplate();
+    if (this.disposed || !tpl) return;
+    for (let i = 0; i < placements.length; i += 1) {
+      const p = placements[i];
+      const world = NEW_CITY_TO_WORLD(p.x, p.z);
+      const ground = this.getSupportingSurfaceY(world.x, world.z, 0.25, 1.5);
+      const yaw = p.yaw - Math.PI / 2;
+      const rig = createParkedCarRig(tpl, p.paint);
+      rig.group.position.set(world.x, ground - tpl.minY, world.z);
+      rig.group.rotation.y = yaw;
+      this.scene.add(rig.group);
+      this.parkedCars.push({
+        id: `parked-${i}`,
+        kind: 'sedan',
+        name: VEHICLE_NAMES.sedan[this.language],
+        rig,
+        x: world.x,
+        y: ground - tpl.minY,
+        z: world.z,
+        vy: 0,
+        yaw,
+        speed: 0,
+        prevSpeed: 0,
+        chassisPitch: 0,
+        chassisRoll: 0,
+        maxSpeed: 22,
+        accel: 8.0,
+        hp: 100,
+        maxHp: 100,
+        exploded: false,
+        smokeTimer: 0,
+        deployedCops: 0,
+        isTraffic: false,
+        isPolice: false,
+        trafficDir: 0,
+        flashTimer: 0,
+        turretYaw: 0,
+        barrelPitch: 0,
+        barrelRecoil: 0,
+        shootCooldown: 0,
+        isParked: true,
+      });
+    }
+  }
+
+  /** Body radius a walker has to get past, per kind. */
+  private vehicleBodyRadius(kind: VehicleKind) {
+    if (kind === 'bike') return 0.85;
+    if (kind === 'tank') return 2.45;
+    if (kind === 'heli') return 2.6;
+    return 1.75;
+  }
+
+  /**
+   * Walking into a car stops you.
+   *
+   * Every vehicle the game spawns used to be walk-through on foot: collision
+   * existed only between vehicles and against buildings. A parked car is the
+   * worst case (it never moves out of the way), but a moving one is no better,
+   * so this runs against both lists.
+   */
+  private resolvePlayerAgainstVehicles() {
+    const radius = 0.45 * Math.max(0.7, this.currentPlayerScale);
+    for (const list of [this.vehicles, this.parkedCars]) {
+      for (const v of list) {
+        if (v.exploded) continue;
+        if (Math.abs(v.y - this.playerY) > 2.2) continue;
+        const dx = this.playerX - v.x;
+        const dz = this.playerZ - v.z;
+        const minDist = this.vehicleBodyRadius(v.kind) + radius;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= minDist) continue;
+        const nx = dist > 0.001 ? dx / dist : 1;
+        const nz = dist > 0.001 ? dz / dist : 0;
+        this.playerX = v.x + nx * minDist;
+        this.playerZ = v.z + nz * minDist;
+        // Kill the part of the motion that pushed him into the car, so he
+        // slides along a flank instead of jittering against it.
+        const into = this.playerVx * nx + this.playerVz * nz;
+        if (into < 0) {
+          this.playerVx -= into * nx;
+          this.playerVz -= into * nz;
+        }
+      }
+    }
   }
 
   private spawnSingleNpc(
@@ -2168,6 +2514,24 @@ export class KtaGameEngine {
         nearX: b.x,
         nearZ: b.z,
       });
+    });
+
+    // The Corniche and the corner the player starts on.
+    //
+    // The forty street pedestrians above are spread over the old town; measured
+    // from the spawn the nearest was 96 m away, so the street he stands in had
+    // nobody in it and read as dead however many people were walking out of
+    // sight. These are in the district's own frame and go through the same
+    // plan-to-world mapping as everything else that stands there.
+    const cornichePeds: Array<[number, number]> = [
+      // around the spawn
+      [20, -10], [36, -2], [12, -18], [44, -12], [25, 6], [34, 12],
+      // along the Corniche kerb, both directions from the spawn corner
+      [100, -200], [108, -160], [100, -120], [108, -60], [100, 40], [108, 90], [100, 140], [108, 200],
+    ];
+    cornichePeds.forEach(([px, pz], idx) => {
+      const world = NEW_CITY_TO_WORLD(px, pz);
+      this.spawnSingleNpc(900 + idx, { nearX: world.x, nearZ: world.z });
     });
   }
 
@@ -2671,9 +3035,30 @@ export class KtaGameEngine {
     if (p) this.armScenePauseWatchdog();
   }
 
+  /**
+   * Take the gameplay markers out of the frame, or put them back.
+   *
+   * Called from `applyPaused`, which is the one place control leaves and returns:
+   * a film locking the screen, the pause menu, a scene, a resume, a save load.
+   * Wiring it there means every path gets it, including the ones nobody has
+   * thought of, and a skip cannot leave a ring glowing on the pavement.
+   */
+  private setGameplayMarkersVisible(visible: boolean) {
+    if (!this.gameplayMarkersCollected) {
+      this.gameplayMarkersCollected = true;
+      this.scene.traverse((object) => {
+        if (object.userData && object.userData.gameplayMarker === true) {
+          this.gameplayMarkers.push(object);
+        }
+      });
+    }
+    for (const marker of this.gameplayMarkers) marker.visible = visible;
+  }
+
   private applyPaused(p: boolean, reason: 'menu' | 'scene' | null) {
     this.paused = p;
     this.pauseReason = reason;
+    this.setGameplayMarkersVisible(!p);
     if (p) {
       this.keys.clear();
       this.mouseFiring = false;
@@ -3629,7 +4014,9 @@ export class KtaGameEngine {
 
     let best: VehicleEntity | null = null;
     let bestDist = 5.5;
-    for (const v of this.vehicles) {
+    // Kerbside cars are candidates too: standing beside one and being told to
+    // come closer was the whole complaint.
+    for (const v of [...this.vehicles, ...this.parkedCars]) {
       if (v.exploded) continue;
       if (v.isPolice && v.isTank && !v.isTraffic && this.wantedStars >= 5 && v.id.startsWith('army-tank-')) {
         continue;
@@ -3650,6 +4037,22 @@ export class KtaGameEngine {
       return;
     }
 
+    // A car that is entered must not start inside a collider.
+    //
+    // The drive loop sub-steps the move and breaks on the first hit, so a car
+    // whose hull is already inside a wall - or outside the world box the
+    // resolver clamps to - integrates its speed and never translates: the revs,
+    // the speed reading and the wheels all run while the body sits still.
+    // settleSpawn walks a ring outwards until it finds clear ground, and returns
+    // the point untouched when there was nothing in the way.
+    const entryRadius = best.kind === 'bike' ? 1.05 : best.kind === 'tank' ? 2.35 : 1.85;
+    const settled = this.settleSpawn(best.x, best.z, best.y, entryRadius);
+    if (settled.x !== best.x || settled.z !== best.z) {
+      best.x = settled.x;
+      best.z = settled.z;
+      best.rig.group.position.set(best.x, best.y, best.z);
+    }
+
     // If hijacking a traffic bike, eject its visible rider onto the street as a fleeing NPC!
     if (best.trafficRider) {
       if (best.trafficRider.group.parent) {
@@ -3664,6 +4067,15 @@ export class KtaGameEngine {
       });
       exRider.fleeTimer = 5.5;
       exRider.yaw = Math.atan2(exCol.x - best.x, exCol.z - best.z);
+    }
+
+    // A kerbside car that gets entered stops being scenery and joins the
+    // vehicle list, where every driving system already looks for it.
+    if (best.isParked) {
+      best.isParked = false;
+      const idx = this.parkedCars.indexOf(best);
+      if (idx !== -1) this.parkedCars.splice(idx, 1);
+      this.vehicles.push(best);
     }
 
     if (best.isTraffic) {
@@ -4028,11 +4440,14 @@ export class KtaGameEngine {
       });
 
       const mission = this.activeMission;
-      const countsForSweep = Boolean(
-        mission && (mission.id === 'sweep' || mission.id === 'story-2' || mission.id === 'coop-hack') && ped.isHostile,
+      const countsForStreetMission = Boolean(
+        mission &&
+          (mission.id === 'sweep' || mission.id === 'coop-hack') &&
+          ped.isHostile &&
+          this.streetMissionGuards.has(ped),
       );
       const countsForCampaign = this.campaignFightActive && ped.isHostile && this.campaignGuards.has(ped);
-      if (mission && (countsForSweep || countsForCampaign)) {
+      if (mission && (countsForStreetMission || countsForCampaign)) {
         mission.progress += 1;
         if (mission.progress >= mission.total) {
           if (countsForCampaign) this.finishCampaignStage();
@@ -4453,7 +4868,7 @@ export class KtaGameEngine {
       return false;
     }
     if (!allowFilm || this.film) return false;
-    const definition = filmDefinitionForMission(missionId, this.storyChapter);
+    const definition = filmDefinitionForMission(missionId, this.storyChapter, this.character.id);
     if (!definition) return false;
 
     const stage: StageMap = {
@@ -4544,6 +4959,7 @@ export class KtaGameEngine {
     if (this.filmLodClock >= 0.12) {
       this.filmLodClock = 0;
       this.updateLodAndFrustumCulling();
+      this.updateStreetLightPool();
     }
   }
 
@@ -4661,6 +5077,23 @@ export class KtaGameEngine {
     this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
     this.emitHud();
     return { x: this.playerX, y: this.playerY, z: this.playerZ };
+  }
+
+  /**
+   * Dev-only: what the vehicle body under the player is doing right now.
+   * Also reachable behind `import.meta.env.DEV` in App.tsx, next to the
+   * teleport, so a headless run can read the wheels instead of trusting a
+   * screenshot.
+   */
+  debugVehicleAnimation() {
+    const v = this.drivenVehicle;
+    if (!v) return null;
+    return {
+      id: v.id,
+      kind: v.kind,
+      speed: v.speed,
+      anim: vehicleAnimationState(v.rig),
+    };
   }
 
   /** Start a recorded scene: each line plays in order, then the mission ends. */
@@ -5395,12 +5828,15 @@ export class KtaGameEngine {
         // chapter's text and chapter 1 both leave the player. They stand in the
         // street and on the apron in front of it, never inside its walls, and
         // the band is read from CAFE_AMBUSH so it follows the cafe if it moves.
+        this.streetMissionGuards.clear();
         for (let i = 0; i < 5; i++) {
-          this.spawnSingleNpc(200 + i, {
-            isHostile: true,
-            nearX: CAFE_AMBUSH.x + (Math.random() - 0.5) * CAFE_AMBUSH.spreadX,
-            nearZ: CAFE_AMBUSH.centreZ + (Math.random() - 0.5) * CAFE_AMBUSH.spreadZ,
-          });
+          this.streetMissionGuards.add(
+            this.spawnSingleNpc(200 + i, {
+              isHostile: true,
+              nearX: CAFE_AMBUSH.x + (Math.random() - 0.5) * CAFE_AMBUSH.spreadX,
+              nearZ: CAFE_AMBUSH.centreZ + (Math.random() - 0.5) * CAFE_AMBUSH.spreadZ,
+            }),
+          );
         }
         this.activeMission = {
           // Its own id, not 'sweep': that string is the Neighborhood Sweep
@@ -5546,12 +5982,15 @@ export class KtaGameEngine {
           this.buddyNpc.rig.group.visible = true;
         }
       }
+      this.streetMissionGuards.clear();
       for (let i = 0; i < 6; i++) {
-        this.spawnSingleNpc(250 + i, {
-          isHostile: true,
-          nearX: 28 + (Math.random() - 0.5) * 32,
-          nearZ: 28 + (Math.random() - 0.5) * 32,
-        });
+        this.streetMissionGuards.add(
+          this.spawnSingleNpc(250 + i, {
+            isHostile: true,
+            nearX: 28 + (Math.random() - 0.5) * 32,
+            nearZ: 28 + (Math.random() - 0.5) * 32,
+          }),
+        );
       }
       this.activeMission = {
         id: 'coop-hack',
@@ -5603,12 +6042,15 @@ export class KtaGameEngine {
         4.2,
       );
     } else if (id === 'sweep') {
+      this.streetMissionGuards.clear();
       for (let i = 0; i < 5; i++) {
-        this.spawnSingleNpc(100 + i, {
-          isHostile: true,
-          nearX: -28 + (Math.random() - 0.5) * 44,
-          nearZ: 28 + (Math.random() - 0.5) * 44,
-        });
+        this.streetMissionGuards.add(
+          this.spawnSingleNpc(100 + i, {
+            isHostile: true,
+            nearX: -28 + (Math.random() - 0.5) * 44,
+            nearZ: 28 + (Math.random() - 0.5) * 44,
+          }),
+        );
       }
       this.activeMission = {
         id,
@@ -5654,6 +6096,7 @@ export class KtaGameEngine {
         new THREE.CylinderGeometry(3.2, 3.2, 7.5, 16, 1, true),
         new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
       );
+      marker.userData.gameplayMarker = true;
       marker.position.set(p.x, 3.75, p.z);
       marker.visible = idx === 0;
       this.scene.add(marker);
@@ -5764,6 +6207,7 @@ export class KtaGameEngine {
     this.campaignHold = null;
     this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
+    this.streetMissionGuards.clear();
     this.campaignReach = null;
     this.campaignClockPending = 0;
     this.campaignDeliveryVehicle = null;
@@ -5816,7 +6260,12 @@ export class KtaGameEngine {
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed = 8, gravity = 14) {
-    for (let i = 0; i < count; i++) {
+    // The quality tier's particle budget, finally read: it was declared per tier
+    // (1 / 0.8 / 0.6) and nothing consumed it, so every device threw the same
+    // number of particles. A burst keeps at least one particle, so a low tier
+    // still shows the hit.
+    const particles = Math.max(1, Math.round(count * this.quality.particleScale));
+    for (let i = 0; i < particles; i++) {
       const pt = this.particlePool[this.particleCursor];
       this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
 
@@ -6187,8 +6636,14 @@ export class KtaGameEngine {
   }
 
   private startLoop() {
+    // With the probe on, the renderer's counters are reset once per frame
+    // instead of once per render call, so the numbers cover the whole frame -
+    // every post-processing pass, not just the last one.
+    if (perfOn) this.renderer.info.autoReset = false;
     const tick = () => {
       if (this.disposed) return;
+      perfFrameStart();
+      if (perfOn) this.renderer.info.reset();
       const rawDt = this.clock.getDelta();
       const dt = Math.min(0.05, rawDt);
       // [cinema] A film runs on its own clock, which is why it is ticked outside
@@ -6198,10 +6653,19 @@ export class KtaGameEngine {
       // cap is the floor: a stalled tab must not eat the film in one frame.
       if (this.film) this.tickFilm(Math.min(1, rawDt));
       if (!this.paused) {
+        if (perfOn) perfBegin('update');
         this.update(dt);
+        if (perfOn) perfEnd('update');
       }
       updateWeaponAnimations(dt);
-      this.renderFrame(dt);
+      if (perfOn) perfBegin('render');
+      // The frame rate is measured from the wall clock, not from `dt`: that is
+      // the physics step, clamped to 50 ms so a stalled tab does not teleport
+      // the world. Feeding the clamp to the fps counter meant a device running
+      // at 0.9 fps was told it was running at 20, and AdaptiveQuality believed
+      // it - so the one device that needed the load cut never asked for it.
+      this.renderFrame(rawDt);
+      if (perfOn) perfEnd('render');
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
     };
@@ -6209,20 +6673,22 @@ export class KtaGameEngine {
   }
 
   /** One frame: sky + reflections + the HDR post chain (or a plain render). */
-  private renderFrame(dt: number) {
+  private renderFrame(frameDt: number) {
     const elapsed = this.clock.elapsedTime;
 
-    this.fpsTimer += dt;
+    this.fpsTimer += frameDt;
     this.fpsFrames++;
     if (this.fpsTimer >= 0.5) {
       this.currentFps = this.fpsFrames / this.fpsTimer;
+      this.adaptive?.update(this.fpsTimer, this.currentFps);
       this.fpsTimer = 0;
       this.fpsFrames = 0;
-      this.adaptive?.update(0.5, this.currentFps);
     }
 
+    if (perfOn) perfBegin('sky');
     this.sky.update(elapsed, this.camera.position);
     this.updateSunScreen();
+    if (perfOn) perfEnd('sky');
 
     const wu = this.city.waterUniforms;
     wu.uTime.value = elapsed;
@@ -6233,6 +6699,7 @@ export class KtaGameEngine {
       const nearWater = this.camera.position.x > -30;
       this.reflection.enabled = nearWater;
       if (nearWater) {
+        if (perfOn) perfBegin('reflection');
         const matrix = this.reflection.update(this.scene, this.camera, this.city.waterMesh.position.y, [
           this.city.waterMesh,
         ]);
@@ -6241,20 +6708,29 @@ export class KtaGameEngine {
           wu.uReflect.value = this.reflection.texture;
           wu.uHasReflect.value = 1;
         }
+        if (perfOn) perfEnd('reflection');
       }
     }
 
     if (this.postFx && this.quality.postFx) {
       const speed = this.drivenVehicle ? Math.min(1, Math.abs(this.drivenVehicle.speed) / 40) : 0;
+      if (perfOn) perfBegin('draw');
       this.postFx.render(this.scene, this.camera, {
         sunScreen: this.sunScreen,
         sunVisible: this.sunVisible,
         speed,
         time: elapsed,
       });
+      if (perfOn) perfEnd('draw');
     } else {
+      if (perfOn) perfBegin('draw');
       this.renderer.render(this.scene, this.camera);
+      if (perfOn) perfEnd('draw');
     }
+    const info = this.renderer.info.render;
+    if (perfOn) perfCount('drawCalls', info.calls);
+    if (perfOn) perfCount('triangles', info.triangles);
+    if (perfOn) perfCount('geometries', this.renderer.info.memory.geometries);
   }
 
   private updateSunScreen() {
@@ -6277,14 +6753,20 @@ export class KtaGameEngine {
         this.frameId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.frameId = window.setTimeout(cb, 80);
+        // The fence is the guard: it says the rasteriser has finished this
+        // frame, so the next one can start. A fixed 80 ms sleep on top of it
+        // was not a guard, it was a ceiling - 12.5 fps however fast the
+        // rasteriser actually was.
+        this.frameId = window.setTimeout(cb, 0);
       }
     };
     this.frameId = window.setTimeout(poll, 5);
   }
 
   private update(dt: number) {
+    if (perfOn) perfBegin('deferredBuild');
     this.flushDeferredIfNear();
+    if (perfOn) perfEnd('deferredBuild');
     this.updateMission09(dt);
     this.autoSaveOnMissionChange();
     // A mission that runs also writes as it goes, so a reload costs the last
@@ -6383,19 +6865,31 @@ export class KtaGameEngine {
 
     this.updateInteriorState(dt);
     this.updateTowerLift(dt);
+    if (perfOn) perfBegin('traffic');
     this.updateTrafficAndPolice(dt);
+    if (perfOn) perfEnd('traffic');
+    if (perfOn) perfBegin('helis');
     this.updatePoliceHelicopters(dt);
+    if (perfOn) perfEnd('helis');
+    if (perfOn) perfBegin('collisions');
     this.resolveVehicleToVehicleCollisions();
+    if (perfOn) perfEnd('collisions');
     this.updateBreakableProps(dt);
+    if (perfOn) perfBegin('peds');
     this.updatePedestrians(dt);
+    if (perfOn) perfEnd('peds');
     this.updateNpcModels(dt);
     this.updateBuddyNpc(dt);
     this.updateProjectiles(dt);
+    if (perfOn) perfBegin('particles');
     this.updateParticles(dt);
     this.updateShockwaves(dt);
+    if (perfOn) perfEnd('particles');
     this.updatePickupsAndMissions(dt);
     this.updateWantedSystem(dt);
+    if (perfOn) perfBegin('camera');
     this.updateCamera(dt);
+    if (perfOn) perfEnd('camera');
 
     // GPU-driven Flag Wind Animation + LOD + Frustum Distance Culling
     const elapsed = this.clock.elapsedTime;
@@ -6414,7 +6908,12 @@ export class KtaGameEngine {
     this.lodUpdateTimer += dt;
     if (this.lodUpdateTimer >= 0.12) {
       this.lodUpdateTimer = 0;
+      if (perfOn) perfBegin('lodCulling');
       this.updateLodAndFrustumCulling();
+      if (perfOn) perfEnd('lodCulling');
+      // The six pooled street lights follow the player on the same clock as the
+      // LODs: 0.12 s is far below the distance at which a lamp moving is visible.
+      this.updateStreetLightPool();
     }
 
     this.autoSaveTimer += dt;
@@ -6424,9 +6923,11 @@ export class KtaGameEngine {
     }
 
     this.hudEmitTimer += dt;
-    if (this.hudEmitTimer >= 0.08) {
+    if (this.hudEmitTimer >= 0.2) {
       this.hudEmitTimer = 0;
+      if (perfOn) perfBegin('hudEmit');
       this.emitHud();
+      if (perfOn) perfEnd('hudEmit');
     }
   }
 
@@ -6666,8 +7167,13 @@ export class KtaGameEngine {
     const flashMul = this.activeCheats.has('flashrun') ? 2.05 : 1.0;
     const sizeSpeedBonus = this.activeCheats.has('giantheight') ? 1.28 : 1.0;
     const isFlying = this.activeCheats.has('skyflight') && (this.playerY > 0.35 || this.keys.has('Space'));
+    // On foot he moves at what his locomotion clips can cover. At the old 6.9
+    // (8.14 for Kimo) his run clip, which covers 0.97 m/s of ground, could only
+    // be run 2.2x before the old ceiling cut it, so his feet slid 3.8x under him
+    // and every step read as a skate. 30% slower, with the stride ceiling raised
+    // to match, keeps the planted foot still on the ground.
     const baseSpeed =
-      (isFlying ? 19.5 : aiming ? 4.4 : sprinting ? 11.6 : 6.9) *
+      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 8.12 : 4.83) *
       this.character.stats.speedMultiplier *
       flashMul *
       sizeSpeedBonus;
@@ -6765,6 +7271,7 @@ export class KtaGameEngine {
       }
       this.playerX = col.x;
       this.playerZ = col.z;
+      this.resolvePlayerAgainstVehicles();
 
       this.walkPhase += dt * Math.max(5.5, actualSpeed * 1.28);
       this.heroCharacter?.update(dt, actualSpeed);
@@ -7139,6 +7646,9 @@ export class KtaGameEngine {
     }
 
     v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.8));
+    // The visible wheels turn at speed / circumference, and the steer clip
+    // follows the wheel. Brake lights come on while the car is slowing.
+    updateVehicleAnimation(v.rig, dt, v.speed, steer, speedDelta < -1.5);
     v.rig.frontSteerPivots.forEach((p) => (p.rotation.y = steer * 0.42));
     if (v.rig.steeringSpin) v.rig.steeringSpin.rotation.z = steer * 0.55;
 
@@ -7163,6 +7673,10 @@ export class KtaGameEngine {
         v.rig.sirenRed.emissiveIntensity = activeChase && flip ? 2.2 : 0.15;
         v.rig.sirenBlue.emissiveIntensity = activeChase && !flip ? 2.2 : 0.15;
       }
+
+      // Traffic and patrol cars run their own bodies. The car the player is
+      // driving is stepped with the steering in updateDrivenVehicle instead.
+      if (v !== this.drivenVehicle) updateVehicleAnimation(v.rig, dt, v.speed, 0);
 
       if (!v.exploded && v.hp < Math.max(45, v.maxHp * 0.42)) {
         v.smokeTimer -= dt;
@@ -7581,8 +8095,21 @@ export class KtaGameEngine {
     const pz = this.getPlayerPosZ();
     for (const entry of this.npcModels) {
       const pos = entry.ped ? entry.ped : null;
-      const ex = pos ? pos.x : entry.rig.group.position.x;
-      const ez = pos ? pos.z : entry.rig.group.position.z;
+      let ex: number;
+      let ez: number;
+      if (pos) {
+        ex = pos.x;
+        ez = pos.z;
+      } else {
+        // A story actor can be re-parented: Aseela lies in the ward's bed inside
+        // a wrapper, so her own position is 0,0,0 and the distance taken from it
+        // put her 87 m away from a player standing at her door. The LOD then hid
+        // the patient and left an empty bed with a sheet over nothing. The
+        // distance has to come from where she actually is in the world.
+        entry.rig.group.getWorldPosition(_vec3A);
+        ex = _vec3A.x;
+        ez = _vec3A.z;
+      }
       const dist = Math.hypot(ex - px, ez - pz);
       // LOD: animate and show the real model near the player, fall back to the
       // primitive body far away so a street of pedestrians stays cheap.
@@ -8314,24 +8841,48 @@ export class KtaGameEngine {
     // the camera wants to be, bring the camera in to just short of it, so it
     // never ends up inside a wall or under a floor.
     const headY = py + 1.45;
+    const wantX = desiredX;
+    const wantY = desiredY;
+    const wantZ = desiredZ;
+    const setCameraOnTrail = (t: number) => {
+      desiredX = px + (wantX - px) * t;
+      desiredY = headY + (wantY - headY) * t;
+      desiredZ = pz + (wantZ - pz) * t;
+    };
+    // Sample the trail from the head outwards and stop before the first point
+    // that is inside a building. 16 steps, not 10, because a wall is 0.3 m
+    // thick and a 10-step sample over 5.4 m steps straight over it.
     let camT = 1;
-    for (let i = 1; i <= 10; i++) {
-      const t = i / 10;
+    for (let i = 1; i <= 16; i++) {
+      const t = i / 16;
       if (
         this.pointInsideBuilding(
-          px + (desiredX - px) * t,
-          headY + (desiredY - headY) * t,
-          pz + (desiredZ - pz) * t,
+          px + (wantX - px) * t,
+          headY + (wantY - headY) * t,
+          pz + (wantZ - pz) * t,
         )
       ) {
-        camT = Math.max(0.16, (i - 1) / 10);
+        camT = (i - 1) / 16;
         break;
       }
     }
-    if (camT < 1) {
-      desiredX = px + (desiredX - px) * camT;
-      desiredY = headY + (desiredY - headY) * camT;
-      desiredZ = pz + (desiredZ - pz) * camT;
+    // The floor used to be 0.16 and the floored point was never tested, so a
+    // player standing against a wall still put the camera inside it: the frame
+    // filled with the wall, and then with the roof slab. Walk the trail back
+    // until the camera is genuinely clear.
+    for (let guard = 0; guard < 16; guard++) {
+      setCameraOnTrail(camT);
+      if (!this.pointInsideBuilding(desiredX, desiredY, desiredZ)) break;
+      camT = Math.max(0, camT - 1 / 16);
+    }
+    if (camT <= 0) {
+      // Even the head is inside (a doorway, a stair landing). Sit the camera on
+      // the head rather than inside the wall, so the player sees what he sees.
+      desiredX = px;
+      desiredY = headY;
+      desiredZ = pz;
+    } else {
+      setCameraOnTrail(camT);
     }
 
     _vec3A.set(desiredX, desiredY, desiredZ);
@@ -8440,6 +8991,32 @@ export class KtaGameEngine {
       }
     }
 
+    // Where the next thing to do is. The mission ring is a flat 2.5 m decal on
+    // the road: from the spawn point it sits in the top strip of a phone
+    // screen, under the HUD row, and the minimap is 88 px. This is the line
+    // that says which way to walk. Bearing is relative to where the camera is
+    // looking, so the arrow turns with the view instead of pointing at a
+    // compass direction.
+    let nextSpot: HudSnapshot['nextSpot'] = null;
+    if (!this.activeMission && this.city) {
+      let best: { m: MissionSpot; d: number } | null = null;
+      for (const m of this.city.missionSpots) {
+        if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+        const d = Math.hypot(m.x - px, m.z - pz);
+        if (!best || d < best.d) best = { m, d };
+      }
+      if (best) {
+        let bearing = Math.atan2(best.m.x - px, best.m.z - pz) - (this.cameraOrbitYaw + Math.PI);
+        while (bearing > Math.PI) bearing -= Math.PI * 2;
+        while (bearing < -Math.PI) bearing += Math.PI * 2;
+        nextSpot = {
+          title: this.language === 'ar' ? best.m.title.ar : best.m.title.en,
+          distance: best.d,
+          bearing,
+        };
+      }
+    }
+
     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
     if (!this.activeMission) {
       for (const m of this.city.missionSpots) {
@@ -8545,6 +9122,7 @@ export class KtaGameEngine {
       activeMission: this.activeMission ? { ...this.activeMission } : null,
       alarm: this.stealth ? { level: this.stealth.alarm.level, state: this.stealth.alarm.state } : null,
       availableMissionPrompt,
+      nextSpot,
       nearbyRestaurantPrompt,
       interact,
       nearbyVehiclePrompt,
