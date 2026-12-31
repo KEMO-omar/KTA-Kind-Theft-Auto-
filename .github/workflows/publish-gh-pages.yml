@@ -46,8 +46,10 @@ jobs:
         # stable=false; publishing a build to phones is a separate, deliberate edit.
         run: |
           set -euo pipefail
-          PUBLISHED=$(curl -fsS https://kemo-omar.github.io/KTA-Kind-Theft-Auto-/apk/app-manifest.json \
-            | python3 -c "import sys,json;print(json.load(sys.stdin).get('seq',0))" || echo 0)
+          PUBLISHED=$(curl -fsS --max-time 10 --connect-timeout 5 \
+            https://kemo-omar.github.io/KTA-Kind-Theft-Auto-/apk/app-manifest.json 2>/dev/null \
+            | python3 -c "import sys,json;print(int(json.load(sys.stdin).get('seq') or 0))" 2>/dev/null || echo 0)
+          case "$PUBLISHED" in ''|*[!0-9]*) PUBLISHED=0 ;; esac
           COMMITS=$(git rev-list --count HEAD)
           if [ "$PUBLISHED" -ge "$COMMITS" ]; then SEQ=$((PUBLISHED + 1)); else SEQ=$COMMITS; fi
           python3 tools/publish_manifest.py dist dist/apk/app-manifest.json --seq "$SEQ"
