@@ -22,6 +22,7 @@ import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 // registers its colliders here, so the district is part of the live world
 // instead of a folder nothing calls.
 import { buildNewCity } from './newCity/build';
+import { createParkedCarRig, loadParkedCarTemplate } from './parkedCars';
 import { buildPlanGround } from './newCity/planGround';
 import { PLAN_CORNICHE, PLAN_ISLAND, PLAN_PIER } from './planFrame';
 import type { BuildingCollider, MissionSpot } from './city';
@@ -241,6 +242,8 @@ interface VehicleEntity {
   barrelRecoil: number;
   shootCooldown: number;
   trafficRider?: CharacterRig;
+  /** A kerbside car: solid, enterable, and never moved by the traffic AI. */
+  isParked?: boolean;
 }
 
 interface PedEntity {
@@ -336,6 +339,7 @@ const VEHICLE_NAMES: Record<VehicleKind, { en: string; ar: string }> = {
   pickup: { en: 'El-Torky Pickup', ar: 'بيك أب التركي' },
   minibus: { en: 'Cairo Microbus', ar: 'ميكروباص القاهرة' },
   tuktuk: { en: 'Tuk-Tuk', ar: 'توكتوك' },
+  sedan: { en: 'Fiat 128 Sedan', ar: 'فيات ١٢٨' },
 };
 
 const VEHICLE_MASS: Record<VehicleKind, number> = {
@@ -351,6 +355,7 @@ const VEHICLE_MASS: Record<VehicleKind, number> = {
   pickup: 1.5,
   minibus: 2.2,
   tuktuk: 0.34,
+  sedan: 1.05,
 };
 
 const MAX_PARTICLES = 120;
@@ -544,6 +549,15 @@ export class KtaGameEngine {
   private timeOfDay: TimeOfDay = 'sunset';
 
   private vehicles: VehicleEntity[] = [];
+  /**
+   * The kerbside cars.
+   *
+   * Kept out of `vehicles` on purpose: the 26-car cap in the cheat spawner and
+   * the traffic AI both walk that list, and twenty-three parked cars would sit
+   * in both for no reason. They are solid and enterable, and a car that gets
+   * entered is promoted into `vehicles` where all the driving code already is.
+   */
+  private parkedCars: VehicleEntity[] = [];
   /** Abqarino's car, waiting at the exit for as long as the attempt lasts. */
   private mission09Car: VehicleEntity | null = null;
   private peds: PedEntity[] = [];
@@ -1046,6 +1060,9 @@ export class KtaGameEngine {
         // then faces away from the map instead of pouring over the old city.
         result.group.rotation.y = -Math.PI / 2;
         result.group.position.set(NEW_CITY_ORIGIN.x, 0, NEW_CITY_ORIGIN.z);
+        // The kerbside cars come back as placements, not as meshes: they are
+        // vehicles from here on, so they can be walked into and got into.
+        void this.spawnParkedCars(result.parkedCars ?? []);
         this.showBanner(
           this.language === 'ar' ? 'الكورنيش الجديد اتفتح' : 'New Corniche open',
           'info',
@@ -1890,6 +1907,7 @@ export class KtaGameEngine {
       pickup: { maxSpeed: 22, accel: 7.5, hp: 120 },
       minibus: { maxSpeed: 19, accel: 6.0, hp: 150 },
       tuktuk: { maxSpeed: 14, accel: 6.5, hp: 45 },
+      sedan: { maxSpeed: 22, accel: 8.0, hp: 100 },
     }[kind];
 
     const finalHp = extra?.hp ?? spec.hp;
@@ -2021,7 +2039,21 @@ export class KtaGameEngine {
     ];
     cornicheLanes.forEach(([x, z, yaw], i) => {
       const kind = kinds[(i + 3) % kinds.length];
-      this.createVehicle(`plan-corniche-${i}`, kind, palette[(i + 2) % palette.length], x, z, yaw, true, yaw === 0 ? 1 : 3, 20 + i);
+      // The lanes are written in the district's frame; the engine drives in the
+      // world's. Without this the Corniche's cars sat ~400 m off the road they
+      // belong to, which is why the street he plays on had no moving traffic.
+      const world = NEW_CITY_TO_WORLD(x, z);
+      this.createVehicle(
+        `plan-corniche-${i}`,
+        kind,
+        palette[(i + 2) % palette.length],
+        world.x,
+        world.z,
+        yaw - Math.PI / 2,
+        true,
+        yaw === 0 ? 1 : 3,
+        20 + i,
+      );
     });
 
     const arterial: Array<[number, number]> = [
@@ -2037,7 +2069,8 @@ export class KtaGameEngine {
       // A car born inside a block spins on the spot, turning a quarter turn
       // every frame: settleSpawn moves it clear first.
       const spot = this.settleSpawn(mx, mz, 0, 2.2);
-      this.createVehicle(`plan-arterial-${s}`, kind, palette[(s + 4) % palette.length], spot.x, spot.z, heading, true, 0, 30 + s);
+      const world = NEW_CITY_TO_WORLD(spot.x, spot.z);
+      this.createVehicle(`plan-arterial-${s}`, kind, palette[(s + 4) % palette.length], world.x, world.z, heading - Math.PI / 2, true, 0, 30 + s);
     }
   }
 
@@ -2060,6 +2093,104 @@ export class KtaGameEngine {
       }
     }
     return { x: first.x, z: first.z };
+  }
+
+  /**
+   * The district's kerbside cars, as vehicles.
+   *
+   * The plan hands back where each car stands, in its own frame; the body is
+   * the delivered sedan GLB, cloned and painted. They go into `parkedCars`, not
+   * `vehicles`, so the traffic AI and the cheat spawner's 26-car cap never see
+   * them - and the moment one is entered it is promoted into `vehicles` and
+   * driven like any other car.
+   */
+  private async spawnParkedCars(placements: Array<{ x: number; z: number; yaw: number; paint: number }>) {
+    if (!placements.length) return;
+    const tpl = await loadParkedCarTemplate();
+    if (this.disposed || !tpl) return;
+    for (let i = 0; i < placements.length; i += 1) {
+      const p = placements[i];
+      const world = NEW_CITY_TO_WORLD(p.x, p.z);
+      const ground = this.getSupportingSurfaceY(world.x, world.z, 0.25, 1.5);
+      const yaw = p.yaw - Math.PI / 2;
+      const rig = createParkedCarRig(tpl, p.paint);
+      rig.group.position.set(world.x, ground - tpl.minY, world.z);
+      rig.group.rotation.y = yaw;
+      this.scene.add(rig.group);
+      this.parkedCars.push({
+        id: `parked-${i}`,
+        kind: 'sedan',
+        name: VEHICLE_NAMES.sedan[this.language],
+        rig,
+        x: world.x,
+        y: ground - tpl.minY,
+        z: world.z,
+        vy: 0,
+        yaw,
+        speed: 0,
+        prevSpeed: 0,
+        chassisPitch: 0,
+        chassisRoll: 0,
+        maxSpeed: 22,
+        accel: 8.0,
+        hp: 100,
+        maxHp: 100,
+        exploded: false,
+        smokeTimer: 0,
+        deployedCops: 0,
+        isTraffic: false,
+        isPolice: false,
+        trafficDir: 0,
+        flashTimer: 0,
+        turretYaw: 0,
+        barrelPitch: 0,
+        barrelRecoil: 0,
+        shootCooldown: 0,
+        isParked: true,
+      });
+    }
+  }
+
+  /** Body radius a walker has to get past, per kind. */
+  private vehicleBodyRadius(kind: VehicleKind) {
+    if (kind === 'bike') return 0.85;
+    if (kind === 'tank') return 2.45;
+    if (kind === 'heli') return 2.6;
+    return 1.75;
+  }
+
+  /**
+   * Walking into a car stops you.
+   *
+   * Every vehicle the game spawns used to be walk-through on foot: collision
+   * existed only between vehicles and against buildings. A parked car is the
+   * worst case (it never moves out of the way), but a moving one is no better,
+   * so this runs against both lists.
+   */
+  private resolvePlayerAgainstVehicles() {
+    const radius = 0.45 * Math.max(0.7, this.currentPlayerScale);
+    for (const list of [this.vehicles, this.parkedCars]) {
+      for (const v of list) {
+        if (v.exploded) continue;
+        if (Math.abs(v.y - this.playerY) > 2.2) continue;
+        const dx = this.playerX - v.x;
+        const dz = this.playerZ - v.z;
+        const minDist = this.vehicleBodyRadius(v.kind) + radius;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= minDist) continue;
+        const nx = dist > 0.001 ? dx / dist : 1;
+        const nz = dist > 0.001 ? dz / dist : 0;
+        this.playerX = v.x + nx * minDist;
+        this.playerZ = v.z + nz * minDist;
+        // Kill the part of the motion that pushed him into the car, so he
+        // slides along a flank instead of jittering against it.
+        const into = this.playerVx * nx + this.playerVz * nz;
+        if (into < 0) {
+          this.playerVx -= into * nx;
+          this.playerVz -= into * nz;
+        }
+      }
+    }
   }
 
   private spawnSingleNpc(
@@ -2274,6 +2405,24 @@ export class KtaGameEngine {
         nearX: b.x,
         nearZ: b.z,
       });
+    });
+
+    // The Corniche and the corner the player starts on.
+    //
+    // The forty street pedestrians above are spread over the old town; measured
+    // from the spawn the nearest was 96 m away, so the street he stands in had
+    // nobody in it and read as dead however many people were walking out of
+    // sight. These are in the district's own frame and go through the same
+    // plan-to-world mapping as everything else that stands there.
+    const cornichePeds: Array<[number, number]> = [
+      // around the spawn
+      [20, -10], [36, -2], [12, -18], [44, -12], [25, 6], [34, 12],
+      // along the Corniche kerb, both directions from the spawn corner
+      [100, -200], [108, -160], [100, -120], [108, -60], [100, 40], [108, 90], [100, 140], [108, 200],
+    ];
+    cornichePeds.forEach(([px, pz], idx) => {
+      const world = NEW_CITY_TO_WORLD(px, pz);
+      this.spawnSingleNpc(900 + idx, { nearX: world.x, nearZ: world.z });
     });
   }
 
@@ -3756,7 +3905,9 @@ export class KtaGameEngine {
 
     let best: VehicleEntity | null = null;
     let bestDist = 5.5;
-    for (const v of this.vehicles) {
+    // Kerbside cars are candidates too: standing beside one and being told to
+    // come closer was the whole complaint.
+    for (const v of [...this.vehicles, ...this.parkedCars]) {
       if (v.exploded) continue;
       if (v.isPolice && v.isTank && !v.isTraffic && this.wantedStars >= 5 && v.id.startsWith('army-tank-')) {
         continue;
@@ -3791,6 +3942,15 @@ export class KtaGameEngine {
       });
       exRider.fleeTimer = 5.5;
       exRider.yaw = Math.atan2(exCol.x - best.x, exCol.z - best.z);
+    }
+
+    // A kerbside car that gets entered stops being scenery and joins the
+    // vehicle list, where every driving system already looks for it.
+    if (best.isParked) {
+      best.isParked = false;
+      const idx = this.parkedCars.indexOf(best);
+      if (idx !== -1) this.parkedCars.splice(idx, 1);
+      this.vehicles.push(best);
     }
 
     if (best.isTraffic) {
@@ -6977,6 +7137,7 @@ export class KtaGameEngine {
       }
       this.playerX = col.x;
       this.playerZ = col.z;
+      this.resolvePlayerAgainstVehicles();
 
       this.walkPhase += dt * Math.max(5.5, actualSpeed * 1.28);
       this.heroCharacter?.update(dt, actualSpeed);

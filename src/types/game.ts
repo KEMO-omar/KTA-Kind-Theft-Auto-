@@ -14,7 +14,8 @@ export type VehicleKind =
   | 'hatch'
   | 'pickup'
   | 'minibus'
-  | 'tuktuk';
+  | 'tuktuk'
+  | 'sedan';
 
 export type WeaponId = 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'rpg';
 
