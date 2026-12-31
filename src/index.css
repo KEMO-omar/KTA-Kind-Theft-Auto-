@@ -10,20 +10,20 @@
     padding: 0;
     overflow: hidden;
     background-color: #09090b;
-    font-family: 'Plus Jakarta Sans', 'Cairo', system-ui, -apple-system, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Cairo', 'Noto Kufi Arabic', 'Noto Naskh Arabic', 'Droid Arabic Naskh', 'Tahoma', system-ui, -apple-system, sans-serif;
   }
 }
 
 .font-display {
-  font-family: 'Oswald', 'Chakra Petch', 'Cairo', sans-serif;
+  font-family: 'Oswald', 'Chakra Petch', 'Cairo', 'Noto Kufi Arabic', 'Noto Naskh Arabic', 'Droid Arabic Naskh', 'Tahoma', sans-serif;
 }
 
 .font-hud {
-  font-family: 'Chakra Petch', 'Cairo', monospace;
+  font-family: 'Chakra Petch', 'Cairo', 'Noto Kufi Arabic', 'Noto Naskh Arabic', 'Droid Arabic Naskh', 'Tahoma', monospace;
 }
 
 .font-arabic {
-  font-family: 'Cairo', 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Cairo', 'Noto Kufi Arabic', 'Noto Naskh Arabic', 'Droid Arabic Naskh', 'Tahoma', 'Plus Jakarta Sans', sans-serif;
 }
 
 @keyframes kenBurnsSlow {
