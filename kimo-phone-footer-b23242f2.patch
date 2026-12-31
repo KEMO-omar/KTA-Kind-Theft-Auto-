@@ -1,0 +1,72 @@
+From 8163ee47972b52b7078fa19cdfb419bd7f120c29 Mon Sep 17 00:00:00 2001
+From: Instinct <agent@instinct.local>
+Date: Thu, 31 Dec 2026 22:07:33 +0200
+Subject: [PATCH] Phone footer: the scene controls read at arm's length, and no
+ counter
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The auto/manual label and the next button were set at 8.5 and 9 px on a
+phone screen, small enough that the meem in «بيمشي لوحده» read as a gap and
+the button looked misspelled. They are 10 and 10.5 now with more padding.
+The «9 سطر» counter is gone: it was a count of lines still to arrive, which
+reads as a debug readout on a screen Kareem already finds crowded.
+---
+ src/components/GamePhone.tsx | 12 +++---------
+ 1 file changed, 3 insertions(+), 9 deletions(-)
+
+diff --git a/src/components/GamePhone.tsx b/src/components/GamePhone.tsx
+index 2fbe081..cfa1d32 100644
+--- a/src/components/GamePhone.tsx
++++ b/src/components/GamePhone.tsx
+@@ -70,7 +70,6 @@ const UI = {
+     autoOff: 'بيستنى منك',
+     waiting: 'مستني ردك',
+     left: 'فاضل',
+-    lines: 'سطر',
+     radio: 'راديو',
+     call: 'تليفون',
+     newBadge: 'رسائل جديدة',
+@@ -94,7 +93,6 @@ const UI = {
+     autoOff: 'Manual',
+     waiting: 'Waiting for you',
+     left: 'Left',
+-    lines: 'lines',
+     radio: 'Radio',
+     call: 'Phone',
+     newBadge: 'new',
+@@ -556,7 +554,7 @@ function ThreadView({ language, state, thread }: { language: Language; state: Ph
+               <button
+                 type="button"
+                 onClick={() => controls?.next()}
+-                className="font-arabic flex flex-1 items-center justify-center gap-1 rounded-md border border-white/15 bg-white/5 py-1 text-[9px] font-bold text-neutral-200 hover:bg-white/10 cursor-pointer"
++                className="font-arabic flex flex-1 items-center justify-center gap-1 rounded-md border border-white/15 bg-white/5 py-1.5 text-[10.5px] font-bold text-neutral-200 hover:bg-white/10 cursor-pointer"
+               >
+                 {t.next}
+                 {language === 'ar' ? <ChevronLeft className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
+@@ -564,7 +562,7 @@ function ThreadView({ language, state, thread }: { language: Language; state: Ph
+               <button
+                 type="button"
+                 onClick={() => controls?.setAuto(!scene.auto)}
+-                className={`font-arabic flex items-center gap-1 rounded-md border px-1.5 py-1 text-[8.5px] font-semibold cursor-pointer ${
++                className={`font-arabic flex items-center gap-1 rounded-md border px-2 py-1.5 text-[10px] font-semibold cursor-pointer ${
+                   scene.auto
+                     ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+                     : 'border-white/15 bg-white/5 text-neutral-400'
+@@ -573,11 +571,7 @@ function ThreadView({ language, state, thread }: { language: Language; state: Ph
+                 {scene.auto ? <Timer className="h-2.5 w-2.5" /> : <TimerOff className="h-2.5 w-2.5" />}
+                 {scene.auto ? t.autoOn : t.autoOff}
+               </button>
+-              {scene.pending > 0 && (
+-                <span className="font-hud shrink-0 text-[8px] text-neutral-500 tabular-nums" data-scene-pending>
+-                  {scene.pending} {t.lines}
+-                </span>
+-              )}
++
+             </div>
+           )}
+         </div>
+-- 
+2.34.1
+
