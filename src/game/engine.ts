@@ -5819,7 +5819,12 @@ export class KtaGameEngine {
   }
 
   private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed = 8, gravity = 14) {
-    for (let i = 0; i < count; i++) {
+    // The quality tier's particle budget, finally read: it was declared per tier
+    // (1 / 0.8 / 0.6) and nothing consumed it, so every device threw the same
+    // number of particles. A burst keeps at least one particle, so a low tier
+    // still shows the hit.
+    const particles = Math.max(1, Math.round(count * this.quality.particleScale));
+    for (let i = 0; i < particles; i++) {
       const pt = this.particlePool[this.particleCursor];
       this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
 
