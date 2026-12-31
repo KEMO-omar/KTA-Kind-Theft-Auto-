@@ -78,6 +78,8 @@ def eye_centres(name, head, pos, nrm, base, hi, height, width):
 
 
 EYE_OVERRIDE: dict[str, tuple[float, float]] = {}
+GREY_BG = False
+PROBE = False
 DEBUG = False
 
 
@@ -92,6 +94,10 @@ def bake(name: str, preview: bool = False) -> dict:
         model.atlas.resize((size, size), Image.LANCZOS if size > source else Image.BOX)
     ).astype(np.float32)
     pos, nrm, part, cover = rasterize(model, size)
+    if GREY_BG:
+        # Diagnostic: texels no UV island covers are the atlas background. Paint
+        # them mid-grey; anything that renders grey is UV bleed, not a stain.
+        base[~cover] = np.array([128.0, 128.0, 128.0], dtype=np.float32)
 
     head_id = model.joint_names.index("head")
     head = cover & (part == head_id)
@@ -279,11 +285,37 @@ def bake(name: str, preview: bool = False) -> dict:
     side = skin & (np.abs(front) < 0.30) & (y > chin_y)
     out[side] = out[side] * 0.86
 
+    # --- 6b. The frame, lifted off pure black --------------------------------
+    # The delivered frames are 39,38,39. Around these faces that reads as a solid
+    # black bar across the brow rather than as a pair of glasses, and it is the
+    # band that has been reported on abqarino, rafai and baqal. The band is not a
+    # stain on the face and not a shadow: the probe pass paints exactly these
+    # texels magenta and the band turns magenta with them. So the fix is to lift
+    # the frame's tone, not to paint over it - the glasses stay, the bar stops
+    # reading as a bar.
+    # The frame's own tone was tried here: lifting the band's texels from 39 to
+    # about 104 changed nothing in the render, because the strip is lit almost
+    # edge-on and its shading, not its colour, is what makes it black. Left out
+    # deliberately - see proof/NOTES-cast-band.md.
+
     # --- 7. Keep the glass in front of the eyes ------------------------------
     glass = head & lens & (front > 0.08)
     if glass.any():
         out[glass] = out[glass] * 0.86 + np.array([172, 190, 204]) * 0.14
 
+    if PROBE:
+        # Diagnostic: mark every covered near-black texel in the brow band, whatever
+        # part or zone it belongs to, so the render says which texels draw the band.
+        probe = (
+            cover
+            & dark
+            & (np.abs(x) < 0.45 * width)
+            & (y > eye_y - 0.02 * height)
+            & (y < eye_y + 0.09 * height)
+            & (front > -0.2)
+        )
+        out[probe] = np.array([255, 0, 255], dtype=np.float32)
+        print(f"  probe texels {int(probe.sum())}")
     out = np.clip(out, 0, 255)
     os.makedirs(os.path.join(ROOT, "public/models/atlas"), exist_ok=True)
     img = Image.fromarray(out.astype(np.uint8))
@@ -308,9 +340,15 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--debug", action="store_true")
+    ap.add_argument("--grey-bg", action="store_true")
+    ap.add_argument("--probe", action="store_true")
     args = ap.parse_args()
     global DEBUG
     DEBUG = args.debug
+    global GREY_BG
+    GREY_BG = args.grey_bg
+    global PROBE
+    PROBE = args.probe
     names = [n for n in args.only.split(",") if n] or CAST
     for name in names:
         print(bake(name, args.preview))
