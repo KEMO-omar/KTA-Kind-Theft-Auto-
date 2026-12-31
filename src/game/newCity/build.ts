@@ -304,7 +304,7 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
 
     try {
       const parked = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
+      url: `${BASE}models/vehicles/sedan-1978.glb`,
       fromX: CORNICHE.fromX + 60,
       toX: CORNICHE.toX - 60,
       kerbZ: 5.6,
@@ -321,7 +321,7 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     // is something the map can actually show.
     try {
       const parkedNorth = await buildParkedCars({
-      url: `${BASE}models/vehicles/sedan-1978%20(2).glb`,
+      url: `${BASE}models/vehicles/sedan-1978.glb`,
       fromX: CORNICHE.fromX + 60,
       toX: CORNICHE.toX - 60,
       kerbZ: -5.4,

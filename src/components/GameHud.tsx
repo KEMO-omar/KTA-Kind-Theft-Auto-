@@ -612,7 +612,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
 
           {/* Compact Single-Slot Weapon Switcher (< Current Weapon >) */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-950/92 border border-white/15 shadow-lg">
+          <div className="touch-safe-bottom flex items-center gap-1 p-1 rounded-xl bg-neutral-950/92 border border-white/15 shadow-lg">
             <button
               type="button"
               onClick={() => onCycleWeapon(-1)}
