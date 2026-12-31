@@ -2,21 +2,28 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
- * Collapse a rigged character's many skinned meshes into one.
+ * Collapse a rigged character's many skinned meshes into as few as the skin will
+ * allow.
  *
  * The pedestrian rigs ship as four meshes split into ten to thirteen primitives,
  * and glTF makes every primitive its own draw call. A street full of them is
  * hundreds of draw calls of a few hundred triangles each, which is what made the
  * crowd cost more than the buildings behind it.
  *
- * All the primitives share one skeleton and one bind matrix, so they can be
- * welded: their materials are flat colours with no maps, so each material's
- * colour is baked into a per-vertex colour attribute and the merged body is drawn
- * with a single vertex-coloured material. The bones are untouched, so the clips,
- * the mixer and the stride measurement all keep working on the same rig.
+ * Meshes are welded in groups that share one skeleton *exactly* - same bones in
+ * the same order, same inverse bind matrices, same bind matrix. Some rigs
+ * duplicate their skin per primitive with copies that differ in the last digits;
+ * welding those together would move vertices by up to 6.6 mm, so they are kept
+ * as separate groups instead and each group is welded on its own. Nothing that
+ * deforms differently is ever welded together.
  *
- * Anything it cannot prove safe - a texture map, a second skeleton, mismatched
- * bind matrices, transparency - leaves the model exactly as it was and says why.
+ * Within a group the materials are flat colours with no maps, so each material's
+ * colour is baked into a per-vertex colour attribute and the group draws with a
+ * single vertex-coloured material. The bones are untouched, so the clips, the
+ * mixer and the stride measurement all keep working on the same rig.
+ *
+ * Anything it cannot prove safe - a texture map, transparency, a missing skin
+ * attribute - leaves that mesh exactly as it was and says why.
  */
 
 export interface MergeReport {
@@ -25,11 +32,40 @@ export interface MergeReport {
   meshesBefore: number;
   meshesAfter: number;
   triangles: number;
-  /** Largest difference found between the duplicated skins' bind matrices. */
-  bindDelta?: number;
+  /** How many welded groups the body was split into (1 when one skin). */
+  groups?: number;
 }
 
 const KEEP = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const;
+
+/** Two skeletons are the same skin only if every bind matrix matches exactly. */
+const BIND_EPSILON = 1e-9;
+
+function sameSkin(a: THREE.SkinnedMesh, b: THREE.SkinnedMesh): boolean {
+  if (a.skeleton.bones.length !== b.skeleton.bones.length) return false;
+  for (let i = 0; i < a.skeleton.bones.length; i++) {
+    if (a.skeleton.bones[i] !== b.skeleton.bones[i]) return false;
+  }
+  if (a.skeleton.boneInverses.length !== b.skeleton.boneInverses.length) return false;
+  for (let i = 0; i < a.skeleton.boneInverses.length; i++) {
+    const ea = a.skeleton.boneInverses[i].elements;
+    const eb = b.skeleton.boneInverses[i].elements;
+    for (let k = 0; k < 16; k++) {
+      if (Math.abs(ea[k] - eb[k]) > BIND_EPSILON) return false;
+    }
+  }
+  return a.bindMatrix.equals(b.bindMatrix);
+}
+
+function materialOf(mesh: THREE.SkinnedMesh): THREE.MeshStandardMaterial | null {
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  for (const mat of mats) {
+    const std = mat as THREE.MeshStandardMaterial;
+    if (std.map || std.normalMap || std.alphaMap) return null;
+    if (std.transparent) return null;
+  }
+  return (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+}
 
 function normalizeAttributes(geometry: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry | null {
   const out = geometry.clone();
@@ -60,6 +96,51 @@ function normalizeAttributes(geometry: THREE.BufferGeometry, color: THREE.Color)
   return out;
 }
 
+/** Weld one group of meshes that share the same skin. Returns null if refused. */
+function weldGroup(meshes: THREE.SkinnedMesh[], root: THREE.Object3D): THREE.SkinnedMesh | null {
+  const source = meshes[0];
+  const geometries: THREE.BufferGeometry[] = [];
+  let roughness = 0;
+  let metalness = 0;
+  for (const m of meshes) {
+    const mat = materialOf(m);
+    if (!mat) return null;
+    const normalized = normalizeAttributes(m.geometry, mat.color ?? new THREE.Color(1, 1, 1));
+    if (!normalized) return null;
+    geometries.push(normalized);
+    roughness += mat.roughness ?? 0.8;
+    metalness += mat.metalness ?? 0;
+  }
+
+  const mergedGeometry = mergeGeometries(geometries, false);
+  for (const g of geometries) g.dispose();
+  if (!mergedGeometry) return null;
+  mergedGeometry.computeBoundingSphere();
+  mergedGeometry.computeBoundingBox();
+
+  const material = new THREE.MeshStandardMaterial({
+    name: 'merged-body',
+    vertexColors: true,
+    roughness: roughness / meshes.length,
+    metalness: metalness / meshes.length,
+  });
+
+  const merged = new THREE.SkinnedMesh(mergedGeometry, material);
+  merged.name = `${source.name}-merged`;
+  merged.castShadow = source.castShadow;
+  merged.receiveShadow = source.receiveShadow;
+  merged.frustumCulled = source.frustumCulled;
+  merged.bind(source.skeleton, source.bindMatrix);
+
+  const parent = source.parent ?? root;
+  parent.add(merged);
+  for (const m of meshes) {
+    m.parent?.remove(m);
+    m.geometry.dispose();
+  }
+  return merged;
+}
+
 export function mergeSkinnedBody(root: THREE.Object3D): MergeReport {
   const meshes: THREE.SkinnedMesh[] = [];
   root.traverse((o) => {
@@ -71,84 +152,34 @@ export function mergeSkinnedBody(root: THREE.Object3D): MergeReport {
 
   if (meshes.length < 2) return fail('single-mesh');
 
-  // glTF gives each skin its own Skeleton object even when they are copies of the
-  // same armature, so identity is the wrong test: what has to match is the bone
-  // list in order (the skin indices point into it) and the inverse bind matrices
-  // (the pose the skin was bound in).
-  const skeleton = meshes[0].skeleton;
-  const bind = meshes[0].bindMatrix;
-  // Some rigs duplicate the skin per primitive and the copies differ in the last
-  // digits (up to 6.6e-5 in a matrix element, well under a tenth of a millimetre on
-  // a 1.8 m body). Anything beyond that is a genuinely different bind pose and is
-  // refused.
-  const BIND_TOLERANCE = 1e-3;
-  let bindDelta = 0;
-  const sameSkeleton = (a: THREE.Skeleton, b: THREE.Skeleton): boolean => {
-    if (a.bones.length !== b.bones.length) return false;
-    for (let i = 0; i < a.bones.length; i++) if (a.bones[i] !== b.bones[i]) return false;
-    if (a.boneInverses.length !== b.boneInverses.length) return false;
-    for (let i = 0; i < a.boneInverses.length; i++) {
-      const ea = a.boneInverses[i].elements;
-      const eb = b.boneInverses[i].elements;
-      for (let k = 0; k < 16; k++) {
-        const d = Math.abs(ea[k] - eb[k]);
-        if (d > bindDelta) bindDelta = d;
-        if (d > BIND_TOLERANCE) return false;
-      }
-    }
-    return true;
+  // Group by skin, keeping traversal order so vertex order stays predictable.
+  const groups: THREE.SkinnedMesh[][] = [];
+  for (const m of meshes) {
+    const group = groups.find((g) => sameSkin(g[0], m));
+    if (group) group.push(m);
+    else groups.push([m]);
+  }
+
+  const weldable = groups.filter((g) => g.length > 1);
+  if (weldable.length === 0) return fail('every-mesh-its-own-skin');
+
+  let triangles = 0;
+  let welded = 0;
+  for (const group of weldable) {
+    if (group.length < 2) continue;
+    const merged = weldGroup(group, root);
+    if (!merged) continue; // refused (texture, transparency, missing skin data)
+    welded++;
+    triangles += merged.geometry.getAttribute('position').count / 3;
+  }
+
+  const meshesAfter = before - weldable.reduce((n, g) => n + g.length, 0) + weldable.length;
+  return {
+    merged: welded > 0,
+    reason: welded === weldable.length ? 'ok' : 'partial',
+    meshesBefore: before,
+    meshesAfter,
+    triangles,
+    groups: weldable.length,
   };
-  for (const m of meshes) {
-    if (!sameSkeleton(m.skeleton, skeleton)) return fail('multiple-skeletons');
-    if (!m.bindMatrix.equals(bind)) return fail('bind-matrix-mismatch');
-    const mats = Array.isArray(m.material) ? m.material : [m.material];
-    for (const mat of mats) {
-      const std = mat as THREE.MeshStandardMaterial;
-      if (std.map || std.normalMap || std.alphaMap) return fail('textured-material');
-      if (std.transparent) return fail('transparent-material');
-    }
-  }
-
-  const geometries: THREE.BufferGeometry[] = [];
-  let roughness = 0;
-  let metalness = 0;
-  let matCount = 0;
-  for (const m of meshes) {
-    const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
-    const normalized = normalizeAttributes(m.geometry, mat.color ?? new THREE.Color(1, 1, 1));
-    if (!normalized) return fail('missing-skin-attributes');
-    geometries.push(normalized);
-    roughness += mat.roughness ?? 0.8;
-    metalness += mat.metalness ?? 0;
-    matCount++;
-  }
-
-  const mergedGeometry = mergeGeometries(geometries, false);
-  for (const g of geometries) g.dispose();
-  if (!mergedGeometry) return fail('merge-failed');
-  mergedGeometry.computeBoundingSphere();
-  mergedGeometry.computeBoundingBox();
-
-  const source = meshes[0];
-  const material = new THREE.MeshStandardMaterial({
-    name: 'merged-body',
-    vertexColors: true,
-    roughness: roughness / Math.max(1, matCount),
-    metalness: metalness / Math.max(1, matCount),
-  });
-
-  const merged = new THREE.SkinnedMesh(mergedGeometry, material);
-  merged.name = `${source.name}-merged`;
-  merged.castShadow = source.castShadow;
-  merged.receiveShadow = source.receiveShadow;
-  merged.frustumCulled = source.frustumCulled;
-  merged.bind(skeleton, bind);
-
-  const parent = source.parent ?? root;
-  parent.add(merged);
-  for (const m of meshes) m.parent?.remove(m);
-  for (const m of meshes) m.geometry.dispose();
-
-  const triangles = mergedGeometry.getAttribute('position').count / 3;
-  return { merged: true, reason: 'ok', meshesBefore: before, meshesAfter: 1, triangles, bindDelta };
 }
