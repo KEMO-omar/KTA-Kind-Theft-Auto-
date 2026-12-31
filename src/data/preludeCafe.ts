@@ -1,6 +1,6 @@
-import { aseela, kimo, type CampaignMission } from './campaignMission';
+import type { CampaignMission } from './campaignMission';
 import { pointOf } from '../game/landmarks';
-import type { ScriptLine } from './voiceLines';
+import { asilaSaid, kimoSaid, type ScriptLine } from './voiceLines';
 
 /**
  * التمهيد · قبل ما الكافيه يقفل — كافيه أصيلة، قبل القفل، بالليل
@@ -18,11 +18,16 @@ import type { ScriptLine } from './voiceLines';
  *   9  asila_006  10  asila_007 11  kimo_004   12  asila_008
  *  13  asila_009  14  kimo_005
  *
- * Aseela's takes are numbered explicitly (aseela(text, 1) … aseela(text, 9)).
- * The helper in campaignMission.ts counts in a module-level variable that
- * mission 12 also draws on, so leaning on the counter would hand mission 12 the
- * wrong takes the moment both scenes are built in the same session. Passing the
- * number is the condition Kareem set.
+ * Aseela's takes are numbered explicitly (asilaSaid(1) … asilaSaid(9)), and so
+ * are Kimo's (kimoSaid(1) … kimoSaid(5)). The helper in campaignMission.ts counts
+ * in a module-level variable that mission 12 also draws on, so leaning on the
+ * counter would hand mission 12 the wrong takes the moment both scenes are
+ * built in the same session. Passing the number is the condition Kareem set.
+ *
+ * Both helpers ask for the delivered take sets: asila_001..009 for Aseela (the
+ * older aseela_L* files are a different recording and were saying different
+ * words under these subtitles) and kimo_001..005 for Kimo (his 122 takes were
+ * in the build all along, simply never played).
  *
  * There is no authored staging for this scene: no source gives a place line, a
  * scene description or a camera for it. Only the tag «قبل ما الكافيه يقفل» and
@@ -30,20 +35,20 @@ import type { ScriptLine } from './voiceLines';
  * nothing more.
  */
 export const PRELUDE_CAFE_LINES: ScriptLine[] = [
-  aseela('قعدوا هنا تلات ساعات.', 1),
-  kimo('مين؟'),
-  aseela('ناس بشنطة. قالوا إنهم بيشتروا الأرض.', 2),
-  kimo('وبعدين؟'),
-  aseela('قالوا برقم. أنا قولت لأ.', 3),
-  aseela('قاموا ومشيو. واحد فيهم بس اللي بص على الكاميرا.', 4),
-  aseela('دي. وعدّها بإيده وهو خارج.', 5),
-  kimo('ما نقفل الكافيه ليلة؟'),
-  aseela('الكافيه بيقفل الساعة اتنين. مش قبل كده.', 6),
-  aseela('وأنا أقعد فين؟', 7),
-  kimo('هنا. إحنا الاتنين هنا.'),
-  aseela('طيب. بس أنا مش هقفل بدري.', 8),
-  aseela('كيمو.', 9),
-  kimo('أصيلة.'),
+  asilaSaid(1, 'قعدوا هنا تلات ساعات.'),
+  kimoSaid(1, 'مين؟'),
+  asilaSaid(2, 'ناس بشنطة. قالوا إنهم بيشتروا الأرض.'),
+  kimoSaid(2, 'وبعدين؟'),
+  asilaSaid(3, 'قالوا برقم. أنا قولت لأ.'),
+  asilaSaid(4, 'قاموا ومشيو. واحد فيهم بس اللي بص على الكاميرا.'),
+  asilaSaid(5, 'دي. وعدّها بإيده وهو خارج.'),
+  kimoSaid(3, 'ما نقفل الكافيه ليلة؟'),
+  asilaSaid(6, 'الكافيه بيقفل الساعة اتنين. مش قبل كده.'),
+  asilaSaid(7, 'وأنا أقعد فين؟'),
+  kimoSaid(4, 'هنا. إحنا الاتنين هنا.'),
+  asilaSaid(8, 'طيب. بس أنا مش هقفل بدري.'),
+  asilaSaid(9, 'كيمو.'),
+  kimoSaid(5, 'أصيلة.'),
 ];
 
 /**

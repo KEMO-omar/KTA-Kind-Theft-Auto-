@@ -9,7 +9,7 @@
 // GitHub Pages serves the app from /<repo>/, so the clip path carries the build base.
 const BASE = import.meta.env.BASE_URL || '/';
 
-export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal' | 'aseela' | 'abqarino' | 'kimo';
+export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal' | 'aseela' | 'asila' | 'abqarino' | 'kimo';
 
 /** How many recorded lines each character has. */
 export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
@@ -19,6 +19,13 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
   selim: 11,
   bilal: 7,
   aseela: 12,
+  // Aseela's re-recorded takes, delivered as asila_001..021 and archived at
+  // /audio/voices/takes/asila_###.mp3. These are the takes that match the
+  // campaign's current script; aseela_L* is an older recording of a different
+  // one, and playing it under these subtitles is what Kareem heard as wrong
+  // words. Kept as its own id so the old set is still there for the scenes it
+  // was recorded for.
+  asila: 21,
   abqarino: 206,
   kimo: 122,
 };
@@ -26,6 +33,9 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
 export function voiceClipUrl(character: VoiceCharacterId, line: number): string {
   if (character === 'kimo') {
     return `${BASE}audio/voices/takes/kimo_${String(line).padStart(3, '0')}.mp3`;
+  }
+  if (character === 'asila') {
+    return `${BASE}audio/voices/takes/asila_${String(line).padStart(3, '0')}.mp3`;
   }
   const width = character === 'aseela' || character === 'abqarino' ? 3 : 2;
   return `${BASE}audio/voices/${character}_L${String(line).padStart(width, '0')}.mp3`;

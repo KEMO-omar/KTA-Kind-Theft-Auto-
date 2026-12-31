@@ -406,6 +406,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {hud.availableMissionPrompt.reward > 0 ? null : <span className="text-neutral-500">· </span>}
                     {showTouch ? t.startMissionHintTouch : t.startMissionHint}
                   </div>
+                  {hud.availableMissionPrompt.hint && (
+                    <div className="text-[11px] text-amber-300/90 mt-0.5">
+                      {hud.availableMissionPrompt.hint[language]}
+                    </div>
+                  )}
                 </button>
               )}
 

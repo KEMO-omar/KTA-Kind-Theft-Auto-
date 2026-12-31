@@ -25,6 +25,34 @@ const said = (character: VoiceCharacterId, line: number, text: string): ScriptLi
   voice: { character, line },
 });
 
+/**
+ * Kimo, with one of his 122 recorded takes.
+ *
+ * His takes have been in the build at /audio/voices/takes/kimo_###.mp3 all
+ * along; the plain `kimo()` helper simply never asked for one, so every scene
+ * he was in played silent under his subtitles. The take number is the script
+ * line number, the same convention the archive uses.
+ */
+export const kimoSaid = (line: number, text: string): ScriptLine => ({
+  speaker: 'kimo',
+  text,
+  voice: { character: 'kimo', line },
+});
+
+/**
+ * Aseela, with the re-recorded takes that match the current script.
+ *
+ * The subtitle text in the campaign is the recording script's, and its takes
+ * are asila_001..021 at /audio/voices/takes/. The older aseela_L* files say
+ * different words, so a scene written against the current script must ask for
+ * the asila id, not the aseela one.
+ */
+export const asilaSaid = (line: number, text: string): ScriptLine => ({
+  speaker: 'aseela',
+  text,
+  voice: { character: 'asila', line },
+});
+
 /** Mission 9, first half: the officer's office at the police HQ, at night. */
 export const MISSION_9_OFFICE: ScriptLine[] = [
   abq('الدورية رجعت تلف. عندك دقيقتين.'),
@@ -129,6 +157,9 @@ export const SPEAKER_NAME: Record<ScriptSpeaker, { en: string; ar: string }> = {
   kimo: { en: 'Kimo', ar: 'كيمو' },
   abqarino: { en: 'Abqarino', ar: 'عبقرينو' },
   aseela: { en: 'Aseela', ar: 'أصيلة' },
+  // The same woman, under the take set her current lines were recorded as.
+  // The subtitle must not tell the player the voice changed.
+  asila: { en: 'Aseela', ar: 'أصيلة' },
   tamer: { en: 'Tamer El-Gayyar', ar: 'تامر الجيار' },
   rafai: { en: "Master Refa'i", ar: 'رفاعي الدسوقي' },
   mostashar: { en: 'The Counsellor', ar: 'سيادة المستشار' },
@@ -142,6 +173,7 @@ export const SPEAKER_COLOR: Record<ScriptSpeaker, string> = {
   kimo: '#f59e0b',
   abqarino: '#14b8a6',
   aseela: '#ec4899',
+  asila: '#ec4899',
   tamer: '#94a3b8',
   rafai: '#a16207',
   mostashar: '#b45309',

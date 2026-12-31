@@ -151,6 +151,12 @@ export interface HudSnapshot {
     reward: number;
     isStory?: boolean;
     isCoop?: boolean;
+    /**
+     * A second line for the card when the ring in reach is one he has already
+     * played: where the next unplayed mission is. Absent when the mission the
+     * card offers is a new one.
+     */
+    hint?: { en: string; ar: string };
   } | null;
   nearbyRestaurantPrompt: { name: { en: string; ar: string }; cost: number; heal: number } | null;
   /**

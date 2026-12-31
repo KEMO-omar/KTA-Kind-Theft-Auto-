@@ -4844,16 +4844,27 @@ export class KtaGameEngine {
     if (!this.city || this.activeMission) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
+    // A finished mission stays unlocked so it can be replayed, but a new one in
+    // reach must win: standing at the café after the conversation, the prelude
+    // ring is the nearest one, so the tap used to restart a mission that only
+    // answers "already done" instead of opening mission 1.
+    let fresh: MissionSpot | null = null;
+    let done: MissionSpot | null = null;
     for (const m of this.city.missionSpots) {
       if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
       // A ring drawn on a roof is only offered at roof height: standing in the
       // room eight metres under it is not standing on it.
       if (m.y !== undefined && Math.abs(m.y - this.playerY) > 3) continue;
-      if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
-        this.startMission(m.id);
-        return;
+      if (Math.hypot(m.x - px, m.z - pz) >= 5.2) continue;
+      if (this.completedMissionIds.includes(m.id)) {
+        if (!done) done = m;
+        continue;
       }
+      fresh = m;
+      break;
     }
+    const target = fresh ?? done;
+    if (target) this.startMission(target.id);
   }
 
   /**
@@ -9050,12 +9061,25 @@ export class KtaGameEngine {
     // compass direction.
     let nextSpot: HudSnapshot['nextSpot'] = null;
     if (!this.activeMission && this.city) {
+      // A finished mission keeps its ring so it can be replayed, but it must not
+      // own the arrow once there is something new to do. After the café
+      // conversation the prelude's ring is still the nearest one, so the arrow
+      // pointed at a mission that only answers "already done" and Kareem could
+      // not tell where the game wanted him to go. A new mission wins; the
+      // finished ring is used only when there is nothing new at all.
       let best: { m: MissionSpot; d: number } | null = null;
+      let bestDone: { m: MissionSpot; d: number } | null = null;
       for (const m of this.city.missionSpots) {
         if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
         const d = Math.hypot(m.x - px, m.z - pz);
-        if (!best || d < best.d) best = { m, d };
+        const finished = this.completedMissionIds.includes(m.id);
+        const target = finished ? bestDone : best;
+        if (!target || d < target.d) {
+          if (finished) bestDone = { m, d };
+          else best = { m, d };
+        }
       }
+      best = best ?? bestDone;
       if (best) {
         let bearing = Math.atan2(best.m.x - px, best.m.z - pz) - (this.cameraOrbitYaw + Math.PI);
         while (bearing > Math.PI) bearing -= Math.PI * 2;
@@ -9070,23 +9094,54 @@ export class KtaGameEngine {
 
     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
     if (!this.activeMission) {
+      // Same rule as the arrow: a mission he has not played wins over one he
+      // has. When the only ring in reach is finished, the card says where the
+      // next mission is, because standing there reading "already done" is the
+      // exact moment he got stuck.
+      let fresh: MissionSpot | null = null;
+      let finished: MissionSpot | null = null;
       for (const m of this.city.missionSpots) {
         // A locked marker used to advertise "Start mission" and then refuse, or
         // do nothing at all. If it cannot start, it says nothing.
         if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
-        if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
-          // The story marker used to advertise its own hardcoded copy, so it
-          // promised 1,500 for a mission that pays 900 and never changed after
-          // a chapter ended. Show what pressing E will actually launch.
-          const shown = m.isStory ? this.storyMissionPrompt() : { title: m.title, reward: m.reward };
-          availableMissionPrompt = {
-            title: shown.title,
-            reward: shown.reward,
-            isStory: m.isStory,
-            isCoop: m.isCoop,
-          };
-          break;
+        if (Math.hypot(m.x - px, m.z - pz) >= 5.2) continue;
+        if (this.completedMissionIds.includes(m.id)) {
+          if (!finished) finished = m;
+          continue;
         }
+        fresh = m;
+        break;
+      }
+      const spot = fresh ?? finished;
+      if (spot) {
+        // The story marker used to advertise its own hardcoded copy, so it
+        // promised 1,500 for a mission that pays 900 and never changed after
+        // a chapter ended. Show what pressing E will actually launch.
+        const shown = spot.isStory ? this.storyMissionPrompt() : { title: spot.title, reward: spot.reward };
+        let hint: { en: string; ar: string } | undefined;
+        if (!fresh) {
+          let next: { m: MissionSpot; d: number } | null = null;
+          for (const m of this.city.missionSpots) {
+            if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+            if (this.completedMissionIds.includes(m.id)) continue;
+            const d = Math.hypot(m.x - px, m.z - pz);
+            if (!next || d < next.d) next = { m, d };
+          }
+          if (next) {
+            const metres = Math.round(next.d);
+            hint = {
+              en: `Done. Next: ${next.m.title.en}, ${metres} m away`,
+              ar: `خلصت دي. الجاية: ${next.m.title.ar} · على بعد ${metres} م`,
+            };
+          }
+        }
+        availableMissionPrompt = {
+          title: shown.title,
+          reward: shown.reward,
+          isStory: spot.isStory,
+          isCoop: spot.isCoop,
+          ...(hint ? { hint } : {}),
+        };
       }
     }
 
