@@ -650,6 +650,16 @@ export class KtaGameEngine {
   private autoSaveTimer = 0;
   private lodUpdateTimer = 0;
   private paused = false;
+  /**
+   * World-space gameplay markers: interaction rings, mission rings, checkpoint
+   * columns. They are affordances for a player, and a film has no player, so they
+   * come out of the frame while control is away and come back with it.
+   *
+   * Collected once, by tag, instead of each system handing its own objects over:
+   * a marker added later only has to set `userData.gameplayMarker`.
+   */
+  private gameplayMarkers: THREE.Object3D[] = [];
+  private gameplayMarkersCollected = false;
   // [cinema] The film in front of the current mission, if one is registered for
   // it. While this is set the world is paused and the film owns the camera.
   private film: BeforeMissionFilm | null = null;
@@ -2671,9 +2681,30 @@ export class KtaGameEngine {
     if (p) this.armScenePauseWatchdog();
   }
 
+  /**
+   * Take the gameplay markers out of the frame, or put them back.
+   *
+   * Called from `applyPaused`, which is the one place control leaves and returns:
+   * a film locking the screen, the pause menu, a scene, a resume, a save load.
+   * Wiring it there means every path gets it, including the ones nobody has
+   * thought of, and a skip cannot leave a ring glowing on the pavement.
+   */
+  private setGameplayMarkersVisible(visible: boolean) {
+    if (!this.gameplayMarkersCollected) {
+      this.gameplayMarkersCollected = true;
+      this.scene.traverse((object) => {
+        if (object.userData && object.userData.gameplayMarker === true) {
+          this.gameplayMarkers.push(object);
+        }
+      });
+    }
+    for (const marker of this.gameplayMarkers) marker.visible = visible;
+  }
+
   private applyPaused(p: boolean, reason: 'menu' | 'scene' | null) {
     this.paused = p;
     this.pauseReason = reason;
+    this.setGameplayMarkersVisible(!p);
     if (p) {
       this.keys.clear();
       this.mouseFiring = false;
@@ -5654,6 +5685,7 @@ export class KtaGameEngine {
         new THREE.CylinderGeometry(3.2, 3.2, 7.5, 16, 1, true),
         new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
       );
+      marker.userData.gameplayMarker = true;
       marker.position.set(p.x, 3.75, p.z);
       marker.visible = idx === 0;
       this.scene.add(marker);

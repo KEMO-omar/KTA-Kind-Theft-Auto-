@@ -2560,6 +2560,7 @@ export async function buildCityWorld(
           new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
         );
         ring.rotation.x = -Math.PI / 2;
+        ring.userData.gameplayMarker = true;
         ring.position.set(bx - 8, 0.28, bz - 2.0);
         scene.add(ring);
         restaurants.push({
@@ -2634,6 +2635,7 @@ export async function buildCityWorld(
           new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
         );
         ring.rotation.x = -Math.PI / 2;
+        ring.userData.gameplayMarker = true;
         ring.position.set(bx - 9, 0.26, bz - 1.5);
         scene.add(ring);
         restaurants.push({
@@ -2671,6 +2673,7 @@ export async function buildCityWorld(
           new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
         );
         ring.rotation.x = -Math.PI / 2;
+        ring.userData.gameplayMarker = true;
         ring.position.set(bx + 8, 0.26, bz - 0.5);
         scene.add(ring);
         restaurants.push({
@@ -3676,6 +3679,7 @@ export async function buildCityWorld(
       }),
     );
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.userData.gameplayMarker = true;
     ringMesh.rotation.x = -Math.PI / 2;
     // A roof ring is drawn on its roof: the height travels with the spot, and
     // the engine only offers the mission at that height.

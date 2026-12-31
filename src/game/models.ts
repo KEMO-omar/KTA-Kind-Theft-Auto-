@@ -2614,6 +2614,10 @@ export function createEnterableInteriorBuilding(cfg: {
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(cfg.counterX ?? 0, 0.14, interactLocalZ + 1.1);
+  // A gameplay affordance, not scenery: it says "you can use this counter", and
+  // a film is not a player. Tagged so the engine can take every marker out of
+  // the frame while a film runs.
+  ring.userData.gameplayMarker = true;
   g.add(ring);
 
   // Door Entrance Mat outside
