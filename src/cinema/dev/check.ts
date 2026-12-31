@@ -209,7 +209,7 @@ console.log('\n=== delivered scene files ===');
 const scenesDir = join(process.cwd(), 'src/data/films/scenes');
 let sceneFiles: string[] = [];
 try {
-  sceneFiles = readdirSync(scenesDir).filter((f) => f.endsWith('.json')).sort();
+  sceneFiles = readdirSync(scenesDir).filter((f: string) => f.endsWith('.json')).sort();
 } catch {
   sceneFiles = [];
 }
