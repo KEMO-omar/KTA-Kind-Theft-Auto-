@@ -65,6 +65,8 @@ export const STRINGS: Record<Language, {
   jumpBtn: string;
   driftBtn: string;
   nitroBtn: string;
+  /** On foot the same button is a run, not a nitro: the word has to change with it. */
+  runBtn: string;
   carBtn: string;
   exitBtn: string;
   hornBtn: string;
@@ -196,6 +198,7 @@ export const STRINGS: Record<Language, {
     jumpBtn: 'نط',
     driftBtn: 'درفت',
     nitroBtn: 'نيترو',
+    runBtn: 'اجري',
     carBtn: 'اركب',
     exitBtn: 'انزل',
     hornBtn: 'كلاكس',
@@ -331,6 +334,7 @@ export const STRINGS: Record<Language, {
     jumpBtn: 'JUMP',
     driftBtn: 'DRIFT',
     nitroBtn: 'NITRO',
+    runBtn: 'RUN',
     carBtn: 'RIDE',
     exitBtn: 'EXIT',
     hornBtn: 'HORN',
