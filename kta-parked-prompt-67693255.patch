@@ -1,0 +1,18 @@
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 338116a..aef111a 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -9001,7 +9001,12 @@ export class KtaGameEngine {
+     const playerIndoors = this.pointInsideBuilding(px, this.playerY + 1.0, pz);
+     let nearbyVehiclePrompt: string | null = null;
+     if (!this.drivenVehicle && !playerIndoors && !this.stealth) {
+-      for (const v of this.vehicles) {
++      // Kerbside cars count too. Entering one has worked since they became
++      // vehicles, but the prompt only ever looked at the driving list, so the
++      // twenty-three parked saloons were enterable and never advertised - the
++      // player had to guess, and on a keyboard the guess is a key he was never
++      // shown.
++      for (const v of [...this.vehicles, ...this.parkedCars]) {
+         if (!v.exploded && Math.hypot(v.x - px, v.z - pz) < 4.8) {
+           nearbyVehiclePrompt = v.name;
+           break;
