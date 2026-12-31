@@ -15,6 +15,7 @@ import { buildFilm, checkFilm, FilmTimeline, type Film } from '../timeline';
 import type { FilmHost, ResolvedLine } from '../beforeMission';
 import { BeforeMissionFilm } from '../beforeMission';
 import { MISSION_09_NAME_IN_FILE_FILM } from '../../data/films/mission09NameInFile';
+import { checkScene, filmFromScene, type SceneFile } from '../../data/films/sceneFormat';
 
 const STAGE = {
   tamer: { pos: { x: -37.2, y: 0.22, z: 97.6 }, yaw: Math.PI },
@@ -150,3 +151,37 @@ line('line starts before', before);
 line('extended by a 6 s take', moved ? 'yes' : 'no');
 line('line starts after', after);
 line('duration grew to', stretch.duration.toFixed(2));
+
+// ---------------------------------------------------------------------------
+// The scene-file path: the shape a delivered scene arrives in.
+// ---------------------------------------------------------------------------
+const FIXTURE: SceneFile = {
+  id: 'format-fixture',
+  missionId: 'tower-keeper',
+  title: { en: 'Fixture', ar: 'اختبار' },
+  cast: [{ key: 'mostashar', x: 279, z: -84, yaw: -Math.PI / 2 }],
+  shots: [
+    { kind: 'pushIn', id: 'in', start: 0, duration: 3, subject: 'mostashar', fromDist: 8, toDist: 2.5 },
+    { kind: 'overShoulder', id: 'shoulder', start: 3, duration: 2, near: 'mostashar', far: 'player' },
+    { kind: 'hold', id: 'wide', start: 5, duration: 2, pos: { x: 270, y: 9, z: -80 }, look: { x: 279, y: 1.6, z: -84 } },
+  ],
+  lines: [{ at: 0.5, speaker: 'mostashar', text: 'سطر واحد', voice: { character: 'mostashar', line: 1 } }],
+  tail: 0.5,
+};
+
+console.log('\n=== a scene file, as delivered ===');
+const fixtureProblems = checkScene(FIXTURE);
+line('problems', fixtureProblems.length ? fixtureProblems.join(' | ') : 'none');
+const fixtureFilm = buildFilm(filmFromScene(FIXTURE), {
+  mostashar: { pos: { x: 279, y: 0.28, z: -84 }, yaw: -Math.PI / 2 },
+  player: { pos: { x: 270, y: 0.3, z: -56 }, yaw: 2.5 },
+});
+line('built film id', fixtureFilm.id);
+line('shots built', fixtureFilm.shots.map((s) => `${s.id} ${s.start}-${s.start + s.duration}`).join(', '));
+line('lines built', fixtureFilm.lines.map((l) => `${l.at}s ${l.speaker}${l.voice ? ` take ${l.voice.line}` : ' (text)'}`).join(', '));
+const fixtureTimeline = new FilmTimeline(fixtureFilm);
+line('duration (s)', fixtureTimeline.duration.toFixed(2));
+
+// A shot pointing at someone who is not in the cast must fail loudly, by name.
+const broken: SceneFile = { ...FIXTURE, shots: [{ kind: 'face', id: 'x', start: 0, duration: 2, subject: 'selim' }] };
+line('a bad subject is caught', checkScene(broken).join(' | ') || 'NOT CAUGHT');

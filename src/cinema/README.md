@@ -116,14 +116,74 @@ Nothing a film does starts a mission. The wiring is in `engine.ts`:
 So a mission can never begin on a timer or on the first frame. If a film is
 skipped, the same event fires — the mission still starts, in the same order.
 
-## 6. Check it before you play it
+## 6. A scene that arrives as a file
+
+A campaign scene comes from the other side as a scene file: `src/data/films/scenes/<id>.json`.
+Drop it in and it is wired — the registry reads every `.json` in that folder, so
+there is no import to add and no code to change. `filmFromScene` in
+`src/data/films/sceneFormat.ts` turns it into the same definition a hand-written
+film uses, so it goes through the identical camera, timeline and runner.
+
+```json
+{
+  "id": "tower-keeper-open",
+  "missionId": "tower-keeper",
+  "storyChapter": 1,
+  "title": { "en": "The Tower Keeper", "ar": "اللي بيحمي البرج" },
+  "cast": [{ "key": "mostashar", "x": 279, "z": -84, "yaw": -1.5708 }],
+  "shots": [
+    { "kind": "pushIn", "id": "in", "start": 0, "duration": 4,
+      "subject": "mostashar", "angle": -1.5708, "fromDist": 8, "toDist": 2.6, "fov": 44 },
+    { "kind": "overShoulder", "id": "shoulder", "start": 4, "duration": 3,
+      "near": "mostashar", "far": "player", "side": 1, "fov": 38 },
+    { "kind": "hold", "id": "wide", "start": 7, "duration": 2,
+      "pos": { "x": 270, "y": 9, "z": -80 }, "look": { "x": 279, "y": 1.6, "z": -84 } }
+  ],
+  "lines": [
+    { "at": 0.8, "speaker": "mostashar", "text": "مساء الخير.", "voice": { "character": "mostashar", "line": 1 } },
+    { "at": 4.9, "speaker": "kimo", "text": "مش مهم." }
+  ],
+  "music": [{ "at": 0, "kind": "swell" }],
+  "events": [{ "at": 4, "name": "over-the-shoulder" }],
+  "tail": 1
+}
+```
+
+Fields, and what each one is for:
+
+| field | meaning |
+| --- | --- |
+| `id` | unique in the registry |
+| `missionId` | the engine's mission id this scene fronts (`name-in-file`, `tower-keeper`, `haj-selim`, `second-pulse`, `story`, ...) |
+| `storyChapter` | only for the story ring, which starts chapters 1-3 |
+| `title` | the name card, both languages |
+| `cast` | who has to be in the world: a key the game knows, and where he stands |
+| `shots` | the camera, in film seconds — see the kinds below |
+| `lines` | dialogue: `at`, `speaker`, `text`, and `voice` **only when the take is confirmed** |
+| `music` | `{ at, kind }`; `swell` is the only instrument today |
+| `events` | named beats, reported as the film passes them |
+| `tail` | quiet seconds after the last cue |
+
+Shot kinds: `pushIn`, `pullBack`, `face`, `orbit`, `overShoulder`, `fly`, `hold`,
+`move`. A `subject` is a cast key or `player`. Every shot carries `id`, `start`,
+`duration`, and its own camera options — the same names the builders in
+`camera.ts` take.
+
+Two rules the loader enforces: a shot that points at someone who is not in
+`cast` (and is not `player`) fails by name, and a line with no `voice` plays as
+text at reading speed instead of stalling. Never put a take number in a scene
+file unless the recording is confirmed — a wrong number plays someone else's
+sentence.
+
+## 7. Check it before you play it
 
 ```
 npm run cinema:check
 ```
 
 Bundles `src/cinema/dev/check.ts` and prints, without a browser: the shot list,
-the film's length, what the lens does second by second, and whether the finished
+the film's length, what the lens does second by second, whether the finished
 event fires exactly once with takes present, with every take 404ing, and with
-the audio promise never settling. Point it at your film by editing the import
-at the top of `check.ts`.
+the audio promise never settling, and whether a scene file builds and passes
+`checkScene`. Point it at your film by editing the import at the top of
+`check.ts`.
