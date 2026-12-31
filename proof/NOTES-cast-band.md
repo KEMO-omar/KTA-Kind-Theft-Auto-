@@ -52,3 +52,28 @@ models.
 
 Harness: run through `/workspace/batch.sh`. Do not put `pkill -f 'vite --port 3000'`
 in a command whose own text contains that pattern: it kills the calling shell.
+
+---
+
+# Item 3, contact shadow: not found in the built game yet
+
+Booting the built game and traversing the scene for objects named `/shadow|blob/i`
+returns nothing, so the blob the finish pass builds in the harness
+(`blob.name = 'cast-contact-shadow'`, src/game/characterDetail.ts) is not in the
+running street. The hero's own tree is the delivered model's skeleton
+(CAGE / Root / pelvis / spine_01 ...) and its parent chain does reach a Scene.
+
+Two candidates, in order of cheapness to settle:
+
+1. `kta.scene` is not the root the hero hangs from, so the traverse missed it.
+   Settle by walking up from `kta.heroCharacter.root` to the top object and
+   traversing that instead. This is one evaluate call.
+2. `applyContactShadow` returns early because `getBlobTexture()` gave null, or
+   `decorateCast` never ran for the hero. Settle by logging inside
+   `decorateCast` in a dev build, or by checking `kta.heroCharacter.root.children`
+   for a mesh with a CanvasTexture map.
+
+Do not read the absence as "the shadow is weak": nothing has been measured about
+its strength yet. `proof/ingame_shadow2.mjs` is written to shoot the on/off pair
+once the blob can be found by name - it hides every match, shoots again, and
+restores them.
