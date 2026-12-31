@@ -1539,10 +1539,6 @@ export class KtaGameEngine {
     }
 
     soundEngine.setRadioStation(this.radioStation);
-    // [cinema] When the opening film is about to play, the greeting waits for it.
-    // A film clears whatever the game was saying, so speaking it here would spend
-    // the line on a frame nobody sees; it lands the moment control comes back.
-    if (!this.openingFilm) this.speakWelcome();
     this.adoptInteriorLights();
     this.emitHud();
     this.startLoop();
@@ -1655,17 +1651,16 @@ export class KtaGameEngine {
     return this.language === 'ar' ? 'عبقرينو' : 'Abqarino';
   }
 
-  /** The line the game says the moment the player is first in control. */
-  private speakWelcome() {
-    this.speak(
-      this.getPartnerName(),
-      this.language === 'ar'
-        ? `أهلاً بيك يا ${this.character.name.ar}! مستنياك في كافيه أصيلة على الكورنيش، وصاحبك ${this.getBuddyName()} واقف جنبك.`
-        : `Hey ${this.character.name.en}! Waiting at Aseela's Corniche Café — ${this.getBuddyName()} has your back!`,
-      '#ec4899',
-      5.2,
-    );
-  }
+  // The welcome bubble that used to be spoken here is gone, by Kareem's decision
+  // on 31 Dec 2026: nothing is drawn in front of him when he starts playing.
+  //
+  // It was the one speak() call site in this file with no take (the other 33 all
+  // pass one), so it showed as text with no voice - which reads as broken, not
+  // as a choice. It could not be wired either: the sentence was assembled at
+  // runtime from the hero's and the buddy's names, so no recorded take can ever
+  // match it, and any take number here would play different words under these
+  // subtitles. The first recorded line the player hears is now the prelude's own
+  // opening (asila_001), where the words and the audio are the same take.
 
   /**
    * Six point lights, created once and never added, removed or hidden.
@@ -5464,7 +5459,6 @@ export class KtaGameEngine {
     // Watched or skipped, this cut has been seen: a second run is not a second
     // showing.
     markOpeningFilmSeen(OPENING_FILM_SEEN_KEY);
-    this.speakWelcome();
     this.emitHud();
     this.onOpeningFilmEnd?.();
   }
@@ -5478,7 +5472,6 @@ export class KtaGameEngine {
     this.endFilmActors();
     if (this.paused) this.setPaused(false);
     this.cameraSnap = true;
-    this.speakWelcome();
     this.emitHud();
     this.onOpeningFilmEnd?.();
   }
