@@ -245,12 +245,13 @@ export const GameHud: React.FC<GameHudProps> = ({
               thumb needs to be. */}
           {/* On a touch screen the right edge belongs to the buttons: interact,
               then aim, then the 2x2 grid. The prompt cards keep that much room
-              clear so the contextual button never lands on the objective. */}
-          <div className="flex items-start gap-2.5" style={showTouch ? { paddingRight: 184 } : undefined}>
+              clear so the contextual button never lands on the objective. Only
+              from 700px up, though: in portrait there is no width to give away. */}
+          <div className={`flex items-start gap-2.5${showTouch ? ' min-[700px]:pr-[184px]' : ''}`}>
             <div className="flex flex-col gap-1.5 min-w-0">
               {hud.activeMission && (
                 <div
-                  className={`p-2.5 rounded-lg bg-neutral-950/92 border text-white max-w-[235px] ${
+                  className={`p-2.5 rounded-lg bg-neutral-950/92 border text-white max-w-[196px] min-[700px]:max-w-[235px] ${
                     hud.activeMission.isStory
                       ? 'border-pink-400/60'
                       : hud.activeMission.isCoop
@@ -276,7 +277,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] sm:text-xs text-neutral-200 leading-snug mb-1 break-words">
+                  <p className="text-[11px] sm:text-xs text-neutral-200 leading-snug mb-1 [overflow-wrap:anywhere]">
                     {hud.activeMission.objective[language]}
                   </p>
                   <div className="flex items-center justify-between text-[11px] text-neutral-400 font-hud tabular-nums">
@@ -572,11 +573,13 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Bottom Center: Subtitles + Speedometer + Compact Weapon & Angle Switcher */}
       <div className="flex flex-col items-center gap-2 pb-1">
         {hud.subtitle && (
-          <div className="max-w-[min(28rem,92vw)] px-3 py-1.5 rounded-lg bg-neutral-950/92 border border-white/15 text-center shadow-lg">
-            <span className="whitespace-nowrap text-xs sm:text-sm font-bold" style={{ color: hud.subtitle.color }}>
-              {hud.subtitle.speaker}:{' '}
-            </span>
-            <span className="text-xs sm:text-sm text-white font-medium">{hud.subtitle.text}</span>
+          <div className="touch-safe-bottom w-full flex justify-center">
+            <div className="max-w-[min(28rem,92vw)] px-3 py-1.5 rounded-lg bg-neutral-950/92 border border-white/15 text-center shadow-lg">
+              <span className="whitespace-nowrap text-xs sm:text-sm font-bold" style={{ color: hud.subtitle.color }}>
+                {hud.subtitle.speaker}:{' '}
+              </span>
+              <span className="text-xs sm:text-sm text-white font-medium">{hud.subtitle.text}</span>
+            </div>
           </div>
         )}
 
