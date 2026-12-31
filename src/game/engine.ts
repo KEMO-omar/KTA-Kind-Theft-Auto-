@@ -24,7 +24,7 @@ import { buildOfficerOffice, OFFICE_ROOM, OfficerOffice } from './office';
 import { buildNewCity } from './newCity/build';
 import { buildPlanGround } from './newCity/planGround';
 import { PLAN_CORNICHE, PLAN_ISLAND, PLAN_PIER } from './planFrame';
-import type { BuildingCollider } from './city';
+import type { BuildingCollider, MissionSpot } from './city';
 import { buildPlanBuildings } from './newCity/planBuildings';
 import { buildPlanPierIsland } from './newCity/planPierIsland';
 import { buildPlanKiosks } from './newCity/planKiosks';
@@ -8667,7 +8667,7 @@ export class KtaGameEngine {
     // compass direction.
     let nextSpot: HudSnapshot['nextSpot'] = null;
     if (!this.activeMission && this.city) {
-      let best: { m: (typeof this.city.missionSpots)[number]; d: number } | null = null;
+      let best: { m: MissionSpot; d: number } | null = null;
       for (const m of this.city.missionSpots) {
         if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
         const d = Math.hypot(m.x - px, m.z - pz);
