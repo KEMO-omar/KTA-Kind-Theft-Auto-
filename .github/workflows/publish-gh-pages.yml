@@ -42,8 +42,8 @@ jobs:
 
       - name: Write the app update manifest (stable=false)
         # The manifest is generated from the very dist this job publishes, so it
-        # cannot describe files that are not there. It is always written with
-        # stable=false; publishing a build to phones is a separate, deliberate edit.
+        # cannot describe files that are not there. stable=true only when
+        # release/approved-build.json in this commit names the build being published.
         run: |
           set -euo pipefail
           PUBLISHED=$(curl -fsS --max-time 10 --connect-timeout 5 \
@@ -52,7 +52,8 @@ jobs:
           case "$PUBLISHED" in ''|*[!0-9]*) PUBLISHED=0 ;; esac
           COMMITS=$(git rev-list --count HEAD)
           if [ "$PUBLISHED" -ge "$COMMITS" ]; then SEQ=$((PUBLISHED + 1)); else SEQ=$COMMITS; fi
-          python3 tools/publish_manifest.py dist dist/apk/app-manifest.json --seq "$SEQ"
+          python3 tools/publish_manifest.py dist dist/apk/app-manifest.json --seq "$SEQ" \
+            --approved-file release/approved-build.json
 
       - name: Publish dist to gh-pages
         env:
