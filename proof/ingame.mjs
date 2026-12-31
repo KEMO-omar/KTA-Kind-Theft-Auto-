@@ -6,6 +6,14 @@
 // Boots the real app (?debug=1 gives a teleport in a dev build), skips the intro,
 // waits for the world, teleports the player in front of the nearest interior's
 // vendor and screenshots what a player would see.
+//
+// Timing, for whoever runs this next: under SwiftShader the world takes about
+// 45-60 s to build after the intro is skipped, so this cannot be run inside one
+// 120 s bash call together with the vite server. Launch it detached
+// (`setsid nohup node proof/ingame.mjs ... &`) and poll the log and the PNG.
+// The render camera is `engine.camera` (three.js PerspectiveCamera); its heading
+// is `cameraOrbitYaw`, and the engine derives camFwdYaw = cameraOrbitYaw + PI.
+// `playerYaw` alone does not turn the view.
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 
@@ -69,48 +77,35 @@ const info = await page.evaluate(
 );
 console.log('scene:', JSON.stringify(info));
 
-// Find the yaw that actually puts the vendor in front of the camera, by
-// projecting his head into the camera and keeping the frame where it lands
-// closest to the middle. Guessing the engine's yaw convention is how the first
-// two attempts photographed the street.
-const best = await page.evaluate(async () => {
+// The third-person camera is driven by cameraOrbitYaw, not by playerYaw: the
+// engine computes camFwdYaw = cameraOrbitYaw + PI, so pointing the orbit is what
+// turns the view. Set both, so the character faces the counter as well.
+const yaws = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+for (let i = 0; i < yaws.length; i++) {
+  await page.evaluate((y) => {
+    const kta = window.__kta;
+    kta.playerYaw = y;
+    kta.cameraOrbitYaw = y - Math.PI;
+  }, yaws[i]);
+  await new Promise((r) => setTimeout(r, 900));
+  await page.screenshot({ path: `/downloads/kta/${name}_y${i}.png` });
+  console.log(`shot yaw ${yaws[i].toFixed(2)}`);
+}
+const aim = await page.evaluate(() => {
   const kta = window.__kta;
   const interior = (kta.city.interiors ?? []).find((i) => i.vendorRig);
   interior.group.updateMatrixWorld(true);
   const e = interior.vendorRig.group.matrixWorld.elements;
-  const target = { x: e[12], y: e[13] + 1.15, z: e[14] };
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  let bestYaw = 0;
-  let bestScore = -1;
-  const cands = [];
-  for (let i = 0; i < 16; i++) cands.push((i * Math.PI) / 8);
-  for (const yaw of cands) {
-    kta.playerYaw = yaw;
-    await wait(90);
-    const cam = kta.camera ?? kta.activeCamera;
-    if (!cam) continue;
-    cam.updateMatrixWorld(true);
-    const v = cam.matrixWorldInverse.elements;
-    // world -> camera space
-    const dx = target.x - cam.position.x;
-    const dy = target.y - cam.position.y;
-    const dz = target.z - cam.position.z;
-    const cx = v[0] * dx + v[4] * dy + v[8] * dz;
-    const cy = v[1] * dx + v[5] * dy + v[9] * dz;
-    const cz = v[2] * dx + v[6] * dy + v[10] * dz;
-    if (cz > -0.2) continue;
-    const ndcX = (cx / -cz) / Math.tan((cam.fov * Math.PI) / 360) / cam.aspect;
-    const ndcY = (cy / -cz) / Math.tan((cam.fov * Math.PI) / 360);
-    const score = 1 - Math.hypot(ndcX, ndcY);
-    if (score > bestScore) {
-      bestScore = score;
-      bestYaw = yaw;
-    }
-  }
-  kta.playerYaw = bestYaw;
-  return { bestYaw: +bestYaw.toFixed(2), bestScore: +bestScore.toFixed(2), dist: +Math.hypot(target.x - kta.playerX, target.z - kta.playerZ).toFixed(2) };
+  const vx = e[12];
+  const vz = e[14];
+  const dx = vx - kta.playerX;
+  const dz = vz - kta.playerZ;
+  const facing = Math.atan2(dx, dz);
+  kta.cameraOrbitYaw = facing - Math.PI;
+  kta.playerYaw = facing;
+  return { facing: +facing.toFixed(2), orbit: +(facing - Math.PI).toFixed(2), dx: +dx.toFixed(2), dz: +dz.toFixed(2) };
 });
-console.log('aim:', JSON.stringify(best));
+console.log('aim:', JSON.stringify(aim));
 await new Promise((r) => setTimeout(r, 2200));
 await page.screenshot({ path: `/downloads/kta/${name}.png` });
 console.log(`${name} shot; errors: ${errors.slice(0, 4).join(' | ') || 'none'}`);
