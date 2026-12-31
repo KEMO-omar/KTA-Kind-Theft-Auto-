@@ -1,0 +1,326 @@
+diff --git a/src/components/GameHud.tsx b/src/components/GameHud.tsx
+index ace4994..2a30687
+--- a/src/components/GameHud.tsx
++++ b/src/components/GameHud.tsx
+@@ -406,6 +406,11 @@ export const GameHud: React.FC<GameHudProps> = ({
+                     {hud.availableMissionPrompt.reward > 0 ? null : <span className="text-neutral-500">· </span>}
+                     {showTouch ? t.startMissionHintTouch : t.startMissionHint}
+                   </div>
++                  {hud.availableMissionPrompt.hint && (
++                    <div className="text-[11px] text-amber-300/90 mt-0.5">
++                      {hud.availableMissionPrompt.hint[language]}
++                    </div>
++                  )}
+                 </button>
+               )}
+ 
+diff --git a/src/data/preludeCafe.ts b/src/data/preludeCafe.ts
+index 10697f8..e0be2a6
+--- a/src/data/preludeCafe.ts
++++ b/src/data/preludeCafe.ts
+@@ -1,6 +1,6 @@
+-import { aseela, kimo, type CampaignMission } from './campaignMission';
++import type { CampaignMission } from './campaignMission';
+ import { pointOf } from '../game/landmarks';
+-import type { ScriptLine } from './voiceLines';
++import { asilaSaid, kimoSaid, type ScriptLine } from './voiceLines';
+ 
+ /**
+  * التمهيد · قبل ما الكافيه يقفل — كافيه أصيلة، قبل القفل، بالليل
+@@ -18,11 +18,16 @@ import type { ScriptLine } from './voiceLines';
+  *   9  asila_006  10  asila_007 11  kimo_004   12  asila_008
+  *  13  asila_009  14  kimo_005
+  *
+- * Aseela's takes are numbered explicitly (aseela(text, 1) … aseela(text, 9)).
+- * The helper in campaignMission.ts counts in a module-level variable that
+- * mission 12 also draws on, so leaning on the counter would hand mission 12 the
+- * wrong takes the moment both scenes are built in the same session. Passing the
+- * number is the condition Kareem set.
++ * Aseela's takes are numbered explicitly (asilaSaid(1) … asilaSaid(9)), and so
++ * are Kimo's (kimoSaid(1) … kimoSaid(5)). The helper in campaignMission.ts counts
++ * in a module-level variable that mission 12 also draws on, so leaning on the
++ * counter would hand mission 12 the wrong takes the moment both scenes are
++ * built in the same session. Passing the number is the condition Kareem set.
++ *
++ * Both helpers ask for the delivered take sets: asila_001..009 for Aseela (the
++ * older aseela_L* files are a different recording and were saying different
++ * words under these subtitles) and kimo_001..005 for Kimo (his 122 takes were
++ * in the build all along, simply never played).
+  *
+  * There is no authored staging for this scene: no source gives a place line, a
+  * scene description or a camera for it. Only the tag «قبل ما الكافيه يقفل» and
+@@ -30,20 +35,20 @@ import type { ScriptLine } from './voiceLines';
+  * nothing more.
+  */
+ export const PRELUDE_CAFE_LINES: ScriptLine[] = [
+-  aseela('قعدوا هنا تلات ساعات.', 1),
+-  kimo('مين؟'),
+-  aseela('ناس بشنطة. قالوا إنهم بيشتروا الأرض.', 2),
+-  kimo('وبعدين؟'),
+-  aseela('قالوا برقم. أنا قولت لأ.', 3),
+-  aseela('قاموا ومشيو. واحد فيهم بس اللي بص على الكاميرا.', 4),
+-  aseela('دي. وعدّها بإيده وهو خارج.', 5),
+-  kimo('ما نقفل الكافيه ليلة؟'),
+-  aseela('الكافيه بيقفل الساعة اتنين. مش قبل كده.', 6),
+-  aseela('وأنا أقعد فين؟', 7),
+-  kimo('هنا. إحنا الاتنين هنا.'),
+-  aseela('طيب. بس أنا مش هقفل بدري.', 8),
+-  aseela('كيمو.', 9),
+-  kimo('أصيلة.'),
++  asilaSaid(1, 'قعدوا هنا تلات ساعات.'),
++  kimoSaid(1, 'مين؟'),
++  asilaSaid(2, 'ناس بشنطة. قالوا إنهم بيشتروا الأرض.'),
++  kimoSaid(2, 'وبعدين؟'),
++  asilaSaid(3, 'قالوا برقم. أنا قولت لأ.'),
++  asilaSaid(4, 'قاموا ومشيو. واحد فيهم بس اللي بص على الكاميرا.'),
++  asilaSaid(5, 'دي. وعدّها بإيده وهو خارج.'),
++  kimoSaid(3, 'ما نقفل الكافيه ليلة؟'),
++  asilaSaid(6, 'الكافيه بيقفل الساعة اتنين. مش قبل كده.'),
++  asilaSaid(7, 'وأنا أقعد فين؟'),
++  kimoSaid(4, 'هنا. إحنا الاتنين هنا.'),
++  asilaSaid(8, 'طيب. بس أنا مش هقفل بدري.'),
++  asilaSaid(9, 'كيمو.'),
++  kimoSaid(5, 'أصيلة.'),
+ ];
+ 
+ /**
+diff --git a/src/data/voiceLines.ts b/src/data/voiceLines.ts
+index 96357d3..87a96be
+--- a/src/data/voiceLines.ts
++++ b/src/data/voiceLines.ts
+@@ -25,6 +25,34 @@ const said = (character: VoiceCharacterId, line: number, text: string): ScriptLi
+   voice: { character, line },
+ });
+ 
++/**
++ * Kimo, with one of his 122 recorded takes.
++ *
++ * His takes have been in the build at /audio/voices/takes/kimo_###.mp3 all
++ * along; the plain `kimo()` helper simply never asked for one, so every scene
++ * he was in played silent under his subtitles. The take number is the script
++ * line number, the same convention the archive uses.
++ */
++export const kimoSaid = (line: number, text: string): ScriptLine => ({
++  speaker: 'kimo',
++  text,
++  voice: { character: 'kimo', line },
++});
++
++/**
++ * Aseela, with the re-recorded takes that match the current script.
++ *
++ * The subtitle text in the campaign is the recording script's, and its takes
++ * are asila_001..021 at /audio/voices/takes/. The older aseela_L* files say
++ * different words, so a scene written against the current script must ask for
++ * the asila id, not the aseela one.
++ */
++export const asilaSaid = (line: number, text: string): ScriptLine => ({
++  speaker: 'aseela',
++  text,
++  voice: { character: 'asila', line },
++});
++
+ /** Mission 9, first half: the officer's office at the police HQ, at night. */
+ export const MISSION_9_OFFICE: ScriptLine[] = [
+   abq('الدورية رجعت تلف. عندك دقيقتين.'),
+@@ -129,6 +157,9 @@ export const SPEAKER_NAME: Record<ScriptSpeaker, { en: string; ar: string }> = {
+   kimo: { en: 'Kimo', ar: 'كيمو' },
+   abqarino: { en: 'Abqarino', ar: 'عبقرينو' },
+   aseela: { en: 'Aseela', ar: 'أصيلة' },
++  // The same woman, under the take set her current lines were recorded as.
++  // The subtitle must not tell the player the voice changed.
++  asila: { en: 'Aseela', ar: 'أصيلة' },
+   tamer: { en: 'Tamer El-Gayyar', ar: 'تامر الجيار' },
+   rafai: { en: "Master Refa'i", ar: 'رفاعي الدسوقي' },
+   mostashar: { en: 'The Counsellor', ar: 'سيادة المستشار' },
+@@ -142,6 +173,7 @@ export const SPEAKER_COLOR: Record<ScriptSpeaker, string> = {
+   kimo: '#f59e0b',
+   abqarino: '#14b8a6',
+   aseela: '#ec4899',
++  asila: '#ec4899',
+   tamer: '#94a3b8',
+   rafai: '#a16207',
+   mostashar: '#b45309',
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index e7d7036..338116a
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -4844,16 +4844,27 @@ export class KtaGameEngine {
+     if (!this.city || this.activeMission) return;
+     const px = this.getPlayerPosX();
+     const pz = this.getPlayerPosZ();
++    // A finished mission stays unlocked so it can be replayed, but a new one in
++    // reach must win: standing at the café after the conversation, the prelude
++    // ring is the nearest one, so the tap used to restart a mission that only
++    // answers "already done" instead of opening mission 1.
++    let fresh: MissionSpot | null = null;
++    let done: MissionSpot | null = null;
+     for (const m of this.city.missionSpots) {
+       if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+       // A ring drawn on a roof is only offered at roof height: standing in the
+       // room eight metres under it is not standing on it.
+       if (m.y !== undefined && Math.abs(m.y - this.playerY) > 3) continue;
+-      if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
+-        this.startMission(m.id);
+-        return;
++      if (Math.hypot(m.x - px, m.z - pz) >= 5.2) continue;
++      if (this.completedMissionIds.includes(m.id)) {
++        if (!done) done = m;
++        continue;
+       }
++      fresh = m;
++      break;
+     }
++    const target = fresh ?? done;
++    if (target) this.startMission(target.id);
+   }
+ 
+   /**
+@@ -9050,12 +9061,25 @@ export class KtaGameEngine {
+     // compass direction.
+     let nextSpot: HudSnapshot['nextSpot'] = null;
+     if (!this.activeMission && this.city) {
++      // A finished mission keeps its ring so it can be replayed, but it must not
++      // own the arrow once there is something new to do. After the café
++      // conversation the prelude's ring is still the nearest one, so the arrow
++      // pointed at a mission that only answers "already done" and Kareem could
++      // not tell where the game wanted him to go. A new mission wins; the
++      // finished ring is used only when there is nothing new at all.
+       let best: { m: MissionSpot; d: number } | null = null;
++      let bestDone: { m: MissionSpot; d: number } | null = null;
+       for (const m of this.city.missionSpots) {
+         if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+         const d = Math.hypot(m.x - px, m.z - pz);
+-        if (!best || d < best.d) best = { m, d };
++        const finished = this.completedMissionIds.includes(m.id);
++        const target = finished ? bestDone : best;
++        if (!target || d < target.d) {
++          if (finished) bestDone = { m, d };
++          else best = { m, d };
++        }
+       }
++      best = best ?? bestDone;
+       if (best) {
+         let bearing = Math.atan2(best.m.x - px, best.m.z - pz) - (this.cameraOrbitYaw + Math.PI);
+         while (bearing > Math.PI) bearing -= Math.PI * 2;
+@@ -9070,23 +9094,54 @@ export class KtaGameEngine {
+ 
+     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
+     if (!this.activeMission) {
++      // Same rule as the arrow: a mission he has not played wins over one he
++      // has. When the only ring in reach is finished, the card says where the
++      // next mission is, because standing there reading "already done" is the
++      // exact moment he got stuck.
++      let fresh: MissionSpot | null = null;
++      let finished: MissionSpot | null = null;
+       for (const m of this.city.missionSpots) {
+         // A locked marker used to advertise "Start mission" and then refuse, or
+         // do nothing at all. If it cannot start, it says nothing.
+         if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+-        if (Math.hypot(m.x - px, m.z - pz) < 5.2) {
+-          // The story marker used to advertise its own hardcoded copy, so it
+-          // promised 1,500 for a mission that pays 900 and never changed after
+-          // a chapter ended. Show what pressing E will actually launch.
+-          const shown = m.isStory ? this.storyMissionPrompt() : { title: m.title, reward: m.reward };
+-          availableMissionPrompt = {
+-            title: shown.title,
+-            reward: shown.reward,
+-            isStory: m.isStory,
+-            isCoop: m.isCoop,
+-          };
+-          break;
++        if (Math.hypot(m.x - px, m.z - pz) >= 5.2) continue;
++        if (this.completedMissionIds.includes(m.id)) {
++          if (!finished) finished = m;
++          continue;
+         }
++        fresh = m;
++        break;
++      }
++      const spot = fresh ?? finished;
++      if (spot) {
++        // The story marker used to advertise its own hardcoded copy, so it
++        // promised 1,500 for a mission that pays 900 and never changed after
++        // a chapter ended. Show what pressing E will actually launch.
++        const shown = spot.isStory ? this.storyMissionPrompt() : { title: spot.title, reward: spot.reward };
++        let hint: { en: string; ar: string } | undefined;
++        if (!fresh) {
++          let next: { m: MissionSpot; d: number } | null = null;
++          for (const m of this.city.missionSpots) {
++            if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
++            if (this.completedMissionIds.includes(m.id)) continue;
++            const d = Math.hypot(m.x - px, m.z - pz);
++            if (!next || d < next.d) next = { m, d };
++          }
++          if (next) {
++            const metres = Math.round(next.d);
++            hint = {
++              en: `Done. Next: ${next.m.title.en}, ${metres} m away`,
++              ar: `خلصت دي. الجاية: ${next.m.title.ar} · على بعد ${metres} م`,
++            };
++          }
++        }
++        availableMissionPrompt = {
++          title: shown.title,
++          reward: shown.reward,
++          isStory: spot.isStory,
++          isCoop: spot.isCoop,
++          ...(hint ? { hint } : {}),
++        };
+       }
+     }
+ 
+diff --git a/src/game/voices.ts b/src/game/voices.ts
+index 386c20a..10fddee
+--- a/src/game/voices.ts
++++ b/src/game/voices.ts
+@@ -9,7 +9,7 @@
+ // GitHub Pages serves the app from /<repo>/, so the clip path carries the build base.
+ const BASE = import.meta.env.BASE_URL || '/';
+ 
+-export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal' | 'aseela' | 'abqarino' | 'kimo';
++export type VoiceCharacterId = 'tamer' | 'rafai' | 'mostashar' | 'selim' | 'bilal' | 'aseela' | 'asila' | 'abqarino' | 'kimo';
+ 
+ /** How many recorded lines each character has. */
+ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
+@@ -19,6 +19,13 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
+   selim: 11,
+   bilal: 7,
+   aseela: 12,
++  // Aseela's re-recorded takes, delivered as asila_001..021 and archived at
++  // /audio/voices/takes/asila_###.mp3. These are the takes that match the
++  // campaign's current script; aseela_L* is an older recording of a different
++  // one, and playing it under these subtitles is what Kareem heard as wrong
++  // words. Kept as its own id so the old set is still there for the scenes it
++  // was recorded for.
++  asila: 21,
+   abqarino: 206,
+   kimo: 122,
+ };
+@@ -27,6 +34,9 @@ export function voiceClipUrl(character: VoiceCharacterId, line: number): string
+   if (character === 'kimo') {
+     return `${BASE}audio/voices/takes/kimo_${String(line).padStart(3, '0')}.mp3`;
+   }
++  if (character === 'asila') {
++    return `${BASE}audio/voices/takes/asila_${String(line).padStart(3, '0')}.mp3`;
++  }
+   const width = character === 'aseela' || character === 'abqarino' ? 3 : 2;
+   return `${BASE}audio/voices/${character}_L${String(line).padStart(width, '0')}.mp3`;
+ }
+diff --git a/src/types/game.ts b/src/types/game.ts
+index b45597c..aec4e07
+--- a/src/types/game.ts
++++ b/src/types/game.ts
+@@ -151,6 +151,12 @@ export interface HudSnapshot {
+     reward: number;
+     isStory?: boolean;
+     isCoop?: boolean;
++    /**
++     * A second line for the card when the ring in reach is one he has already
++     * played: where the next unplayed mission is. Absent when the mission the
++     * card offers is a new one.
++     */
++    hint?: { en: string; ar: string };
+   } | null;
+   nearbyRestaurantPrompt: { name: { en: string; ar: string }; cost: number; heal: number } | null;
+   /**
