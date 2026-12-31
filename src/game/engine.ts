@@ -3928,6 +3928,22 @@ export class KtaGameEngine {
       return;
     }
 
+    // A car that is entered must not start inside a collider.
+    //
+    // The drive loop sub-steps the move and breaks on the first hit, so a car
+    // whose hull is already inside a wall - or outside the world box the
+    // resolver clamps to - integrates its speed and never translates: the revs,
+    // the speed reading and the wheels all run while the body sits still.
+    // settleSpawn walks a ring outwards until it finds clear ground, and returns
+    // the point untouched when there was nothing in the way.
+    const entryRadius = best.kind === 'bike' ? 1.05 : best.kind === 'tank' ? 2.35 : 1.85;
+    const settled = this.settleSpawn(best.x, best.z, best.y, entryRadius);
+    if (settled.x !== best.x || settled.z !== best.z) {
+      best.x = settled.x;
+      best.z = settled.z;
+      best.rig.group.position.set(best.x, best.y, best.z);
+    }
+
     // If hijacking a traffic bike, eject its visible rider onto the street as a fleeing NPC!
     if (best.trafficRider) {
       if (best.trafficRider.group.parent) {
