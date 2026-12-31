@@ -214,9 +214,14 @@ const MAX_UP_STEPS = 4;
  * Watches frame times and steps the profile down (then back up) so the game
  * keeps its frame rate on devices that choke on the heavy passes.
  *
- * The fps it is given is the real one: the engine used to hand it a value that
- * could never fall below 20, so a device at 3 fps looked fine to it and the
- * profile never stepped down.
+ * Before trusting any fps this game ever printed, read this: until December
+ * 2026 the engine fed this class a value that could never fall below 20. The
+ * frame-rate counter accumulated the physics delta, which is clamped to 50 ms
+ * so a stalled tab does not teleport the world, so a device running at 0.9 fps
+ * reported 22.98 and this class believed it - the one device that needed the
+ * load cut never asked for it. Every judgement of the form "it runs fine, the
+ * counter says 23" made on a struggling phone was wrong. The engine now hands
+ * this class wall-clock time.
  */
 export class AdaptiveQuality {
   public profile: QualityProfile;

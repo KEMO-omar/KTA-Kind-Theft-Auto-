@@ -879,7 +879,22 @@ export class KtaGameEngine {
       'position:absolute;left:12px;right:12px;bottom:12px;z-index:60;padding:12px 14px;' +
       'border-radius:10px;background:#7f1d1d;color:#fee2e2;border:1px solid #ef4444;' +
       'font:13px/1.5 system-ui,sans-serif;max-height:45vh;overflow:auto;white-space:pre-wrap;';
-    el.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    const detailEl = document.createElement('div');
+    detailEl.style.whiteSpace = 'pre-wrap';
+    detailEl.textContent = `تعذّر بناء المدينة.\nThe city failed to build.\n\n${detail}`;
+    // A way back. The panel used to end the session: the cover stayed up over
+    // it and there was nothing to press. A build that fails is a dead end a
+    // player can walk out of by reloading, and reloading is the retry - the
+    // world is built from scratch every time the page loads.
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.setAttribute('data-kta-build-retry', '');
+    retry.textContent = 'جرّب تاني';
+    retry.style.cssText =
+      'margin-top:10px;padding:9px 16px;border-radius:9px;border:1px solid #fca5a5;' +
+      'background:#fecaca;color:#450a0a;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;';
+    retry.addEventListener('click', () => window.location.reload());
+    el.append(detailEl, retry);
     if (getComputedStyle(this.container).position === 'static') {
       this.container.style.position = 'relative';
     }
@@ -924,7 +939,7 @@ export class KtaGameEngine {
       volumetricLamps: this.quality.volumetricLamps,
       detail: this.quality.modelDetail,
     });
-    perfSample('buildCity', performance.now() - cityBuildStarted);
+    if (perfOn) perfSample('buildCity', performance.now() - cityBuildStarted);
     await maybeYield();
     if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
@@ -6234,19 +6249,19 @@ export class KtaGameEngine {
       // cap is the floor: a stalled tab must not eat the film in one frame.
       if (this.film) this.tickFilm(Math.min(1, rawDt));
       if (!this.paused) {
-        perfBegin('update');
+        if (perfOn) perfBegin('update');
         this.update(dt);
-        perfEnd('update');
+        if (perfOn) perfEnd('update');
       }
       updateWeaponAnimations(dt);
-      perfBegin('render');
+      if (perfOn) perfBegin('render');
       // The frame rate is measured from the wall clock, not from `dt`: that is
       // the physics step, clamped to 50 ms so a stalled tab does not teleport
       // the world. Feeding the clamp to the fps counter meant a device running
       // at 0.9 fps was told it was running at 20, and AdaptiveQuality believed
       // it - so the one device that needed the load cut never asked for it.
       this.renderFrame(rawDt);
-      perfEnd('render');
+      if (perfOn) perfEnd('render');
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
     };
@@ -6266,10 +6281,10 @@ export class KtaGameEngine {
       this.fpsFrames = 0;
     }
 
-    perfBegin('sky');
+    if (perfOn) perfBegin('sky');
     this.sky.update(elapsed, this.camera.position);
     this.updateSunScreen();
-    perfEnd('sky');
+    if (perfOn) perfEnd('sky');
 
     const wu = this.city.waterUniforms;
     wu.uTime.value = elapsed;
@@ -6280,7 +6295,7 @@ export class KtaGameEngine {
       const nearWater = this.camera.position.x > -30;
       this.reflection.enabled = nearWater;
       if (nearWater) {
-        perfBegin('reflection');
+        if (perfOn) perfBegin('reflection');
         const matrix = this.reflection.update(this.scene, this.camera, this.city.waterMesh.position.y, [
           this.city.waterMesh,
         ]);
@@ -6289,29 +6304,29 @@ export class KtaGameEngine {
           wu.uReflect.value = this.reflection.texture;
           wu.uHasReflect.value = 1;
         }
-        perfEnd('reflection');
+        if (perfOn) perfEnd('reflection');
       }
     }
 
     if (this.postFx && this.quality.postFx) {
       const speed = this.drivenVehicle ? Math.min(1, Math.abs(this.drivenVehicle.speed) / 40) : 0;
-      perfBegin('draw');
+      if (perfOn) perfBegin('draw');
       this.postFx.render(this.scene, this.camera, {
         sunScreen: this.sunScreen,
         sunVisible: this.sunVisible,
         speed,
         time: elapsed,
       });
-      perfEnd('draw');
+      if (perfOn) perfEnd('draw');
     } else {
-      perfBegin('draw');
+      if (perfOn) perfBegin('draw');
       this.renderer.render(this.scene, this.camera);
-      perfEnd('draw');
+      if (perfOn) perfEnd('draw');
     }
     const info = this.renderer.info.render;
-    perfCount('drawCalls', info.calls);
-    perfCount('triangles', info.triangles);
-    perfCount('geometries', this.renderer.info.memory.geometries);
+    if (perfOn) perfCount('drawCalls', info.calls);
+    if (perfOn) perfCount('triangles', info.triangles);
+    if (perfOn) perfCount('geometries', this.renderer.info.memory.geometries);
   }
 
   private updateSunScreen() {
@@ -6345,9 +6360,9 @@ export class KtaGameEngine {
   }
 
   private update(dt: number) {
-    perfBegin('deferredBuild');
+    if (perfOn) perfBegin('deferredBuild');
     this.flushDeferredIfNear();
-    perfEnd('deferredBuild');
+    if (perfOn) perfEnd('deferredBuild');
     this.updateMission09(dt);
     this.autoSaveOnMissionChange();
     // A mission that runs also writes as it goes, so a reload costs the last
@@ -6446,31 +6461,31 @@ export class KtaGameEngine {
 
     this.updateInteriorState(dt);
     this.updateTowerLift(dt);
-    perfBegin('traffic');
+    if (perfOn) perfBegin('traffic');
     this.updateTrafficAndPolice(dt);
-    perfEnd('traffic');
-    perfBegin('helis');
+    if (perfOn) perfEnd('traffic');
+    if (perfOn) perfBegin('helis');
     this.updatePoliceHelicopters(dt);
-    perfEnd('helis');
-    perfBegin('collisions');
+    if (perfOn) perfEnd('helis');
+    if (perfOn) perfBegin('collisions');
     this.resolveVehicleToVehicleCollisions();
-    perfEnd('collisions');
+    if (perfOn) perfEnd('collisions');
     this.updateBreakableProps(dt);
-    perfBegin('peds');
+    if (perfOn) perfBegin('peds');
     this.updatePedestrians(dt);
-    perfEnd('peds');
+    if (perfOn) perfEnd('peds');
     this.updateNpcModels(dt);
     this.updateBuddyNpc(dt);
     this.updateProjectiles(dt);
-    perfBegin('particles');
+    if (perfOn) perfBegin('particles');
     this.updateParticles(dt);
     this.updateShockwaves(dt);
-    perfEnd('particles');
+    if (perfOn) perfEnd('particles');
     this.updatePickupsAndMissions(dt);
     this.updateWantedSystem(dt);
-    perfBegin('camera');
+    if (perfOn) perfBegin('camera');
     this.updateCamera(dt);
-    perfEnd('camera');
+    if (perfOn) perfEnd('camera');
 
     // GPU-driven Flag Wind Animation + LOD + Frustum Distance Culling
     const elapsed = this.clock.elapsedTime;
@@ -6489,9 +6504,9 @@ export class KtaGameEngine {
     this.lodUpdateTimer += dt;
     if (this.lodUpdateTimer >= 0.12) {
       this.lodUpdateTimer = 0;
-      perfBegin('lodCulling');
+      if (perfOn) perfBegin('lodCulling');
       this.updateLodAndFrustumCulling();
-      perfEnd('lodCulling');
+      if (perfOn) perfEnd('lodCulling');
     }
 
     this.autoSaveTimer += dt;
@@ -6503,9 +6518,9 @@ export class KtaGameEngine {
     this.hudEmitTimer += dt;
     if (this.hudEmitTimer >= 0.08) {
       this.hudEmitTimer = 0;
-      perfBegin('hudEmit');
+      if (perfOn) perfBegin('hudEmit');
       this.emitHud();
-      perfEnd('hudEmit');
+      if (perfOn) perfEnd('hudEmit');
     }
   }
 

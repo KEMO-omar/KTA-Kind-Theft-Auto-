@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { HudSnapshot } from '../types/game';
-import { perfBegin, perfEnd } from '../game/perf';
+import { perfBegin, perfEnd, perfOn } from '../game/perf';
 import { BRIDGE_MAP_RECTS, ISLAND_BOUNDS, MAINLAND_SHORE_X, ROAD_CENTERS, WORLD_LIMIT_Z, WORLD_MAX_X, WORLD_MIN_X } from '../game/city';
 
 interface MinimapCanvasProps {
@@ -23,7 +23,7 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    perfBegin('minimap');
+    if (perfOn) perfBegin('minimap');
 
     const w = size;
     const h = size;
@@ -276,7 +276,7 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-    perfEnd('minimap');
+    if (perfOn) perfEnd('minimap');
   }, [hud, size, range, fullMap]);
 
   return (

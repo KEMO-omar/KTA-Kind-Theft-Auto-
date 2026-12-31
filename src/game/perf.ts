@@ -43,7 +43,20 @@ export interface PerfSnapshot {
   heap: number[];
 }
 
-const enabled = (() => {
+/**
+ * Build-time switch.
+ *
+ * A delivery build must not carry the probe, and a runtime flag is not enough:
+ * a static import keeps this module in the graph and a URL check is invisible
+ * to a string grep, so "perf=1" greps to zero while buildCity, drawCalls and
+ * lodCulling sit in the shipped bundle. This is replaced with a literal at
+ * build time, so a build without it drops every guarded call site - and the
+ * strings they pass - as dead code. A measurement build sets
+ * VITE_KTA_PERF=1 and gets the probe back.
+ */
+const PROBE = import.meta.env.VITE_KTA_PERF === '1';
+
+const enabled = PROBE && (() => {
   try {
     return new URLSearchParams(window.location.search).has('perf');
   } catch {
@@ -52,7 +65,7 @@ const enabled = (() => {
 })();
 
 /** True when the probe is collecting. Guard heavy work behind this. */
-export const perfOn = enabled;
+export const perfOn = PROBE;
 
 const buckets = new Map<string, PerfBucket>();
 const starts = new Map<string, number>();
@@ -154,7 +167,7 @@ export function perfReset(): void {
   windowStart = 0;
 }
 
-if (enabled && typeof window !== 'undefined') {
+if (PROBE && enabled && typeof window !== 'undefined') {
   (window as unknown as { __ktaPerf: unknown }).__ktaPerf = {
     snapshot: perfSnapshot,
     reset: perfReset,
