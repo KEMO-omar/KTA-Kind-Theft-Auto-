@@ -27,7 +27,7 @@ for (const spec of specs) {
   });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewport({ width: Number(w), height: Number(h), deviceScaleFactor: 1 });
-  const url = `http://127.0.0.1:3000/proof/cast.html?${query}`;
+  const url = `http://127.0.0.1:3000/proof/${process.env.PAGE ?? 'cast'}.html?${query}`;
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   try {
     await page.waitForFunction('window.__ready === true', { timeout: 20000 });

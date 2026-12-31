@@ -156,6 +156,7 @@ import {
   loadCharacterModel,
   prefetchCharacterModel,
 } from './characters';
+import { decorateCast } from './characterDetail';
 import { calculateLevel } from './saveSystem';
 import {
   MISSION_9_BACKROOM,
@@ -456,6 +457,8 @@ export class KtaGameEngine {
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
   private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity }[] = [];
+  /** Vendor rigs that already asked for the shopkeeper model. */
+  private vendorModelsAsked = new Set<CharacterRig>();
   /** The rigged model behind each ped, so the ped's state can pick its pose. */
   private pedInstances = new Map<PedEntity, CharacterInstance>();
   private npcModelCursor = 0;
@@ -1579,6 +1582,7 @@ export class KtaGameEngine {
         const instance = createCharacterInstance(model, look.height);
         attachInstanceToRig(this.playerRig.group, instance, this.playerRig.weaponMount);
         applyLook(instance, look);
+        void decorateCast(instance, look.modelId);
         this.heroCharacter = instance;
       })
       .catch(() => {
@@ -1638,12 +1642,32 @@ export class KtaGameEngine {
         const instance = createCharacterInstance(model, height);
         attachInstanceToRig(rig.group, instance, rig.weaponMount);
         if (look) applyLook(instance, look);
+        void decorateCast(instance, modelId);
         this.npcModels.push({ instance, rig, ped });
         if (ped) this.pedInstances.set(ped, instance);
       })
       .catch(() => {
         /* primitive body stays */
       });
+  }
+
+  /**
+   * The vendor behind every counter gets the delivered shopkeeper model.
+   *
+   * Every enterable interior still built its vendor out of the primitive rig,
+   * while public/models/shopowner.glb sat unused in the repo - so the one
+   * character the player walks up to and talks to was the only one still made of
+   * cylinders. Attaching here, rather than inside the interior builder, means the
+   * vendor goes through the same load queue, the same LOD and the same finish
+   * pass as the rest of the cast.
+   */
+  private attachVendorModels() {
+    for (const interior of this.city.interiors) {
+      const rig = interior.vendorRig;
+      if (!rig || this.vendorModelsAsked.has(rig)) continue;
+      this.vendorModelsAsked.add(rig);
+      this.attachNpcModel(rig, 'shopowner', 1.72);
+    }
   }
 
   private nextNpcModelId(): CharacterModelId {
@@ -2498,6 +2522,7 @@ export class KtaGameEngine {
     });
     this.scene.add(cafe.group);
     this.city.interiors.push(cafe);
+    this.attachVendorModels();
     this.city.buildings.push(...cafe.wallColliders.map((wc) => ({ ...wc, roofY: 5.18 })));
 
     // The kitchen annex, off the back corner. It is the piece that stops the
