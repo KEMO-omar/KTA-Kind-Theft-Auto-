@@ -1,0 +1,556 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 8e37b32..06fad71 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -8,6 +8,7 @@ import { CheatModal } from './components/CheatModal';
+ import { DialogueOverlay } from './components/DialogueOverlay';
+ import { CinematicOverlay } from './components/CinematicOverlay';
+ import { LoadingScreen } from './components/LoadingScreen';
++import { RotateOverlay } from './components/RotateOverlay';
+ import { KtaGameEngine, type BuildProgress } from './game/engine';
+ import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
+ 
+@@ -178,7 +179,9 @@ export function App() {
+ 
+   if (!activeCharacter) {
+     return (
+-      <IntroScreen
++      <>
++        <RotateOverlay language={language} />
++        <IntroScreen
+         language={language}
+         savedGame={savedGame}
+         onLanguageChange={setLanguage}
+@@ -188,12 +191,14 @@ export function App() {
+           setActiveCharacter(char ?? CHARACTERS[0]);
+         }}
+         onContinueSave={handleContinueSaved}
+-      />
++        />
++      </>
+     );
+   }
+ 
+   return (
+     <div className="relative w-full h-full bg-neutral-950 overflow-hidden">
++      <RotateOverlay language={language} />
+       {/* Isolated WebGL mount container */}
+       <div ref={canvasMountRef} className="w-full h-full touch-none select-none" />
+ 
+diff --git a/src/components/GameHud.tsx b/src/components/GameHud.tsx
+index 7a1fdab..5570c58 100644
+--- a/src/components/GameHud.tsx
++++ b/src/components/GameHud.tsx
+@@ -31,6 +31,7 @@ import { STRINGS } from '../data/i18n';
+ import { MinimapCanvas } from './MinimapCanvas';
+ import { TouchControls } from './TouchControls';
+ import { soundEngine } from '../game/audio';
++import { detectControlScheme, setControlScheme } from '../game/device';
+ 
+ interface GameHudProps {
+   hud: HudSnapshot;
+@@ -87,13 +88,15 @@ export const GameHud: React.FC<GameHudProps> = ({
+   onInteract,
+ }) => {
+   const [muted, setMuted] = useState(soundEngine.isMuted());
+-  const [showTouch, setShowTouch] = useState(false);
++  const [showTouch, setShowTouch] = useState(() => detectControlScheme() === 'touch');
++  const [showExtras, setShowExtras] = useState(false);
+ 
++  // The two control sets are separate on purpose: whatever the HUD shows here
++  // is also what the engine's own hints say, so a hint and the control it
++  // points at can never disagree.
+   useEffect(() => {
+-    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+-      setShowTouch(true);
+-    }
+-  }, []);
++    setControlScheme(showTouch ? 'touch' : 'desktop');
++  }, [showTouch]);
+ 
+   // Landscape phones come in two heights that matter here: 390 and 360.
+   const [shortScreen, setShortScreen] = useState(() => (typeof window !== 'undefined' ? window.innerHeight < 380 : false));
+@@ -167,76 +170,101 @@ export const GameHud: React.FC<GameHudProps> = ({
+       <div className="flex items-start justify-between gap-2.5">
+         <div className="flex flex-col gap-2 pointer-events-none max-w-[62vw] sm:max-w-md">
+           {/* Well-spaced Top Utility Controls */}
+-          <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
++          {/* One row, two buttons. Everything that used to sit permanently in
++              this corner - cheats, radio, time, touch controls, the buddy call,
++              the mute toggle - was six chips of furniture on a phone screen,
++              most of them used once a session. The menu and mute stay out
++              because they are pressed constantly; the rest live behind the
++              chevron and are exactly as reachable, one tap deeper. Nothing is
++              removed: every one of them is still on screen, still labelled and
++              still working. */}
++          <div className="flex items-center gap-2 pointer-events-auto">
+             <button
+               type="button"
+               onClick={onPause}
+-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
++              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-neutral-950/80 hover:bg-neutral-900 border border-white/10 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+             >
+               <Menu className="w-4 h-4 text-amber-400" />
+               <span>{t.pauseTitle}</span>
+             </button>
+             <button
+               type="button"
+-              onClick={onOpenCheats}
+-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-xs font-bold text-amber-300 cursor-pointer whitespace-nowrap"
+-            >
+-              <Smartphone className="w-4 h-4 text-amber-400" />
+-              <span>{t.cheatsBtn}</span>
+-            </button>
+-            <button
+-              type="button"
+-              onClick={onCycleRadio}
+-              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-xs font-medium text-neutral-200 cursor-pointer whitespace-nowrap"
+-              title="R"
+-            >
+-              <Radio className="w-3.5 h-3.5 text-teal-400" />
+-              <span className="hidden md:inline">{t.radioNames[hud.radioStation]}</span>
+-            </button>
+-            <button
+-              type="button"
+-              onClick={onCycleTime}
+-              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-xs font-medium text-neutral-200 cursor-pointer whitespace-nowrap"
+-              title="T"
+-            >
+-              <TimeIcon className="w-3.5 h-3.5 text-amber-300" />
+-              <span className="hidden lg:inline">{t.timeNames[hud.timeOfDay]}</span>
+-            </button>
+-            <button
+-              type="button"
+-              onClick={() => setShowTouch((v) => !v)}
+-              className={`flex items-center gap-1 px-2.5 py-1.5 sm:py-2 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap ${
+-                showTouch
+-                  ? 'bg-teal-500 text-neutral-950 border-teal-400'
+-                  : 'bg-neutral-950/92 text-neutral-200 border-white/15 hover:bg-neutral-900'
+-              }`}
+-              title={t.touchControls}
+-            >
+-              <Gamepad2 className="w-3.5 h-3.5" />
+-              <span className="hidden sm:inline">{t.touchControls}</span>
+-            </button>
+-            <button
+-              type="button"
+-              onClick={onToggleBuddy}
+-              className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+-                hud.buddyActive
+-                  ? 'bg-cyan-500 text-neutral-950 border-cyan-300'
+-                  : 'bg-neutral-950/92 text-cyan-300 border-white/15 hover:bg-neutral-900'
++              onClick={() => setShowExtras((v) => !v)}
++              className={`flex items-center justify-center w-9 h-9 rounded-lg border text-sm font-bold cursor-pointer ${
++                showExtras
++                  ? 'bg-neutral-800 text-white border-white/25'
++                  : 'bg-neutral-950/80 text-neutral-300 border-white/10 hover:bg-neutral-900'
+               }`}
+-              title="G"
++              aria-label={showExtras ? 'إخفاء الأدوات' : 'أدوات'}
++              aria-expanded={showExtras}
+             >
+-              <Users className="w-3.5 h-3.5" />
+-              <span className="hidden sm:inline">{hud.buddyActive ? t.buddyWithYou : t.buddyCall}</span>
++              {showExtras ? '×' : '⋯'}
+             </button>
+             <button
+               type="button"
+               onClick={toggleMute}
+-              className="p-1.5 sm:p-2 rounded-lg bg-neutral-950/92 hover:bg-neutral-900 border border-white/15 text-neutral-200 cursor-pointer"
++              className="p-1.5 rounded-lg bg-neutral-950/80 hover:bg-neutral-900 border border-white/10 text-neutral-200 cursor-pointer"
+               aria-label={muted ? t.soundOff : t.soundOn}
+             >
+               {muted ? <VolumeX className="w-4 h-4 text-neutral-400" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
+             </button>
+           </div>
++          {showExtras && (
++            <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
++              <button
++                type="button"
++                onClick={onOpenCheats}
++                className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-neutral-950/85 hover:bg-neutral-900 border border-white/10 text-[11px] font-semibold text-amber-300 cursor-pointer whitespace-nowrap"
++              >
++                <Smartphone className="w-3.5 h-3.5 text-amber-400" />
++                <span>{t.cheatsBtn}</span>
++              </button>
++              <button
++                type="button"
++                onClick={onCycleRadio}
++                className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-neutral-950/85 hover:bg-neutral-900 border border-white/10 text-[11px] font-medium text-neutral-300 cursor-pointer whitespace-nowrap"
++                title="R"
++              >
++                <Radio className="w-3.5 h-3.5 text-teal-400" />
++                <span>{t.radioNames[hud.radioStation]}</span>
++              </button>
++              <button
++                type="button"
++                onClick={onCycleTime}
++                className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-neutral-950/85 hover:bg-neutral-900 border border-white/10 text-[11px] font-medium text-neutral-300 cursor-pointer whitespace-nowrap"
++                title="T"
++              >
++                <TimeIcon className="w-3.5 h-3.5 text-amber-300" />
++                <span>{t.timeNames[hud.timeOfDay]}</span>
++              </button>
++              <button
++                type="button"
++                onClick={() => setShowTouch((v) => !v)}
++                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer whitespace-nowrap ${
++                  showTouch
++                    ? 'bg-teal-500 text-neutral-950 border-teal-400'
++                    : 'bg-neutral-950/85 text-neutral-300 border-white/10 hover:bg-neutral-900'
++                }`}
++                title={t.touchControls}
++              >
++                <Gamepad2 className="w-3.5 h-3.5" />
++                <span>{t.touchControls}</span>
++              </button>
++              <button
++                type="button"
++                onClick={onToggleBuddy}
++                className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
++                  hud.buddyActive
++                    ? 'bg-cyan-500 text-neutral-950 border-cyan-300'
++                    : 'bg-neutral-950/85 text-cyan-300 border-white/10 hover:bg-neutral-900'
++                }`}
++                title="G"
++              >
++                <Users className="w-3.5 h-3.5" />
++                <span>{hud.buddyActive ? t.buddyWithYou : t.buddyCall}</span>
++              </button>
++            </div>
++          )}
+ 
+           {/* Contextual Action Prompts. The radar used to sit here too, which
+               put it in the same corner as the touch controls: on a landscape
+@@ -376,7 +404,7 @@ export const GameHud: React.FC<GameHudProps> = ({
+                         nothing left the title running straight into this hint,
+                         so the separator is supplied here instead. */}
+                     {hud.availableMissionPrompt.reward > 0 ? null : <span className="text-neutral-500">· </span>}
+-                    {t.startMissionHint}
++                    {showTouch ? t.startMissionHintTouch : t.startMissionHint}
+                   </div>
+                 </button>
+               )}
+@@ -433,7 +461,8 @@ export const GameHud: React.FC<GameHudProps> = ({
+                     <span className="truncate">{hud.nearbyRestaurantPrompt.name[language]}</span>
+                   </div>
+                   <div className="text-[11px] text-neutral-200">
+-                    -${hud.nearbyRestaurantPrompt.cost} (+{hud.nearbyRestaurantPrompt.heal} HP) · {t.buyFoodHint}
++                    -${hud.nearbyRestaurantPrompt.cost} (+{hud.nearbyRestaurantPrompt.heal} HP) ·{' '}
++                    {showTouch ? t.buyFoodHintTouch : t.buyFoodHint}
+                   </div>
+                 </button>
+               )}
+@@ -446,7 +475,7 @@ export const GameHud: React.FC<GameHudProps> = ({
+                 >
+                   <Car className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                   <span className="truncate">
+-                    {hud.nearbyVehiclePrompt} · {t.enterVehicleHint}
++                    {hud.nearbyVehiclePrompt} · {showTouch ? t.enterVehicleHintTouch : t.enterVehicleHint}
+                   </span>
+                 </button>
+               )}
+diff --git a/src/components/PauseMenu.tsx b/src/components/PauseMenu.tsx
+index 53b45d2..2522d7f 100644
+--- a/src/components/PauseMenu.tsx
++++ b/src/components/PauseMenu.tsx
+@@ -3,6 +3,7 @@ import { FolderOpen, Globe, Moon, Play, RotateCcw, Save, Smartphone, Sun, Sunset
+ import { HudSnapshot, Language, TimeOfDay } from '../types/game';
+ import { STRINGS } from '../data/i18n';
+ import { getLevelRankTitle } from '../game/saveSystem';
++import { getControlScheme } from '../game/device';
+ import { MinimapCanvas } from './MinimapCanvas';
+ 
+ interface PauseMenuProps {
+@@ -37,6 +38,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
+   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+   const t = STRINGS[language];
+   const isRtl = language === 'ar';
++  // The phone gets its own control set described in its own words: a list of
++  // keys with the keys taken out is worse than no list at all.
++  const controls = getControlScheme() === 'touch' ? t.controlsListTouch : t.controlsList;
+ 
+   const handleSave = () => {
+     const ok = onSaveNow();
+@@ -193,7 +197,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
+           <div>
+             <h3 className="mb-2 font-display text-base font-bold text-white">{t.controlsGuide}</h3>
+             <div className="mb-1 grid min-h-0 flex-1 grid-cols-1 gap-y-0 overflow-y-auto pr-1">
+-              {t.controlsList.map((c) => (
++              {controls.map((c) => (
+                 <div
+                   key={c.key}
+                   className="flex items-center justify-between gap-2 border-b border-white/10 py-0.5 text-[10px]"
+diff --git a/src/components/RotateOverlay.tsx b/src/components/RotateOverlay.tsx
+new file mode 100644
+index 0000000..c4c98b1
+--- /dev/null
++++ b/src/components/RotateOverlay.tsx
+@@ -0,0 +1,43 @@
++import React, { useEffect, useState } from 'react';
++import { Smartphone } from 'lucide-react';
++import { Language } from '../types/game';
++import { STRINGS } from '../data/i18n';
++import { getControlScheme } from '../game/device';
++
++/**
++ * The phone layout is built for landscape and nothing else. Held upright, the
++ * game shows this instead of a squashed version of the HUD, and it covers the
++ * intro screen too so the player is told before they start rather than after.
++ * A desktop browser window is whatever shape it is; this never shows there.
++ */
++export const RotateOverlay: React.FC<{ language: Language }> = ({ language }) => {
++  const t = STRINGS[language];
++  const [portrait, setPortrait] = useState(
++    () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth,
++  );
++
++  useEffect(() => {
++    const onResize = () => setPortrait(window.innerHeight > window.innerWidth);
++    window.addEventListener('resize', onResize);
++    window.addEventListener('orientationchange', onResize);
++    return () => {
++      window.removeEventListener('resize', onResize);
++      window.removeEventListener('orientationchange', onResize);
++    };
++  }, []);
++
++  if (getControlScheme() !== 'touch' || !portrait) return null;
++
++  return (
++    <div
++      dir={language === 'ar' ? 'rtl' : 'ltr'}
++      className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 bg-neutral-950 px-8 text-center"
++    >
++      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/40 bg-neutral-900">
++        <Smartphone className="h-8 w-8 rotate-90 text-amber-400" />
++      </div>
++      <div className="font-display text-lg font-bold text-white">{t.rotateTitle}</div>
++      <div className="max-w-[240px] text-xs leading-relaxed text-neutral-400">{t.rotateSub}</div>
++    </div>
++  );
++};
+diff --git a/src/components/TouchControls.tsx b/src/components/TouchControls.tsx
+index 3fa21de..103565b 100644
+--- a/src/components/TouchControls.tsx
++++ b/src/components/TouchControls.tsx
+@@ -106,10 +106,10 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+             resetStick();
+           }}
+           onPointerCancel={resetStick}
+-          className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-neutral-950/75 border-2 border-white/25 flex items-center justify-center touch-none select-none"
++          className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-neutral-950/45 border border-white/15 flex items-center justify-center touch-none select-none"
+         >
+           <div
+-            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-500/90 border-2 border-white/80 shadow-lg"
++            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-300/85 border border-amber-100/50 shadow-md"
+             style={{
+               transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+             }}
+@@ -177,10 +177,10 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+               setBoosting(false);
+               onMove(stickVectorRef.current.x, stickVectorRef.current.y, false);
+             }}
+-            className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full border text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center ${
++            className={`w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full border text-[11px] sm:text-xs font-semibold flex flex-col items-center justify-center transition-colors ${
+               boosting
+-                ? 'bg-amber-500 text-neutral-950 border-white'
+-                : 'bg-neutral-950/85 text-amber-300 border-white/20'
++                ? 'bg-amber-400 text-neutral-950 border-amber-200'
++                : 'bg-neutral-950/60 text-amber-300 border-white/15 active:bg-neutral-800/70'
+             }`}
+           >
+             <Flame className="w-4 h-4" />
+@@ -193,7 +193,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+               e.stopPropagation();
+               onToggleVehicle();
+             }}
+-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-neutral-950/85 active:bg-sky-500 active:text-neutral-950 border border-white/20 text-sky-300 text-[10px] sm:text-[11px] font-bold flex flex-col items-center justify-center"
++            className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-neutral-950/60 active:bg-sky-500 active:text-neutral-950 border border-white/15 text-sky-300 text-[10px] sm:text-[11px] font-semibold flex flex-col items-center justify-center transition-colors"
+           >
+             <Car className="w-4 h-4" />
+             <span>{hud.inVehicle ? t.exitBtn : t.carBtn}</span>
+@@ -210,7 +210,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+               onJumpOrDrift(false);
+             }}
+             onPointerCancel={() => onJumpOrDrift(false)}
+-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-neutral-950/85 active:bg-teal-400 active:text-neutral-950 border border-white/20 text-teal-300 text-[10px] sm:text-[11px] font-bold flex flex-col items-center justify-center"
++            className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-neutral-950/60 active:bg-teal-400 active:text-neutral-950 border border-white/15 text-teal-300 text-[10px] sm:text-[11px] font-semibold flex flex-col items-center justify-center transition-colors"
+           >
+             <ArrowUp className="w-4 h-4" />
+             <span>
+@@ -230,7 +230,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+                 onFire(false);
+               }}
+               onPointerCancel={() => onFire(false)}
+-              className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full bg-rose-600 active:bg-rose-400 border-2 border-white/40 text-white text-xs font-bold flex flex-col items-center justify-center shadow-lg"
++              className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full bg-rose-600/90 active:bg-rose-500 border border-rose-200/40 text-white text-xs font-semibold flex flex-col items-center justify-center shadow-md transition-colors"
+             >
+               <Crosshair className="w-4 h-4 sm:w-5 sm:h-5" />
+               <span>{hud.inVehicle ? t.cannonBtn : t.fireBtn}</span>
+@@ -246,7 +246,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+                 e.stopPropagation();
+                 onFire(false);
+               }}
+-              className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full bg-amber-500 active:bg-amber-300 border-2 border-white/40 text-neutral-950 text-xs font-bold flex flex-col items-center justify-center shadow-lg"
++              className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full bg-amber-500/90 active:bg-amber-400 border border-amber-200/40 text-neutral-950 text-xs font-semibold flex flex-col items-center justify-center shadow-md transition-colors"
+             >
+               <span>{t.hornBtn}</span>
+             </button>
+diff --git a/src/data/i18n.ts b/src/data/i18n.ts
+index dfbd8e2..a7a2960 100644
+--- a/src/data/i18n.ts
++++ b/src/data/i18n.ts
+@@ -23,6 +23,14 @@ export const STRINGS: Record<Language, {
+   exitVehicleHint: string;
+   startMissionHint: string;
+   buyFoodHint: string;
++  /* The touch set says what to tap; the desktop set above says what to press.
++     Each is complete on its own and neither is a stripped version of the other. */
++  startMissionHintTouch: string;
++  buyFoodHintTouch: string;
++  enterVehicleHintTouch: string;
++  controlsListTouch: Array<{ key: string; desc: string }>;
++  rotateTitle: string;
++  rotateSub: string;
+   pauseTitle: string;
+   resume: string;
+   changeCharacter: string;
+@@ -103,6 +111,23 @@ export const STRINGS: Record<Language, {
+     exitVehicleHint: 'F: انزل · Space: درفت · C: زاوية الكاميرا',
+     startMissionHint: 'دوس E أو المس هنا عشان تبدأ',
+     buyFoodHint: 'دوس E أو ادخل جوا المحل',
++    startMissionHintTouch: 'المس عشان تبدأ',
++    buyFoodHintTouch: 'المس عشان تشتري',
++    enterVehicleHintTouch: 'المس عشان تركب',
++    rotateTitle: 'خلي الموبايل بالعرض',
++    rotateSub: 'اللعبة متصممة بالعرض — لف الموبايل عشان تبدأ',
++    controlsListTouch: [
++      { key: 'الجويستيك', desc: 'حركة ناعمة على رجلك أو قيادة العربيات' },
++      { key: 'زرار النيترو', desc: 'جري سريع / نيترو في العربية' },
++      { key: 'زرار النط', desc: 'نط / فرملة يد ودرفت' },
++      { key: 'زرار العربية', desc: 'تركب أو تنزل من أي عربية أو موتوسيكل' },
++      { key: 'زرار التفاعل', desc: 'تتفاعل جوا بيتك أو تشتري أو تبدأ مهمات' },
++      { key: 'زرار التصويب', desc: 'تصويب دقيق وتثبيت على الهدف' },
++      { key: 'زرار الضرب', desc: 'تضرب نار على علامة التصويب' },
++      { key: 'سحب الشاشة', desc: 'لف الكاميرا 360°' },
++      { key: 'زرار الكاميرا', desc: 'تغير زاوية السواقة' },
++      { key: '⋯ أدوات', desc: 'الراديو · صاحبك · الوقت · الشيفرات' },
++    ],
+     pauseTitle: 'القائمة والحفظ',
+     resume: 'كمل اللعب',
+     changeCharacter: 'غير الشخصية',
+@@ -221,6 +246,23 @@ export const STRINGS: Record<Language, {
+     exitVehicleHint: 'F: Exit · Space: Drift · C: Camera Angle',
+     startMissionHint: 'Press E or Tap to Start',
+     buyFoodHint: 'Press E or Walk Inside',
++    startMissionHintTouch: 'Tap to Start',
++    buyFoodHintTouch: 'Tap to Buy',
++    enterVehicleHintTouch: 'Tap to Drive',
++    rotateTitle: 'Turn the phone sideways',
++    rotateSub: 'The game is built for landscape — rotate the phone to start',
++    controlsListTouch: [
++      { key: 'Joystick', desc: 'Smooth movement on foot or driving' },
++      { key: 'Nitro', desc: 'Sprint on foot / Nitro boost' },
++      { key: 'Jump', desc: 'Jump on foot / Handbrake drift' },
++      { key: 'Car', desc: 'Enter or exit any vehicle' },
++      { key: 'Interact', desc: 'Interact inside safehouse, shops, or start missions' },
++      { key: 'Aim', desc: 'Precision aim zoom & target lock' },
++      { key: 'Fire', desc: 'Shoot toward the crosshair' },
++      { key: 'Drag screen', desc: 'Orbit the camera 360°' },
++      { key: 'Camera', desc: 'Cycle the driving camera angle' },
++      { key: '⋯ tools', desc: 'Radio · buddy · time · cheats' },
++    ],
+     pauseTitle: 'Menu & Save',
+     resume: 'Resume Game',
+     changeCharacter: 'Switch Character',
+diff --git a/src/data/voiceLines.ts b/src/data/voiceLines.ts
+index 4990091..96357d3 100644
+--- a/src/data/voiceLines.ts
++++ b/src/data/voiceLines.ts
+@@ -80,7 +80,7 @@ export const MISSION_10_GATE: ScriptLine[] = [
+   said(
+     'mostashar',
+     5,
+-    'إفتح. بس اللي هيفتح البوابة دي هيتحاسب على كل حاجة وراها. من الحديد لحد آخر دور.',
++    'افتح. بس اللي هيفتح البوابة دي هيتحاسب على كل حاجة وراها. من الحديد لحد آخر دور.',
+   ),
+   kimo('أنا مش جاي أتحاسب.'),
+   said('mostashar', 6, 'كله جاي يخبّط. مفيش حد جاي يقرا.'),
+diff --git a/src/game/device.ts b/src/game/device.ts
+new file mode 100644
+index 0000000..5467f1c
+--- /dev/null
++++ b/src/game/device.ts
+@@ -0,0 +1,34 @@
++/**
++ * Which control scheme the player has, decided once when the game loads.
++ *
++ * The phone and the computer get two separate, complete sets: on a phone
++ * everything is a button or a stick on screen and no hint ever names a key;
++ * on a computer the keyboard and mouse are the controls and the hints say so.
++ * The choice is made from the device itself, not from the window size, so a
++ * small desktop window still gets keys and a big tablet still gets touch.
++ */
++export type ControlScheme = 'touch' | 'desktop';
++
++export function detectControlScheme(): ControlScheme {
++  if (typeof window === 'undefined') return 'desktop';
++  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
++  const hasTouch = (navigator.maxTouchPoints ?? 0) > 0;
++  // A coarse pointer is a finger. A touchscreen laptop reports touch points
++  // but a fine pointer, and that player has a keyboard: keep them on keys.
++  return coarse || (hasTouch && window.innerWidth < 1024) ? 'touch' : 'desktop';
++}
++
++let scheme: ControlScheme = detectControlScheme();
++
++export function getControlScheme(): ControlScheme {
++  return scheme;
++}
++
++export function setControlScheme(next: ControlScheme): void {
++  scheme = next;
++}
++
++/** True when the player is on the touch set, for text built outside React. */
++export function isTouchScheme(): boolean {
++  return scheme === 'touch';
++}
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 8c9e74f..5a90b57 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -205,6 +205,7 @@ import { MISSION_10 } from '../data/mission10TowerKeeper';
+ import { MISSION_11 } from '../data/mission11HajSelim';
+ import { MISSION_12 } from '../data/mission12SecondPulse';
+ import { MISSION_03 } from '../data/mission03ExpressDelivery';
++import { isTouchScheme } from './device';
+ import { MISSION_04 } from '../data/mission04WhoHeardWhat';
+ import { playWeaponFire, playWeaponReload, updateWeaponAnimations } from './weaponModels';
+ import { PostFx } from './postfx';
+@@ -467,8 +468,7 @@ export class KtaGameEngine {
+    * same way to show its touch controls, so a hint and the control it points at
+    * cannot disagree about what the player has.
+    */
+-  private readonly touchOnly =
+-    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
++  private readonly touchOnly = isTouchScheme();
+   private onHudUpdate: (snapshot: HudSnapshot) => void;
+   private onPauseRequest: () => void;
+   private onAutoSave?: (state: SavedGameState) => void;
+@@ -7987,8 +7987,12 @@ export class KtaGameEngine {
+           this.speak(
+             this.getBuddyName(),
+             this.language === 'ar'
+-              ? `أنا صاحبك ${this.getBuddyName()}! دوس G عشان أجي معاك وننضف الشوارع سوا.`
+-              : 'Press G anytime and I will roll with you as your co-op backup!',
++              ? this.touchOnly
++                ? `أنا صاحبك ${this.getBuddyName()}! المس زرار صاحبك عشان أجي معاك وننضف الشوارع سوا.`
++                : `أنا صاحبك ${this.getBuddyName()}! دوس G عشان أجي معاك وننضف الشوارع سوا.`
++              : this.touchOnly
++                ? 'Tap the buddy button anytime and I will roll with you as your co-op backup!'
++                : 'Press G anytime and I will roll with you as your co-op backup!',
+             '#14b8a6',
+             3.6,
+           );
