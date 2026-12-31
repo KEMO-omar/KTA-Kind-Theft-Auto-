@@ -1,0 +1,1061 @@
+From 98b84d0bec8bf5609b92e39440e5cc1cbbf5d8c5 Mon Sep 17 00:00:00 2001
+From: Instinct <agent@instinct>
+Date: Thu, 31 Dec 2026 21:36:49 +0200
+Subject: [PATCH] Opening film: play the authored scene once, after the pick,
+ before the world
+
+---
+ src/App.tsx                                |  13 +-
+ src/cinema/README.md                       |  39 ++-
+ src/cinema/bridge.ts                       |  14 +
+ src/components/CinematicOverlay.tsx        |  38 ++-
+ src/data/films/opening.ts                  |  35 ++
+ src/data/films/scenes/00-opening-boot.json | 162 +++++++++
+ src/game/audio.ts                          |  26 ++
+ src/game/engine.ts                         | 375 +++++++++++++++++++--
+ src/game/saveSystem.ts                     |  29 ++
+ 9 files changed, 689 insertions(+), 42 deletions(-)
+ create mode 100644 src/data/films/opening.ts
+ create mode 100644 src/data/films/scenes/00-opening-boot.json
+
+diff --git a/src/App.tsx b/src/App.tsx
+index 5b58d4f..22fec87 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -89,6 +89,10 @@ export function App() {
+         (window as unknown as { __ktaTeleport: (x: number, z: number, y?: number) => unknown }).__ktaTeleport =
+           (x, z, y) => engine.debugTeleport(x, z, y);
+         (window as unknown as { __ktaVehicleAnim: () => unknown }).__ktaVehicleAnim = () => engine.debugVehicleAnimation();
++        // A still frame of an exact second of a running film: the renderer here
++        // is slow enough that the film runs on behind a screenshot.
++        (window as unknown as { __ktaFilmSeek: (t: number) => unknown }).__ktaFilmSeek = (t) => engine.debugFilmSeek(t);
++        (window as unknown as { __ktaFilmRelease: () => unknown }).__ktaFilmRelease = () => engine.debugFilmRelease();
+       }
+     }
+ 
+@@ -114,7 +118,14 @@ export function App() {
+       const next = engineRef.current?.buildProgress();
+       if (!next) return;
+       setBuild(next);
+-      if (next.phase === 'ready' || next.phase === 'failed') setBuilding(false);
++      if (next.phase === 'ready' || next.phase === 'failed') {
++        setBuilding(false);
++        // [cinema] The cover comes down and the opening film starts in the same
++        // commit, so the first thing the player sees is the film's first frame.
++        // It is a no-op when there is no film for this run, or when it has
++        // already been seen: the game then opens exactly as it did before.
++        if (next.phase === 'ready') engineRef.current?.playOpeningFilm();
++      }
+     };
+     tick();
+     const id = window.setInterval(tick, 120);
+diff --git a/src/cinema/README.md b/src/cinema/README.md
+index 6197284..6326085 100644
+--- a/src/cinema/README.md
++++ b/src/cinema/README.md
+@@ -201,7 +201,44 @@ text at reading speed instead of stalling. Never put a take number in a scene
+ file unless the recording is confirmed — a wrong number plays someone else's
+ sentence.
+ 
+-## 7. Check it before you play it
++## 7. The opening film
++
++One film is not in front of a mission: the one that plays once, after the
++character is picked and before the player is let into the world. It is a scene
++file like any other, in the same folder, in the same format, played by the same
++runner and drawn by the same overlay.
++
++Three things are different:
++
++1. **It is found by id, not by mission.** `OPENING_FILM_ID` in
++   `src/data/films/opening.ts` names the scene (`id` in the file, not the file
++   name). A replacement scene has a new id, so a replacement is one line there.
++   `missionId` stays `opening`, which is not a mission the engine can start: it
++   is only the registry's key, and no mission can inherit the film.
++2. **It plays once.** Not on a resume from a save, and not again on a later
++   launch: the device remembers that it has been seen (watched or skipped). The
++   rule is the runner's own `FILM_ON_RESUME` decision applied one level up.
++3. **Its cast is the game's own characters on screen.** The player's body is
++   normally hidden for a film; here, a cast entry naming the character the player
++   picked puts *him* in the shot, with his own model, standing where the scene
++   puts him. Every other body the cast names is parsed and compiled behind the
++   loading cover before the film's first frame, so nothing pops from a box into a
++   person on the opening frame of the game.
++
++The title card: a mission film's name is drawn over its first shot automatically.
++The opening film has no such card. If it wants a title, it names a `title` beat
++in `events`, and the card (the game's logo and the scene's `title`) is drawn from
++that second to the end of the film:
++
++```json
++"events": [{ "at": 21, "name": "title" }]
++```
++
++If the film is missing, or the scene file is wrong, or it throws on the way in,
++the game opens exactly as it did before films existed: character select, then
++the world. There is no state where the player waits on a film that is not coming.
++
++## 8. Check it before you play it
+ 
+ ```
+ npm run cinema:check
+diff --git a/src/cinema/bridge.ts b/src/cinema/bridge.ts
+index 2e5e333..eaab884 100644
+--- a/src/cinema/bridge.ts
++++ b/src/cinema/bridge.ts
+@@ -34,6 +34,20 @@ export interface CinemaView {
+   /** Film seconds played, and how long the film runs. Shown in the debug frame. */
+   elapsed: number;
+   duration: number;
++  /**
++   * Whether the film wants its title card drawn now.
++   *
++   * The card at the top of a film is the overlay's own; this is the film asking
++   * for one on a named beat (`events: [{ at, name: 'title' }]` in a scene file),
++   * which is how the opening film ends. Once asked for, it stays up.
++   */
++  titleCard: boolean;
++  /**
++   * True for the opening film: the one that plays before the game, not in front
++   * of a mission. It is drawn differently - no "before the mission" card at the
++   * top - and it is the only film whose title is its last beat.
++   */
++  opening: boolean;
+ }
+ 
+ let current: CinemaView | null = null;
+diff --git a/src/components/CinematicOverlay.tsx b/src/components/CinematicOverlay.tsx
+index fabf2ef..42872d0 100644
+--- a/src/components/CinematicOverlay.tsx
++++ b/src/components/CinematicOverlay.tsx
+@@ -15,8 +15,12 @@ import {
+  * over the paused game and takes every pointer event, so nothing underneath is
+  * reachable with a thumb either.
+  *
+- * It draws no skip control unless the film says one may be drawn: whether a film
+- * can be skipped is Kareem's decision and is still open.
++ * It draws no skip control unless the film says one may be drawn.
++ *
++ * Two kinds of film come through here. A mission film opens with its own name
++ * over the first shot. The opening film is not "before the mission" and has no
++ * mission to announce, so it gets no card at the top: its title is the last beat
++ * of the film, drawn when the film asks for it, over the game's own logo.
+  */
+ 
+ const UI_TEXT = {
+@@ -37,8 +41,10 @@ export function CinematicOverlay({ language }: CinematicOverlayProps) {
+ function FilmFrame({ view, language }: { view: CinemaView; language: Language }) {
+   const text = UI_TEXT[language];
+   const title = language === 'ar' ? view.title.ar : view.title.en;
++  const isOpening = view.opening;
+   // The title card belongs to the opening of the film and gets out of the way.
+-  const showTitle = view.elapsed < 3.2;
++  // The opening film has its own card at the end instead.
++  const showTitle = !isOpening && view.elapsed < 3.2;
+   const bar = 'absolute inset-x-0 bg-black';
+ 
+   return (
+@@ -50,6 +56,32 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
+       {/* Nothing underneath is reachable while the film runs. */}
+       <div className="absolute inset-0" data-cinematic-blocker />
+ 
++      {/* The opening film's title, on the beat the film names. The logo is the
++          game's own file, the same one the intro screen draws. It sits on its own
++          ground: the last shot holds a lit shopfront, and a mark laid straight
++          over a bright sign reads as neither. */}
++      {isOpening && view.titleCard && (
++        <>
++          <div
++            className="absolute inset-x-0 bottom-0 h-[88%] bg-gradient-to-t from-black/92 via-black/70 to-transparent pointer-events-none"
++            data-opening-scrim
++          />
++          <div
++            className="absolute inset-x-0 bottom-[13vh] flex flex-col items-center gap-3 px-6 text-center pointer-events-none"
++            data-opening-title
++          >
++            <img
++              src={`${import.meta.env.BASE_URL}logo.png`}
++              alt=""
++              className="h-24 sm:h-28 md:h-32 w-auto drop-shadow-[0_8px_28px_rgba(0,0,0,0.9)]"
++            />
++            <div className="text-2xl sm:text-3xl md:text-4xl font-bold text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
++              {title}
++            </div>
++          </div>
++        </>
++      )}
++
+       {showTitle && (
+         <div className="absolute inset-x-0 top-[12vh] flex justify-center pointer-events-none">
+           <div className="px-4 py-2 text-center">
+diff --git a/src/data/films/opening.ts b/src/data/films/opening.ts
+new file mode 100644
+index 0000000..e31e254
+--- /dev/null
++++ b/src/data/films/opening.ts
+@@ -0,0 +1,35 @@
++/**
++ * The opening film: the one that plays once, after the character is picked and
++ * before the player is let into the world.
++ *
++ * It is a film like any other — same scene format, same runner, same overlay —
++ * and it is a scene file like any other: `src/data/films/scenes/`. What is
++ * different is how it is found. A mission film is found by the mission that
++ * starts it; the opening has no mission, so it is named here, by id.
++ *
++ * Naming it rather than picking up "whatever is filed under the opening's
++ * mission id" is deliberate. The reference document ships a worked example that
++ * shares that mission id, and a scene dropped in by mistake would otherwise play
++ * as the opening of the game with nothing anywhere saying so. One id, one file,
++ * and a new opening scene is one line here.
++ */
++
++import type { FilmDefinition } from '../../cinema/timeline';
++import { sceneFiles } from './index';
++import { filmFromScene } from './sceneFormat';
++
++/** The scene file's own id: `id` in `src/data/films/scenes/00-opening-boot.json`. */
++export const OPENING_FILM_ID = 'opening-boot';
++
++/**
++ * The opening film, if this run has one for this character.
++ *
++ * A scene that names a character only plays for that character; a scene that
++ * names none plays for whoever was picked.
++ */
++export function openingFilmFor(characterId?: string): FilmDefinition | null {
++  const scene = sceneFiles().find((file) => file.id === OPENING_FILM_ID);
++  if (!scene) return null;
++  if (scene.character !== undefined && scene.character !== characterId) return null;
++  return filmFromScene(scene);
++}
+diff --git a/src/data/films/scenes/00-opening-boot.json b/src/data/films/scenes/00-opening-boot.json
+new file mode 100644
+index 0000000..5b87c8c
+--- /dev/null
++++ b/src/data/films/scenes/00-opening-boot.json
+@@ -0,0 +1,162 @@
++{
++  "id": "opening-boot",
++  "missionId": "opening",
++  "title": {
++    "en": "Before the Café Closes",
++    "ar": "قبل ما الكافيه يقفل"
++  },
++  "shots": [
++    {
++      "kind": "fly",
++      "id": "sea-and-shore",
++      "start": 0,
++      "duration": 6.0,
++      "from": {
++        "x": 235,
++        "y": 14,
++        "z": 40
++      },
++      "to": {
++        "x": 235,
++        "y": 9,
++        "z": -30
++      },
++      "lookFrom": {
++        "x": 225,
++        "y": 2.5,
++        "z": -60
++      },
++      "lookTo": {
++        "x": 280,
++        "y": 4.5,
++        "z": -110
++      },
++      "fov": 46
++    },
++    {
++      "kind": "move",
++      "id": "street-in",
++      "start": 6.0,
++      "duration": 5.5,
++      "keys": [
++        {
++          "pos": {
++            "x": -247,
++            "y": 5.5,
++            "z": -2.0
++          },
++          "look": {
++            "x": -230,
++            "y": 2.6,
++            "z": -17.0
++          },
++          "fov": 44,
++          "t": 0,
++          "ease": "inOut"
++        },
++        {
++          "pos": {
++            "x": -238,
++            "y": 3.2,
++            "z": -4.0
++          },
++          "look": {
++            "x": -230,
++            "y": 2.6,
++            "z": -17.0
++          },
++          "fov": 44,
++          "t": 1
++        }
++      ]
++    },
++    {
++      "kind": "move",
++      "id": "cafe-front",
++      "start": 11.5,
++      "duration": 5.5,
++      "keys": [
++        {
++          "pos": {
++            "x": -230,
++            "y": 2.8,
++            "z": -1.8
++          },
++          "look": {
++            "x": -230,
++            "y": 2.5,
++            "z": -15.6
++          },
++          "fov": 55,
++          "t": 0,
++          "ease": "inOut"
++        },
++        {
++          "pos": {
++            "x": -230,
++            "y": 2.5,
++            "z": -3.2
++          },
++          "look": {
++            "x": -230,
++            "y": 2.45,
++            "z": -15.6
++          },
++          "fov": 55,
++          "t": 1
++        }
++      ]
++    },
++    {
++      "kind": "hold",
++      "id": "the-light",
++      "start": 17.0,
++      "duration": 4.0,
++      "pos": {
++        "x": -230.4,
++        "y": 2.0,
++        "z": -12.0
++      },
++      "look": {
++        "x": -230,
++        "y": 2.5,
++        "z": -15.6
++      },
++      "fov": 40
++    },
++    {
++      "kind": "hold",
++      "id": "title-beat",
++      "start": 21.0,
++      "duration": 6.0,
++      "pos": {
++        "x": -226.6,
++        "y": 3.0,
++        "z": -7.0
++      },
++      "look": {
++        "x": -231.0,
++        "y": 1.8,
++        "z": -15.0
++      },
++      "fov": 50
++    }
++  ],
++  "music": [
++    {
++      "at": 0,
++      "kind": "swell"
++    },
++    {
++      "at": 21.0,
++      "kind": "swell"
++    }
++  ],
++  "tail": 1.5,
++  "events": [
++    {
++      "at": 21.0,
++      "name": "title"
++    }
++  ]
++}
+diff --git a/src/game/audio.ts b/src/game/audio.ts
+index 393e4df..8a35d54 100644
+--- a/src/game/audio.ts
++++ b/src/game/audio.ts
+@@ -65,6 +65,14 @@ class SoundEngine {
+     return this.muted;
+   }
+ 
++  /**
++   * The swell's voices, so a stop cue can take them off the air.
++   *
++   * Each swell is six short oscillators that end themselves; this list exists
++   * for the film that asks for the music to stop before they do.
++   */
++  private introVoices: OscillatorNode[] = [];
++
+   public playIntroTheme() {
+     const ctx = this.ensureContext();
+     if (!ctx || !this.masterGain) return;
+@@ -88,9 +96,27 @@ class SoundEngine {
+       gain.connect(this.masterGain!);
+       osc.start(now + idx * 0.12);
+       osc.stop(now + 3.3);
++      this.introVoices.push(osc);
++      osc.addEventListener('ended', () => {
++        const at = this.introVoices.indexOf(osc);
++        if (at >= 0) this.introVoices.splice(at, 1);
++      });
+     });
+   }
+ 
++  /** Stop the swell now. A film's stop cue, and the end of every film. */
++  public stopIntroTheme() {
++    const voices = this.introVoices;
++    this.introVoices = [];
++    for (const osc of voices) {
++      try {
++        osc.stop();
++      } catch {
++        // Already stopped: an oscillator that ended on its own is not an error.
++      }
++    }
++  }
++
+   public updateEngine(inVehicle: boolean, speedRatio: number, isBike = false) {
+     if (this.muted || !inVehicle) {
+       this.stopEngine();
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 45ed37b..40ac2f7 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -171,7 +171,7 @@ import {
+   type LoadedModel,
+   prefetchCharacterModel,
+ } from './characters';
+-import { calculateLevel } from './saveSystem';
++import { calculateLevel, markOpeningFilmSeen, openingFilmSeen } from './saveSystem';
+ import {
+   MISSION_9_BACKROOM,
+   MISSION_9_OFFICE,
+@@ -201,9 +201,10 @@ import {
+   type DialogueResult,
+ } from '../dialogue/bridge';
+ import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
+-import { buildFilm, type StageMap } from '../cinema/timeline';
++import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
+ import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
+ import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '../data/films';
++import { OPENING_FILM_ID, openingFilmFor } from '../data/films/opening';
+ import { PRELUDE_CAFE } from '../data/preludeCafe';
+ import { MISSION_01 } from '../data/mission01LeftOfTheCafe';
+ import { MISSION_02 } from '../data/mission02PrintWorksCameras';
+@@ -782,6 +783,35 @@ export class KtaGameEngine {
+   private filmBypass: string | null = null;
+   private filmUiClock = 0;
+   private filmLodClock = 0;
++  /** [dev] The film's clock, held still so a still frame can be taken of it. */
++  private filmHold = false;
++  /**
++   * [cinema] The opening film: the one that plays once, after the character is
++   * picked and before the player is let into the world.
++   *
++   * It is not a mission film. Nothing starts when it ends, and it runs before
++   * any mission is in reach. What it shares with a mission film is the whole
++   * path - the same scene format, the same runner, the same camera, the same
++   * overlay - which is the point: there is no second way to play a film.
++   *
++   * Prepared behind the loading cover (its bodies parsed, its hero attached) and
++   * started by the app at the moment the cover comes down, so its first frame is
++   * the first thing the player sees.
++   */
++  private openingFilm: FilmDefinition | null = null;
++  private openingFilmState: 'idle' | 'playing' | 'done' = 'idle';
++  /** True when the world was restored from a save: a resume never replays the opening. */
++  private readonly startedFromSave: boolean = false;
++  /** Resolves when the hero's own body is attached, or when it never will be. */
++  private heroBodyReady: Promise<void> = Promise.resolve();
++  /**
++   * How long the opening film waits for the hero's body before going on without
++   * it. The body is downloaded during the city build and parsed as soon as it
++   * arrives, so this is almost always already done; the cap is for the case
++   * where it never arrives, where a film with a box in it still beats a game
++   * that never opens.
++   */
++  private static readonly HERO_BODY_WAIT_MS = 6000;
+   private airTime = 0;
+   private activeCheats = new Set<CheatId>();
+   private chaosTimer = 0;
+@@ -814,6 +844,8 @@ export class KtaGameEngine {
+     this.onAutoSave = options.onAutoSave;
+     this.maxHealth = options.character.stats.maxHealth;
+     this.health = this.maxHealth;
++    // A run that came back from a save has already been opened once.
++    this.startedFromSave = Boolean(options.initialSave);
+ 
+     this.isHandheld = isHandheldDevice();
+     // ?gl=hardware exercises the desktop/handheld rendering path on a software
+@@ -1045,8 +1077,8 @@ export class KtaGameEngine {
+    * a stand-in scene would compile the wrong variant - and parked far below the
+    * world for the moment it takes to compile, then taken back out.
+    */
+-  private warmBodyPrograms(model: LoadedModel) {
+-    if (this.disposed) return;
++  private warmBodyPrograms(model: LoadedModel): Promise<void> {
++    if (this.disposed) return Promise.resolve();
+     const body = model.scene;
+     const home = body.parent;
+     body.position.set(0, -600, 0);
+@@ -1057,12 +1089,10 @@ export class KtaGameEngine {
+       if (home) home.add(body);
+     };
+     const compile = this.renderer.compileAsync?.(this.scene, this.camera);
+-    if (compile && typeof compile.then === 'function') {
+-      compile.then(done, done);
+-    } else {
+-      this.renderer.compile(this.scene, this.camera);
+-      done();
+-    }
++    if (compile && typeof compile.then === 'function') return compile.then(done, done);
++    this.renderer.compile(this.scene, this.camera);
++    done();
++    return Promise.resolve();
+   }
+ 
+   private flushDeferredWork() {
+@@ -1353,6 +1383,10 @@ export class KtaGameEngine {
+           }),
+         );
+         storyRing.rotation.x = -Math.PI / 2;
++        // A ring is an affordance for a player, and a film has no player: tagged
++        // the way the city's mission rings are (city.ts), so a film that locks
++        // the screen takes it out of the frame with the rest of them.
++        storyRing.userData.gameplayMarker = true;
+         storyRing.position.set(-246.5, 0.34, 12);
+         // Tagged like the cafe's: the films hide gameplay markers, and this
+         // ring sits on paving the corniche shots include.
+@@ -1432,6 +1466,13 @@ export class KtaGameEngine {
+     this.bindEvents();
+     await maybeYield();
+ 
++    // [cinema] The opening film is put together here, behind the cover: its cast
++    // bodies parsed and its hero attached, so the shader phase below compiles
++    // them and its first frame is drawn warm. Nothing about it is fatal - a film
++    // that cannot be prepared leaves the game opening exactly as it did before.
++    await this.prepareOpeningFilm();
++    await maybeYield();
++
+     this.beginBuildPhase('shaders');
+     {
+       // A software renderer compiles slowly, which is exactly why this has to
+@@ -1483,15 +1524,10 @@ export class KtaGameEngine {
+     }
+ 
+     soundEngine.setRadioStation(this.radioStation);
+-    const partnerName = this.getPartnerName();
+-    this.speak(
+-      partnerName,
+-      this.language === 'ar'
+-        ? `أهلاً بيك يا ${this.character.name.ar}! مستنياك في كافيه أصيلة على الكورنيش، وصاحبك ${this.getBuddyName()} واقف جنبك.`
+-        : `Hey ${this.character.name.en}! Waiting at Aseela's Corniche Café — ${this.getBuddyName()} has your back!`,
+-      '#ec4899',
+-      5.2,
+-    );
++    // [cinema] When the opening film is about to play, the greeting waits for it.
++    // A film clears whatever the game was saying, so speaking it here would spend
++    // the line on a frame nobody sees; it lands the moment control comes back.
++    if (!this.openingFilm) this.speakWelcome();
+     this.adoptInteriorLights();
+     this.emitHud();
+     this.startLoop();
+@@ -1604,6 +1640,18 @@ export class KtaGameEngine {
+     return this.language === 'ar' ? 'عبقرينو' : 'Abqarino';
+   }
+ 
++  /** The line the game says the moment the player is first in control. */
++  private speakWelcome() {
++    this.speak(
++      this.getPartnerName(),
++      this.language === 'ar'
++        ? `أهلاً بيك يا ${this.character.name.ar}! مستنياك في كافيه أصيلة على الكورنيش، وصاحبك ${this.getBuddyName()} واقف جنبك.`
++        : `Hey ${this.character.name.en}! Waiting at Aseela's Corniche Café — ${this.getBuddyName()} has your back!`,
++      '#ec4899',
++      5.2,
++    );
++  }
++
+   /**
+    * Six point lights, created once and never added, removed or hidden.
+    *
+@@ -2017,7 +2065,11 @@ export class KtaGameEngine {
+     // keeps owning movement, collision and the weapon mount. The body follows the
+     // character the player actually picked instead of always loading Asila.
+     const look = CHARACTER_LOOKS[this.character.id] ?? CHARACTER_LOOKS.aseela;
+-    void loadCharacterModel(look.modelId)
++    // Kept as a promise as well as a body: the opening film waits for it before
++    // its first frame, so the hero in the opening shot is the real model rather
++    // than the primitive rig under him. Attaching it here also means the boot's
++    // shader phase compiles it, instead of the first frame that draws him.
++    this.heroBodyReady = loadCharacterModel(look.modelId)
+       .then((model) => {
+         if (this.disposed) return;
+         const instance = createCharacterInstance(model, look.height);
+@@ -3156,6 +3208,10 @@ export class KtaGameEngine {
+       new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }),
+     );
+     ring.rotation.x = -Math.PI / 2;
++    // Same as the story ring and the city's mission rings: a marker, not scenery,
++    // so it is not lit through a film. The opening film looks straight at this
++    // door, and an untagged ring sat glowing on the pavement in the middle of it.
++    ring.userData.gameplayMarker = true;
+     ring.position.set(CORNICHE_CAFE.arrival.x, 0.26, CORNICHE_CAFE.arrival.z);
+     // A gameplay marker, not scenery: the films hide everything tagged this
+     // way, and this ring sits on paving that half the corniche shots include.
+@@ -5109,21 +5165,41 @@ export class KtaGameEngine {
+     if (!allowFilm || this.film) return false;
+     const definition = filmDefinitionForMission(missionId, this.storyChapter, this.character.id);
+     if (!definition) return false;
++    const stage = this.castFilm(definition, { showHero: false });
++    return this.beginFilm(definition, stage, { showHero: false }, () => {
++      this.filmBypass = missionId;
++      // The finished event is the only thing that starts the mission.
++      this.startMission(missionId);
++    });
++  }
+ 
++  /**
++   * Put a film's cast in the world, and work out where everyone stands.
++   *
++   * The player is a subject like any of the cast: a film can open on him
++   * wherever he stepped onto the ring. A cast entry that names his own character
++   * is him, not a second, frozen copy of him.
++   *
++   * The film's own cast stands in for the gameplay bodies while it plays, and
++   * every one of them goes back in the same bookkeeping the mission cast uses
++   * (`campaignCastSpawned`), so the mission that follows does not spawn a second
++   * Counsellor on the same square metre.
++   */
++  private castFilm(definition: FilmDefinition, options: { showHero: boolean }): StageMap {
+     const stage: StageMap = {
+-      // The player is a subject like any of the cast: a film can open on him
+-      // wherever he stepped onto the ring.
+       player: {
+         pos: { x: this.getPlayerPosX(), y: this.playerY, z: this.getPlayerPosZ() },
+         yaw: this.playerYaw,
+       },
+     };
+-    // The player is already in the film as himself: a cast entry that names his
+-    // own character would put a second, frozen copy of him in the shot.
+     this.filmActors = [];
+     for (const actor of definition.cast) {
+       if (actor.key === this.character.id) {
+         stage.player = { pos: { x: actor.x, y: 0, z: actor.z }, yaw: actor.yaw };
++        // A film that shows the hero stands him where the scene puts him, and
++        // he keeps his own body: the one in the shot is the one the player
++        // drives a moment later, not a stand-in wearing his clothes.
++        if (options.showHero) this.placePlayerForFilm(actor.x, actor.z, actor.yaw);
+         continue;
+       }
+       const spot = `${actor.key}@${actor.x},${actor.z}`;
+@@ -5135,11 +5211,41 @@ export class KtaGameEngine {
+       }
+       stage[actor.key] = { pos: { x: actor.x, y: 0, z: actor.z }, yaw: actor.yaw };
+     }
+-    // Only one of anybody on screen: the film's own cast stands in for the
+-    // gameplay bodies while it plays.
+-    this.hideGameplayActorsForFilm();
++    return stage;
++  }
+ 
++  /** Stand the player where a film wants him, before its first frame. */
++  private placePlayerForFilm(x: number, z: number, yaw: number) {
++    this.playerX = x;
++    this.playerZ = z;
++    this.playerYaw = yaw;
++    this.playerRig.group.position.set(x, this.playerY, z);
++    this.playerRig.group.rotation.set(0, yaw, 0);
++  }
++
++  /**
++   * Run one film through the one runner.
++   *
++   * Shared by the film in front of a mission and the opening film: the cast is
++   * already standing, the film is built against the stage it was given, the
++   * gameplay bodies come out of the shot, the frame opens, and the runner plays.
++   * `onFinished` is what the film's own finished event does - start the mission,
++   * or hand control back after the opening - and the teardown both need has
++   * already happened by the time it runs.
++   *
++   * Throws if the film cannot be built (a scene pointing at someone who is not
++   * in it): the caller owns the cast it spawned, and nothing has been hidden or
++   * opened yet when this throws.
++   */
++  private beginFilm(
++    definition: FilmDefinition,
++    stage: StageMap,
++    options: { showHero: boolean },
++    onFinished: () => void,
++  ): boolean {
+     const film = buildFilm(definition, stage);
++    this.hideGameplayActorsForFilm(options);
++
+     const runner = new BeforeMissionFilm(film, this.filmHost(), (result) => {
+       this.film = null;
+       this.endFilmActors();
+@@ -5147,14 +5253,15 @@ export class KtaGameEngine {
+       // than easing it in from the film's last shot, which is a flight through
+       // whatever the city happens to have between them.
+       this.cameraSnap = true;
+-      this.filmBypass = missionId;
++      // Whatever the film was playing stops with it. A swell that outlived its
++      // film would play on under the first mission's own audio.
++      soundEngine.stopIntroTheme();
+       closeCinema();
+       console.log(
+         '[cinema] finished',
+         JSON.stringify({ ...result, at: new Date().toISOString() }),
+       );
+-      // The finished event is the only thing that starts the mission.
+-      this.startMission(missionId);
++      onFinished();
+     });
+     this.film = runner;
+     this.filmUiClock = 0;
+@@ -5169,7 +5276,7 @@ export class KtaGameEngine {
+     openCinema(
+       {
+         filmId: film.id,
+-        missionId,
++        missionId: film.missionId,
+         title: film.title,
+         locked: true,
+         line: null,
+@@ -5177,17 +5284,168 @@ export class KtaGameEngine {
+         canSkip: FILM_CAN_BE_SKIPPED,
+         elapsed: 0,
+         duration: Math.round(runner.duration * 100) / 100,
++        titleCard: false,
++        opening: definition.id === OPENING_FILM_ID,
+       },
+       () => this.skipMissionFilm(),
+     );
+     runner.start();
+     console.log(
+       '[cinema] started',
+-      JSON.stringify({ filmId: film.id, missionId, plannedSeconds: Math.round(runner.duration * 100) / 100 }),
++      JSON.stringify({ filmId: film.id, missionId: film.missionId, plannedSeconds: Math.round(runner.duration * 100) / 100 }),
+     );
+     return true;
+   }
+ 
++  // ---------------------------------------------------------------------------
++  // [cinema] The opening film
++  //
++  // The film that plays once, after the character is picked and before the
++  // player is let into the world. Same scene format, same runner, same overlay
++  // as a mission film; the differences are all in what happens around it.
++  // ---------------------------------------------------------------------------
++
++  /**
++   * Whether this run gets an opening film at all.
++   *
++   * Once per player, and never on a resume. That is the runner's own rule for a
++   * mission film (FILM_ON_RESUME) applied one level up: a reload puts the player
++   * back where he was, and replaying the opening every time is worse than not
++   * playing it. The flag is kept beside the save rather than in it, so clearing
++   * progress does not put the opening back in front of someone who watched it.
++   */
++  private openingFilmForThisRun(): FilmDefinition | null {
++    if (this.startedFromSave) return null;
++    const definition = openingFilmFor(this.character.id);
++    if (!definition) return null;
++    if (openingFilmSeen(definition.id)) return null;
++    return definition;
++  }
++
++  /**
++   * Get the opening film's bodies ready behind the loading cover.
++   *
++   * The point of the film is that the player sees the game's own characters, so
++   * every body it puts on screen has to be parsed and its programs compiled
++   * before its first frame: a body that parses mid-shot pops out of a box into a
++   * person on the opening frame of the game, which is worse than no film. The
++   * cover is the only moment in the game where that cost is free.
++   */
++  private async prepareOpeningFilm(): Promise<void> {
++    const definition = this.openingFilmForThisRun();
++    if (!definition) return;
++    try {
++      await this.waitForHeroBody();
++      await this.warmFilmBodies(definition);
++      this.openingFilm = definition;
++      console.info(
++        '[cinema] opening film prepared',
++        JSON.stringify({ filmId: definition.id, cast: definition.cast.length }),
++      );
++    } catch (err) {
++      // A film that cannot be prepared is not a game that cannot start.
++      console.warn('[cinema] the opening film could not be prepared; the game opens as it did before', err);
++      this.openingFilm = null;
++    }
++  }
++
++  /** Wait for the hero's own body, but not for ever. */
++  private async waitForHeroBody(): Promise<void> {
++    let timer = 0;
++    const cap = new Promise<void>((resolve) => {
++      timer = window.setTimeout(resolve, KtaGameEngine.HERO_BODY_WAIT_MS);
++    });
++    try {
++      await Promise.race([this.heroBodyReady, cap]);
++    } finally {
++      window.clearTimeout(timer);
++    }
++  }
++
++  /**
++   * Parse and compile every body an opening film puts on screen, and no others.
++   *
++   * The boot already parses the player's model, the five pedestrian rigs and
++   * Aseela - those are the ones that spawn at once. Anything else in the cast is
++   * cold, and a cold body is a box until its GLB resolves. One at a time, so the
++   * loading bar keeps painting between them.
++   */
++  private async warmFilmBodies(definition: FilmDefinition): Promise<void> {
++    const warm = new Set<CharacterModelId>([...KtaGameEngine.NPC_MODEL_IDS, 'asila']);
++    const heroLook = CHARACTER_LOOKS[this.character.id] ?? CHARACTER_LOOKS.aseela;
++    warm.add(heroLook.modelId);
++    const cold = new Set<CharacterModelId>();
++    for (const actor of definition.cast) {
++      const look = CHARACTER_LOOKS[actor.key];
++      if (!look || warm.has(look.modelId)) continue;
++      cold.add(look.modelId);
++    }
++    for (const id of cold) {
++      try {
++        const model = await loadCharacterModel(id);
++        await this.warmBodyPrograms(model);
++      } catch (err) {
++        console.warn('[cinema] a body the opening film casts could not be parsed', id, err);
++      }
++      await maybeYield();
++    }
++  }
++
++  /**
++   * Play the opening film. Called by the app when the loading cover comes down.
++   *
++   * Returns true when the film took the screen. False, with the world exactly as
++   * it was, when there is no film for this run, when it has already played, or
++   * when it failed to start: the player then goes straight into the game, which
++   * is how the game opened before any of this existed.
++   */
++  public playOpeningFilm(): boolean {
++    const definition = this.openingFilm;
++    if (!definition || this.openingFilmState !== 'idle' || this.film) return false;
++    // The hero is in the shot only when the film casts him. A film that does not
++    // name him must not have him standing in the frame by accident, so he comes
++    // out of the picture the way he does in a mission film.
++    const showHero =
++      definition.id === OPENING_FILM_ID && definition.cast.some((actor) => actor.key === this.character.id);
++    this.openingFilmState = 'playing';
++    try {
++      const stage = this.castFilm(definition, { showHero });
++      const started = this.beginFilm(definition, stage, { showHero }, () => this.finishOpeningFilm(definition));
++      if (!started) {
++        this.openingFilmState = 'idle';
++        return false;
++      }
++      return true;
++    } catch (err) {
++      console.warn('[cinema] the opening film failed to start; the game opens as it did before', err);
++      this.abandonOpeningFilm();
++      return false;
++    }
++  }
++
++  /** The opening film's finished event: control comes back, and nothing starts. */
++  private finishOpeningFilm(definition: FilmDefinition) {
++    this.openingFilmState = 'done';
++    this.openingFilm = null;
++    // Watched or skipped, it has been seen: a second run is not a second showing.
++    markOpeningFilmSeen(definition.id);
++    this.speakWelcome();
++    this.emitHud();
++  }
++
++  /** Undo a half-started opening and open the game the way it opened before films. */
++  private abandonOpeningFilm() {
++    this.openingFilmState = 'done';
++    this.openingFilm = null;
++    this.film = null;
++    closeCinema();
++    this.endFilmActors();
++    if (this.paused) this.setPaused(false);
++    this.cameraSnap = true;
++    this.speakWelcome();
++    this.emitHud();
++  }
++
+   /** One frame of the film: its clock, its camera, and the city drawn from it. */
+   private tickFilm(dt: number) {
+     const film = this.film;
+@@ -5240,9 +5498,14 @@ export class KtaGameEngine {
+         // The only instrument the game has today. A film's own music comes in
+         // through this same cue when there is any.
+         if (cue.kind === 'swell') soundEngine.playIntroTheme();
++        else soundEngine.stopIntroTheme();
+       },
+       log: (event) => {
+         console.log('[cinema]', event.event, JSON.stringify({ at: event.at, ...event.detail }));
++        // A film asks for its title card by naming a `title` event on its own
++        // beat - the lane for exactly this, and the first thing to use one. The
++        // card then stays up to the end of the film.
++        if (event.event === 'event' && event.detail?.name === 'title') patchCinema({ titleCard: true });
+       },
+     };
+   }
+@@ -5259,6 +5522,35 @@ export class KtaGameEngine {
+     this.film?.skip();
+   }
+ 
++  /**
++   * [dev] Put the running film at a given second, and hold its clock there.
++   *
++   * For taking a still frame of an exact moment: a software renderer reads a
++   * frame back slowly enough that the film would run on for seconds behind it,
++   * so the clock is held while the picture is taken and released after. The film
++   * is advanced by ticking it, which is what playing it does, so the camera and
++   * the lines arrive in the same order they would have.
++   *
++   * Wired only behind `?debug` in a dev build, like the teleport above it.
++   */
++  public debugFilmSeek(seconds: number): number | null {
++    const film = this.film;
++    if (!film) return null;
++    this.filmHold = true;
++    let guard = 0;
++    while (film.running && film.elapsed < seconds && guard < 60 * 600) {
++      film.tick(1 / 60);
++      guard += 1;
++    }
++    return film.elapsed;
++  }
++
++  /** [dev] Let the film's clock run again. */
++  public debugFilmRelease(): boolean {
++    this.filmHold = false;
++    return true;
++  }
++
+   /** What the film is doing right now. For the debug frame and for tests. */
+   public get cinematic(): {
+     filmId: string;
+@@ -5281,16 +5573,25 @@ export class KtaGameEngine {
+   }
+ 
+   /** Put one of the story cast in the world, wearing his own clothes. */
+-  /** Take the gameplay bodies out of the shot while a film plays. */
+-  private hideGameplayActorsForFilm(): void {
++  /**
++   * Take the gameplay bodies out of the shot while a film plays.
++   *
++   * The player's own body comes out by default: a film is shot around him, and
++   * the cast loop has already turned his key into a stage position. A film that
++   * is *about* him keeps him - `showHero` is per film, and only a film that
++   * casts him asks for it - so every mission film behaves exactly as it did.
++   */
++  private hideGameplayActorsForFilm(options: { showHero: boolean } = { showHero: false }): void {
+     this.filmHidden = [];
+     const hide = (object: THREE.Object3D | undefined | null) => {
+       if (!object) return;
+       this.filmHidden.push({ object, visible: object.visible });
+       object.visible = false;
+     };
+-    hide(this.playerRig?.group);
+-    hide(this.heroCharacter?.root);
++    if (!options.showHero) {
++      hide(this.playerRig?.group);
++      hide(this.heroCharacter?.root);
++    }
+     hide(this.buddyNpc?.rig.group);
+   }
+ 
+@@ -6929,7 +7230,7 @@ export class KtaGameEngine {
+       // clock rather than the 1/20 s physics step, so a slow device plays the
+       // film slowly instead of stretching it to twice its length. The half-second
+       // cap is the floor: a stalled tab must not eat the film in one frame.
+-      if (this.film) this.tickFilm(Math.min(1, rawDt));
++      if (this.film && !this.filmHold) this.tickFilm(Math.min(1, rawDt));
+       if (!this.paused) {
+         if (perfOn) perfBegin('update');
+         this.update(dt);
+diff --git a/src/game/saveSystem.ts b/src/game/saveSystem.ts
+index cbd0140..5b2b7cf 100644
+--- a/src/game/saveSystem.ts
++++ b/src/game/saveSystem.ts
+@@ -2,6 +2,15 @@ import { CharacterId, SavedGameState } from '../types/game';
+ 
+ const SAVE_STORAGE_KEY = 'kta_cairo_bay_save_v1';
+ 
++/**
++ * The opening film, as this device remembers it.
++ *
++ * Beside the save, not in it: the save is progress, and this is "he has already
++ * watched the opening". Clearing progress must not put the film back in front of
++ * him on the next launch.
++ */
++const OPENING_FILM_STORAGE_KEY = 'kta_opening_film_seen_v1';
++
+ export function calculateLevel(respect: number): number {
+   return Math.max(1, 1 + Math.floor(respect / 300));
+ }
+@@ -71,6 +80,26 @@ export function writeGameSave(state: SavedGameState): boolean {
+   }
+ }
+ 
++/** Whether this device has already played the opening film with this id. */
++export function openingFilmSeen(filmId: string): boolean {
++  try {
++    return window.localStorage.getItem(OPENING_FILM_STORAGE_KEY) === filmId;
++  } catch {
++    // Storage refused: play it. A film seen twice is a smaller fault than a
++    // game that never shows its opening.
++    return false;
++  }
++}
++
++/** Remember that the opening film has been played, watched or skipped. */
++export function markOpeningFilmSeen(filmId: string): void {
++  try {
++    window.localStorage.setItem(OPENING_FILM_STORAGE_KEY, filmId);
++  } catch {
++    // ignore storage errors in restricted iframes
++  }
++}
++
+ export function clearGameSave(): void {
+   try {
+     window.localStorage.removeItem(SAVE_STORAGE_KEY);
+-- 
+2.34.1
+
