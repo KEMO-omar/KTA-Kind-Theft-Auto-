@@ -1,0 +1,102 @@
+diff --git a/src/game/characters.ts b/src/game/characters.ts
+index 72a96a8..129339c 100644
+--- a/src/game/characters.ts
++++ b/src/game/characters.ts
+@@ -139,6 +139,73 @@ function measureHeight(object: THREE.Object3D): number {
+   return size.y || 1;
+ }
+ 
++/**
++ * How tall a rigged body actually draws, in metres.
++ *
++ * `measureHeight` reads the geometry's bounding box through each mesh's world
++ * matrix, and for the pedestrian rigs that matrix carries a scale the renderer
++ * then cancels: a skinned mesh bound in 'attached' mode recomputes
++ * bindMatrixInverse from its own world matrix every frame, so its world scale
++ * has no effect on the result and only the bone matrices decide the size. The
++ * box therefore said 61 units while the body drew 5 cm.
++ *
++ * This measures the thing that is drawn: every vertex through its own bones,
++ * then into world space. It is not cheap, so callers measure once per model and
++ * keep the answer (see `rigHeights`).
++ */
++function measureSkinnedHeight(root: THREE.Object3D): number {
++  root.updateMatrixWorld(true);
++  const point = new THREE.Vector3();
++  let min = Infinity;
++  let max = -Infinity;
++  root.traverse((object) => {
++    const mesh = object as THREE.SkinnedMesh;
++    if (!mesh.isSkinnedMesh) return;
++    const positions = mesh.geometry.getAttribute('position');
++    if (!positions) return;
++    for (let i = 0; i < positions.count; i++) {
++      point.fromBufferAttribute(positions, i);
++      mesh.applyBoneTransform(i, point);
++      mesh.localToWorld(point);
++      if (point.y < min) min = point.y;
++      if (point.y > max) max = point.y;
++    }
++  });
++  return Number.isFinite(min) && Number.isFinite(max) ? max - min : 0;
++}
++
++/**
++ * The height each model draws at with its armature left alone, measured once.
++ *
++ * A rig's drawn size is linear in its armature's scale, so one measurement per
++ * model serves every instance: a pedestrian asked for 1.76 m gets 1.76 / this.
++ */
++const rigHeights = new WeakMap<LoadedModel, number>();
++
++/**
++ * Scale a rig so the body draws at the height it was asked for.
++ *
++ * The scale goes on the node that carries the skeleton, not on the body group:
++ * a skinned mesh in 'attached' mode ignores its own world scale, so scaling the
++ * body group changes nothing on screen, which is exactly how a street of
++ * pedestrians came to draw 5 cm tall while every check said they were the right
++ * size. The carrier is the skeleton's first bone's parent (the armature), which
++ * no clip animates; a rig whose root bone has no such parent is scaled on the
++ * bone itself.
++ */
++function scaleRigToHeight(root: THREE.Object3D, factor: number): void {
++  const carriers = new Set<THREE.Object3D>();
++  root.traverse((object) => {
++    const mesh = object as THREE.SkinnedMesh;
++    if (!mesh.isSkinnedMesh) return;
++    const bone = mesh.skeleton?.bones?.[0];
++    if (!bone) return;
++    const parent = bone.parent;
++    carriers.add(parent && !(parent as THREE.Bone).isBone ? parent : bone);
++  });
++  carriers.forEach((carrier) => carrier.scale.multiplyScalar(factor));
++}
++
+ /**
+  * One model at a time, with a yield before each.
+  *
+@@ -345,6 +412,23 @@ export function createCharacterInstance(
+   body.scale.setScalar(scale);
+   root.add(body);
+ 
++  // Size the body by what it draws, not by what its box says. The cast rigs
++  // (Kimo, Asila, Mostashar) already draw within a couple of percent of the
++  // height they are asked for, so the tolerance leaves them untouched; the
++  // pedestrian rigs are out by a factor of tens and are corrected here.
++  let drawn = rigHeights.get(model);
++  if (drawn === undefined) {
++    drawn = measureSkinnedHeight(root);
++    rigHeights.set(model, drawn);
++  }
++  if (drawn > 1e-3) {
++    const correction = targetHeight / drawn;
++    if (Math.abs(correction - 1) > 0.2) {
++      scaleRigToHeight(root, correction);
++      root.updateMatrixWorld(true);
++    }
++  }
++
+   const mixer = new THREE.AnimationMixer(body);
+   const idleClip = clipFor(model.clips, 'Idle') ?? clipFor(model.clips, 'Idle_Neutral');
+   const walkClip = clipFor(model.clips, 'Walk');
