@@ -190,7 +190,7 @@ function parseBuffer(buffer: ArrayBuffer): Promise<LoadedModel> {
           if (mesh.isMesh) {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
-            mesh.frustumCulled = false;
+            mesh.frustumCulled = true;
             const mat = mesh.material as THREE.MeshStandardMaterial;
             if (mat) {
               mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
@@ -225,7 +225,7 @@ export function loadCharacterModel(id: CharacterModelId): Promise<LoadedModel> {
       if (mesh.isMesh) {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = true;
         const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mat) {
           mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);

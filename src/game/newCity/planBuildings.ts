@@ -168,6 +168,28 @@ export function buildPlanBuildings(
         lx = (westEdge + inland) / 2;
       }
 
+      // The district's own carriageway runs the length of the Corniche at world
+      // x -267 to -253, and the plan was drawn in a different frame, so nothing
+      // above stops a plan block from being laid across it. Six of them were:
+      // a driver going north from the spawn hit a fourteen-metre building at
+      // z -59.5 after seventy-three metres of road, and four more stood in the
+      // lane further along, one of them across the junction itself. The street
+      // grid wins here exactly as it does at the waterfront: a lot that reaches
+      // into the carriageway keeps the part west of it, and is dropped when what
+      // is left is not a building.
+      const LANE_WEST_EDGE = -267;
+      const LANE_EAST_EDGE = -253;
+      const LANE_CLEAR_X = -268;
+      {
+        const west = lx - lw / 2;
+        const east = lx + lw / 2;
+        if (east > LANE_WEST_EDGE && west < LANE_EAST_EDGE) {
+          if (LANE_CLEAR_X - west < 5) { skipped += 1; continue; }
+          lw = LANE_CLEAR_X - west;
+          lx = (west + LANE_CLEAR_X) / 2;
+        }
+      }
+
       // The courtyards in section 4 stay open ground. Tested as an overlap, not
       // as "is the centre inside": a lot whose centre sits in the street can
       // still hang a corner over a courtyard, and three buildings did.

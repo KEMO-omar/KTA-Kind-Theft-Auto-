@@ -29,6 +29,7 @@ import type { BuildingCollider, MissionSpot } from './city';
 import { buildPlanBuildings } from './newCity/planBuildings';
 import { buildPlanPierIsland } from './newCity/planPierIsland';
 import { buildPlanKiosks } from './newCity/planKiosks';
+import { buildCityEdge } from './newCity/cityEdge';
 import { buildPlanMissionInteriors } from './newCity/planMissionInteriors';
 import { buildPrintWorks } from './newCity/printWorks';
 import { mergeStaticGeometry, setStaticMergeEnabled, type StaticMergeResult } from './staticMerge';
@@ -103,6 +104,7 @@ const CAFE_PARTS = {
 } as const;
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
+import { CORNICHE_SPAWNS } from './cornicheSpawns';
 import {
   BLOCK_CENTERS,
   buildCityWorld,
@@ -473,6 +475,9 @@ export class KtaGameEngine {
 
   private playerRig!: CharacterRig;
   private playerLight?: THREE.PointLight;
+  /** Six street lights that follow the player, so the light count never changes. */
+  private streetLights: THREE.PointLight[] = [];
+  private lampHeads: THREE.Vector3[] = [];
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
   private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity }[] = [];
@@ -486,7 +491,23 @@ export class KtaGameEngine {
     'ped_worker',
     'ped_female_worker',
   ];
+  /**
+   * How far a pedestrian keeps its full model instead of the primitive body.
+   *
+   * The frame-cost patch that came with this one halved this to 30 m. It is not
+   * taken: Kareem's complaint this morning was that the street looked empty, and
+   * halving the distance at which people are drawn makes it emptier. Frame cost
+   * is real, but it is bought elsewhere - the HUD cadence, the frustum culling
+   * and the lamp pool in this same patch - and not by thinning the street.
+   */
   private static readonly NPC_MODEL_RANGE = 62;
+  /**
+   * Story actors: the same range, kept as its own name because a film's camera
+   * sits far from the actor it is shooting, and a wide shot must never swap
+   * Aseela or the buddy for the primitive body. Equal to the pedestrian range on
+   * purpose, so the per-entry choice has nothing to choose.
+   */
+  private static readonly NPC_STORY_MODEL_RANGE = 62;
   // [new-city] The player starts on the Corniche, in front of the new frontage,
   // facing it. The old district is a short walk east along the same street.
   /** The plan's own building colliders, for checks. */
@@ -779,7 +800,13 @@ export class KtaGameEngine {
     // A phone at devicePixelRatio 3 draws nine times the pixels of one at 1 for
     // the same picture, and on a handheld that is the whole budget. Handhelds
     // render at 1; desktops keep the cap they had.
-    this.renderer.setPixelRatio(this.isSoftwareGl || this.isHandheld ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+    // The cap comes from the tier instead of a flat 1 for every handheld: a
+    // phone at devicePixelRatio 1.5 was being drawn at 1 and read as pixelated.
+    // Software GL still renders at 1, and the adaptive stepper drops the cap
+    // back to 1 if the device cannot hold the frame.
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, this.quality.pixelRatioCap),
+    );
     this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1045,6 +1072,11 @@ export class KtaGameEngine {
     void buildNewCity({
       scene: this.scene,
       focus: { x: this.playerX, z: this.playerZ },
+      // The strip builds no lights of its own: the six pooled street lights
+      // follow the player along the same heads. Every point light in the scene
+      // is a loop iteration in every fragment of every lit material, so sixteen
+      // of them cost the same whether the player is near them or not.
+      lightBudget: 0,
       onPlanned: (count) => {
         this.newCityPlanned = count;
       },
@@ -1069,6 +1101,11 @@ export class KtaGameEngine {
         // The kerbside cars come back as placements, not as meshes: they are
         // vehicles from here on, so they can be walked into and got into.
         void this.spawnParkedCars(result.parkedCars ?? []);
+        // The heads are in the district's own frame; the pool needs world space,
+        // and the group has just been turned and moved.
+        result.group.updateMatrixWorld(true);
+        this.lampHeads = result.lampHeads.map((h) => h.clone().applyMatrix4(result.group.matrixWorld));
+        this.updateStreetLightPool();
         this.showBanner(
           this.language === 'ar' ? 'الكورنيش الجديد اتفتح' : 'New Corniche open',
           'info',
@@ -1095,6 +1132,17 @@ export class KtaGameEngine {
         await maybeYield();
         const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
         this.city.buildings.push(...planBuildings.colliders);
+
+        // [edge] The inland edge of the built district. The plan is sparse by
+        // design - 110 blocks over 668 by 790 m - so a player who walked off the
+        // promenade crossed twenty metres of paving and stood in a field with
+        // the city behind him, which is the recording. This is one continuous
+        // row of buildings along the back of the promenade band: what he can
+        // reach now ends in a street wall instead of in nothing, and the plan's
+        // own blocks stand behind it so the skyline still reads as a city.
+        const cityEdge = buildCityEdge(this.scene, this.city.buildings);
+        this.city.buildings.push(...cityEdge.colliders);
+        console.info('[edge] district edge', cityEdge.count, 'buildings', cityEdge.skipped, 'slots left to the plan');
         // Kept by reference so a check can tell the plan's buildings from the
         // ones that were already standing without guessing from their heights.
         this.planBuildingColliders = planBuildings.colliders;
@@ -1411,6 +1459,46 @@ export class KtaGameEngine {
     return this.language === 'ar' ? 'عبقرينو' : 'Abqarino';
   }
 
+  /**
+   * Six point lights, created once and never added, removed or hidden.
+   *
+   * A light that appears or disappears changes the light count the renderer
+   * compiles into every material, and that recompiles the whole scene: worse
+   * than the lights themselves. So the count is fixed at six and the lights are
+   * only ever moved, onto the six lamp heads nearest the player.
+   */
+  private createStreetLightPool(): void {
+    if (this.streetLights.length) return;
+    for (let i = 0; i < 6; i++) {
+      const light = new THREE.PointLight(0xffd9a0, 0, 34, 2);
+      light.castShadow = false;
+      light.position.set(0, -1000, 0);
+      this.scene.add(light);
+      this.streetLights.push(light);
+    }
+  }
+
+  /** Put the six pooled lights on the six nearest lamp heads. */
+  private updateStreetLightPool(): void {
+    if (!this.streetLights.length || !this.lampHeads.length) return;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const ranked = this.lampHeads
+      .map((head) => ({ head, d: (head.x - px) * (head.x - px) + (head.z - pz) * (head.z - pz) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, this.streetLights.length);
+    for (let i = 0; i < this.streetLights.length; i++) {
+      const pick = ranked[i];
+      const light = this.streetLights[i];
+      if (!pick) {
+        light.intensity = 0;
+        continue;
+      }
+      light.position.copy(pick.head);
+      light.intensity = 150;
+    }
+  }
+
   private setupLighting() {
     this.hemiLight = new THREE.HemisphereLight(0xfde68a, 0x1e293b, 0.78);
     this.scene.add(this.hemiLight);
@@ -1418,6 +1506,7 @@ export class KtaGameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffd7a3, 1.85);
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.castShadow = this.quality.shadows;
+    this.createStreetLightPool();
     // The shadow camera now follows the player, so a much tighter frustum gives
     // crisper contact shadows at the same texel budget.
     const size = this.quality.shadowMapSize;
@@ -1688,6 +1777,10 @@ export class KtaGameEngine {
       this.postFx.motionBlurEnabled = profile.motionBlur;
     }
     this.renderer.shadowMap.enabled = profile.shadows;
+    // The stepper can change the pixel ratio, so re-apply it here or the canvas
+    // keeps the resolution it was created with.
+    const ratio = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, profile.pixelRatioCap);
+    if (Math.abs(this.renderer.getPixelRatio() - ratio) > 0.01) this.renderer.setPixelRatio(ratio);
     this.handleResize();
   }
 
@@ -2023,6 +2116,16 @@ export class KtaGameEngine {
       const yaw = [0, Math.PI / 2, Math.PI, -Math.PI / 2][dir];
       const kind = kinds[i % kinds.length];
       this.createVehicle(`traffic-${i}`, kind, palette[i % palette.length], x, z, yaw, true, dir, i);
+    }
+
+    // [district] Twelve more on the Corniche the player spawns on. The stock set
+    // is all old-town streets, so the road he stands in had its nearest moving
+    // car 86 m away and read as empty - which is what he filmed. Additive: the
+    // fourteen above are untouched, and these are placed on the district's two
+    // lane centres (x -263.5 northbound, -256.5 southbound) heading along the
+    // street, never at an angle, so a car is never born on a kerb.
+    for (const row of CORNICHE_SPAWNS) {
+      this.createVehicle(row.id, row.kind, row.color, row.x, row.z, row.yaw, true, row.dir, row.brand);
     }
 
     // [plan] Traffic on the plan's own roads, section 2. The Corniche is a
@@ -4856,6 +4959,7 @@ export class KtaGameEngine {
     if (this.filmLodClock >= 0.12) {
       this.filmLodClock = 0;
       this.updateLodAndFrustumCulling();
+      this.updateStreetLightPool();
     }
   }
 
@@ -6807,6 +6911,9 @@ export class KtaGameEngine {
       if (perfOn) perfBegin('lodCulling');
       this.updateLodAndFrustumCulling();
       if (perfOn) perfEnd('lodCulling');
+      // The six pooled street lights follow the player on the same clock as the
+      // LODs: 0.12 s is far below the distance at which a lamp moving is visible.
+      this.updateStreetLightPool();
     }
 
     this.autoSaveTimer += dt;
@@ -6816,7 +6923,7 @@ export class KtaGameEngine {
     }
 
     this.hudEmitTimer += dt;
-    if (this.hudEmitTimer >= 0.08) {
+    if (this.hudEmitTimer >= 0.2) {
       this.hudEmitTimer = 0;
       if (perfOn) perfBegin('hudEmit');
       this.emitHud();
@@ -7988,8 +8095,21 @@ export class KtaGameEngine {
     const pz = this.getPlayerPosZ();
     for (const entry of this.npcModels) {
       const pos = entry.ped ? entry.ped : null;
-      const ex = pos ? pos.x : entry.rig.group.position.x;
-      const ez = pos ? pos.z : entry.rig.group.position.z;
+      let ex: number;
+      let ez: number;
+      if (pos) {
+        ex = pos.x;
+        ez = pos.z;
+      } else {
+        // A story actor can be re-parented: Aseela lies in the ward's bed inside
+        // a wrapper, so her own position is 0,0,0 and the distance taken from it
+        // put her 87 m away from a player standing at her door. The LOD then hid
+        // the patient and left an empty bed with a sheet over nothing. The
+        // distance has to come from where she actually is in the world.
+        entry.rig.group.getWorldPosition(_vec3A);
+        ex = _vec3A.x;
+        ez = _vec3A.z;
+      }
       const dist = Math.hypot(ex - px, ez - pz);
       // LOD: animate and show the real model near the player, fall back to the
       // primitive body far away so a street of pedestrians stays cheap.
@@ -8721,24 +8841,48 @@ export class KtaGameEngine {
     // the camera wants to be, bring the camera in to just short of it, so it
     // never ends up inside a wall or under a floor.
     const headY = py + 1.45;
+    const wantX = desiredX;
+    const wantY = desiredY;
+    const wantZ = desiredZ;
+    const setCameraOnTrail = (t: number) => {
+      desiredX = px + (wantX - px) * t;
+      desiredY = headY + (wantY - headY) * t;
+      desiredZ = pz + (wantZ - pz) * t;
+    };
+    // Sample the trail from the head outwards and stop before the first point
+    // that is inside a building. 16 steps, not 10, because a wall is 0.3 m
+    // thick and a 10-step sample over 5.4 m steps straight over it.
     let camT = 1;
-    for (let i = 1; i <= 10; i++) {
-      const t = i / 10;
+    for (let i = 1; i <= 16; i++) {
+      const t = i / 16;
       if (
         this.pointInsideBuilding(
-          px + (desiredX - px) * t,
-          headY + (desiredY - headY) * t,
-          pz + (desiredZ - pz) * t,
+          px + (wantX - px) * t,
+          headY + (wantY - headY) * t,
+          pz + (wantZ - pz) * t,
         )
       ) {
-        camT = Math.max(0.16, (i - 1) / 10);
+        camT = (i - 1) / 16;
         break;
       }
     }
-    if (camT < 1) {
-      desiredX = px + (desiredX - px) * camT;
-      desiredY = headY + (desiredY - headY) * camT;
-      desiredZ = pz + (desiredZ - pz) * camT;
+    // The floor used to be 0.16 and the floored point was never tested, so a
+    // player standing against a wall still put the camera inside it: the frame
+    // filled with the wall, and then with the roof slab. Walk the trail back
+    // until the camera is genuinely clear.
+    for (let guard = 0; guard < 16; guard++) {
+      setCameraOnTrail(camT);
+      if (!this.pointInsideBuilding(desiredX, desiredY, desiredZ)) break;
+      camT = Math.max(0, camT - 1 / 16);
+    }
+    if (camT <= 0) {
+      // Even the head is inside (a doorway, a stair landing). Sit the camera on
+      // the head rather than inside the wall, so the player sees what he sees.
+      desiredX = px;
+      desiredY = headY;
+      desiredZ = pz;
+    } else {
+      setCameraOnTrail(camT);
     }
 
     _vec3A.set(desiredX, desiredY, desiredZ);

@@ -174,7 +174,7 @@ export const MISSION_08: CampaignMission = {
     // Stage one: the bag. «لوحدها ثانية واحدة» is the clock.
     objective: {
       en: 'Take the bag: it is alone for one second',
-      ar: 'خد الشنطة: هي لوحدها ثانية واحدة',
+      ar: 'خد الشنطة: ثانية واحدة بس',
     },
     reach: { x: MISSION_08_STAGING.bag.x, z: MISSION_08_STAGING.bag.z, radius: 2.4 },
     timeLimit: 15,

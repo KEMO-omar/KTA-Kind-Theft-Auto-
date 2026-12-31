@@ -223,8 +223,8 @@ export const CHEAT_CODES: CheatDefinition[] = [
     code: 'SHOTGUN',
     dialNumber: '302',
     category: 'weapons',
-    title: { ar: 'خرطوش شوتجن', en: 'Equip Pump Shotgun' },
-    desc: { ar: 'يسلحك بشوتجن خماسي الطلقات للمدى القريب', en: 'Equips 5-pellet Pump Shotgun' },
+    title: { ar: 'خرطوش', en: 'Equip Pump Shotgun' },
+    desc: { ar: 'يسلحك بخرطوش خماسي الطلقات للمدى القريب', en: 'Equips 5-pellet Pump Shotgun' },
   },
   {
     id: 'giverifle',

@@ -55,7 +55,7 @@ export const MISSION_11_DIALOGUE: DialogueScript = {
     {
       id: 'stairs',
       who: 'abqarino',
-      ar: 'سبعتاشر دور في الضلمة. هتوصل وانت مش قادر تشيل الورق.',
+      ar: 'سبعتاشر دور في الضلمة. هتوصل وإنت مش قادر تشيل الورق.',
     },
     { who: 'kimo', ar: 'هوصل. وهدخل من غير صوت.', next: 'elevator' },
 

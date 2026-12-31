@@ -1673,7 +1673,12 @@ export function createHouseLOD(
 
   lod.addLevel(high, 0);
   lod.addLevel(med, 68);
-  lod.addLevel(new THREE.Group(), 155);
+  // The last level used to be an empty Group at 155 m, which does not coarsen a
+  // house - it deletes it. A player thirty metres inland was standing in front
+  // of a row of houses that had stopped existing: no coarse stand-in, no
+  // silhouette, nothing, and the field they walked into was the city they had
+  // just left. The coarsest level now carries the house to the far plane.
+  lod.addLevel(med, 520);
   return lod;
 }
 

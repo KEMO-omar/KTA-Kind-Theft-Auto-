@@ -42,6 +42,8 @@ export interface NewCityOptions {
 }
 
 export interface NewCityResult {
+  /** Every lamp head on the strip, in the group's own space. */
+  lampHeads: THREE.Vector3[];
   group: THREE.Group;
   buildings: number;
   /** Kerbside cars, in the district's own frame; the engine places them in the world. */
@@ -344,22 +346,11 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     }
   }
 
-  // [edge] Past the district there used to be nothing at all: a player who
-  // walked twenty seconds out of the built streets filmed a hole where the
-  // world should be. One plane, far past anything the plan builds, in the
-  // pavement's own colour, so the ground never visibly ends. It is deliberately
-  // below the road surface (0.02 vs 0.05) so the streets still read as streets.
-  {
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(2400, 2400),
-      new THREE.MeshStandardMaterial({ color: 0x8d8f93, roughness: 0.98 }),
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0.02, 0);
-    floor.receiveShadow = false;
-    floor.name = 'kta-world-floor';
-    group.add(floor);
-  }
+  // [edge] The 2400 m ground plane that stood here is gone. It was a stopgap
+  // for a hole the district no longer has: the city now ends in a row of
+  // buildings along its inland edge (newCity/cityEdge.ts), so nothing the
+  // player can reach shows him the end of the ground, and a plane in the
+  // pavement's colour across the whole map only made the field look deliberate.
 
   options.scene.add(group);
 
@@ -367,6 +358,9 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
     group,
     buildings: placements.length,
     parkedCars: parkedPlacements,
+    // The lamp heads, so the engine can pool its point lights onto the nearest
+    // six instead of paying for sixteen static ones everywhere.
+    lampHeads: strip.lampHeads,
     counts: { lamps: strip.counts.lamps, pointLights: strip.counts.pointLights, furniture: furnitureCounts },
   };
 }

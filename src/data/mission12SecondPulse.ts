@@ -251,12 +251,12 @@ export const MISSION_12: CampaignMission = {
   gameplay: (ctx) => ({
     objective: {
       en: 'Get in and reach room 12 before dawn',
-      ar: 'ادخل المستشفى واوصل أوضة ١٢ قبل الفجر',
+      ar: 'ادخل المستشفى ووصل أوضة 12 قبل الفجر',
     },
     checkpoints: [{ x: MISSION_12_STAGING.doors.x, z: MISSION_12_STAGING.doors.z, radius: 4 }],
     reach: { x: MISSION_12_STAGING.ward.x, z: MISSION_12_STAGING.ward.z, radius: 3.2 },
     timeLimit: 120,
-    startBanner: { en: 'Before dawn. Move.', ar: 'قبل الفجر. امشي.' },
+    startBanner: { en: 'Before dawn. Move.', ar: 'قبل الفجر. اتحرك.' },
     then: {
       scene: MISSION_12_ROOM,
       play: {

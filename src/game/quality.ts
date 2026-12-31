@@ -13,6 +13,13 @@ export interface QualityProfile {
   tier: QualityTier;
   /** Internal render resolution multiplier (1 = native pixel ratio). */
   renderScale: number;
+  /**
+   * Ceiling on the canvas pixel ratio. The renderer used to force 1 on every
+   * handheld, which on a 1.5 or 3 DPR phone throws away most of the screen's
+   * real pixels and reads as pixelated. The cap is per tier, and the adaptive
+   * stepper can drop it back to 1 when the device cannot hold the frame.
+   */
+  pixelRatioCap: number;
   /** HDR post pipeline: bloom + god rays + color grading + motion blur. */
   postFx: boolean;
   bloom: boolean;
@@ -46,6 +53,7 @@ function baseProfile(tier: QualityTier): QualityProfile {
     return {
       tier,
       renderScale: 1,
+      pixelRatioCap: 1.5,
       postFx: true,
       bloom: true,
       godRays: true,
@@ -71,6 +79,7 @@ function baseProfile(tier: QualityTier): QualityProfile {
     return {
       tier,
       renderScale: 0.9,
+      pixelRatioCap: 1.25,
       postFx: true,
       bloom: true,
       godRays: true,
@@ -95,6 +104,7 @@ function baseProfile(tier: QualityTier): QualityProfile {
   return {
     tier,
     renderScale: 0.75,
+    pixelRatioCap: 1,
     postFx: true,
     bloom: true,
     godRays: false,
@@ -251,6 +261,11 @@ const FLAP_LOCK_MS = 60000;
  * effects first, and turning post-processing off is what restores sharpness,
  * because with postFx off the scene goes straight to the canvas at 1:1 instead
  * of into a scaled HDR target.
+    } else if (p.pixelRatioCap > 1) {
+      // Before the post pipeline goes, give up the extra pixels: a slightly
+      // softer picture beats no bloom at all, and this is the same lever the
+      // renderer uses for clarity.
+      p.pixelRatioCap = 1;
  */
 const RENDER_FLOOR = 0.85;
 
@@ -267,6 +282,8 @@ const EMERGENCY_SCALE = 0.7;
  * Watches frame times and steps the profile down (then back up) so the game
  * keeps its frame rate on devices that choke on the heavy passes.
  *
+    } else if (p.pixelRatioCap < 1.25) {
+      p.pixelRatioCap = 1.25;
  * Before trusting any fps this game ever printed, read this: until December
  * 2026 the engine fed this class a value that could never fall below 20. The
  * frame-rate counter accumulated the physics delta, which is clamped to 50 ms

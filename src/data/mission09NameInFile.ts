@@ -124,7 +124,7 @@ export const MISSION_09: Mission09Spec = {
     },
     escape: {
       en: 'Get out and reach Abqarino’s car',
-      ar: 'اطلع بره واوصل لعربية عبقرينو',
+      ar: 'اطلع بره ووصل لعربية عبقرينو',
     },
   },
   banners: {
