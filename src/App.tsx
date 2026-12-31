@@ -156,6 +156,22 @@ export function App() {
     setActiveCharacter(hero);
   };
 
+  /**
+   * `window.KTA_SAVE` is the synchronous flush the Android shell calls before
+   * it closes the app. The game already writes on change, so this is belt and
+   * braces: it returns whether the write happened, and the shell waits for it.
+   */
+  useEffect(() => {
+    const w = window as unknown as { KTA_SAVE?: () => boolean };
+    w.KTA_SAVE = () => {
+      if (!engineRef.current) return false;
+      return writeGameSave(engineRef.current.exportSaveState());
+    };
+    return () => {
+      delete w.KTA_SAVE;
+    };
+  }, []);
+
   const handleSaveNow = (): boolean => {
     if (!engineRef.current) return false;
     const state = engineRef.current.exportSaveState();

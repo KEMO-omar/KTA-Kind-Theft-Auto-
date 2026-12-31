@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FolderOpen, Globe, Moon, Play, RotateCcw, Save, Smartphone, Sun, Sunset, Trash2, Users } from 'lucide-react';
+import { FolderOpen, Globe, LogOut, Moon, Play, RotateCcw, Save, Smartphone, Sun, Sunset, Trash2, Users } from 'lucide-react';
 import { HudSnapshot, Language, TimeOfDay } from '../types/game';
 import { STRINGS } from '../data/i18n';
 import { getLevelRankTitle } from '../game/saveSystem';
@@ -41,6 +41,19 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
   // The phone gets its own control set described in its own words: a list of
   // keys with the keys taken out is worse than no list at all.
   const controls = getControlScheme() === 'touch' ? t.controlsListTouch : t.controlsList;
+
+  /**
+   * The app's exit bridge, if this page is running inside the Android shell.
+   *
+   * The shell injects `window.KTA.exit()`, which flushes the save, waits up to
+   * half a second and closes the app properly instead of backgrounding it. In a
+   * plain browser there is no bridge, and an exit button that does nothing is
+   * worse than no button, so it is not drawn at all.
+   */
+  const hasExitBridge = typeof window !== 'undefined' && Boolean((window as unknown as { KTA?: { exit?: () => void } }).KTA?.exit);
+  const handleExit = () => {
+    (window as unknown as { KTA?: { exit?: () => void } }).KTA?.exit?.();
+  };
 
   const handleSave = () => {
     const ok = onSaveNow();
@@ -244,6 +257,16 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
               <RotateCcw className="w-4 h-4 text-rose-400 shrink-0" />
               <span className="truncate">{t.restartCity}</span>
             </button>
+            {hasExitBridge && (
+              <button
+                type="button"
+                onClick={handleExit}
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2 py-2 text-[11px] font-semibold text-rose-300 transition-colors hover:bg-rose-500/25 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span className="truncate">{language === 'ar' ? 'خروج' : 'Exit'}</span>
+              </button>
+            )}
           </div>
           </div>
         </div>
