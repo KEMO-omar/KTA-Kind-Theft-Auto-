@@ -137,15 +137,22 @@ export function detectTier(isSoftwareGl: boolean): QualityTier {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
   const cores = nav.hardwareConcurrency || 4;
-  const memory = nav.deviceMemory ?? 8;
+  // Chrome does not report deviceMemory on Android at all. Reading the missing
+  // value as 8 GB promoted every Android device - the tablet included - to the
+  // medium tier, which keeps MSAA, god rays, motion blur, displacement, normal
+  // maps and volumetric lamps on. A handheld now starts at the cheap tier and
+  // earns its way up: AdaptiveQuality measures real frame times and steps up
+  // when the device holds them, which is better evidence than a memory hint the
+  // platform never sends.
+  const memory = nav.deviceMemory;
   const smallScreen = Math.min(window.screen.width, window.screen.height) <= 500;
   const mobile = coarse || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
   if (mobile) {
-    if (cores >= 6 && memory >= 4 && !smallScreen) return 'medium';
-    return cores >= 8 ? 'medium' : 'low';
+    if (smallScreen || cores < 8) return 'low';
+    return memory !== undefined && memory >= 6 ? 'medium' : 'low';
   }
-  return cores >= 8 && memory >= 8 ? 'high' : 'medium';
+  return cores >= 8 && (memory ?? 8) >= 8 ? 'high' : 'medium';
 }
 
 /**
@@ -196,8 +203,20 @@ export function createQualityProfile(isSoftwareGl: boolean, handheld = false): Q
 }
 
 /**
+ * How many times the profile may climb back up. A device that starts on the
+ * cheap tier and holds the frame rate earns the next one; the cap stops a
+ * device that only just clears the bar from climbing to the top and falling
+ * back down forever.
+ */
+const MAX_UP_STEPS = 4;
+
+/**
  * Watches frame times and steps the profile down (then back up) so the game
  * keeps its frame rate on devices that choke on the heavy passes.
+ *
+ * The fps it is given is the real one: the engine used to hand it a value that
+ * could never fall below 20, so a device at 3 fps looked fine to it and the
+ * profile never stepped down.
  */
 export class AdaptiveQuality {
   public profile: QualityProfile;
@@ -208,9 +227,13 @@ export class AdaptiveQuality {
   private upSteps = 0;
   private onChange: (profile: QualityProfile) => void;
 
-  constructor(profile: QualityProfile, onChange: (profile: QualityProfile) => void) {
+  /** True on a phone or tablet, where a mirrored sea pass is never worth it. */
+  private handheld: boolean;
+
+  constructor(profile: QualityProfile, onChange: (profile: QualityProfile) => void, handheld = false) {
     this.profile = profile;
     this.onChange = onChange;
+    this.handheld = handheld;
   }
 
   update(dt: number, fps: number) {
@@ -227,7 +250,7 @@ export class AdaptiveQuality {
       this.downSteps++;
       this.goodTime = 0;
       this.stepDown();
-    } else if (avg > 57 && this.upSteps < this.downSteps) {
+    } else if (avg > 57 && this.upSteps < MAX_UP_STEPS) {
       this.goodTime += 1.5;
       if (this.goodTime > 8) {
         this.goodTime = 0;
@@ -269,7 +292,7 @@ export class AdaptiveQuality {
       p.motionBlur = true;
     } else if (p.renderScale < 1) {
       p.renderScale = Math.min(1, p.renderScale + 0.15);
-    } else if (!p.planarReflection) {
+    } else if (!p.planarReflection && !this.handheld) {
       p.planarReflection = true;
     }
     this.onChange(p);

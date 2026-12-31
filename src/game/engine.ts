@@ -1109,7 +1109,11 @@ export class KtaGameEngine {
         this.container.clientHeight || window.innerHeight,
       );
     }
-    this.adaptive = new AdaptiveQuality(this.quality, (profile) => this.applyQualityProfile(profile));
+    this.adaptive = new AdaptiveQuality(
+      this.quality,
+      (profile) => this.applyQualityProfile(profile),
+      this.isHandheld,
+    );
     await maybeYield();
 
     // Restore saved progress if launched via "Continue Saved Game"
@@ -1132,7 +1136,13 @@ export class KtaGameEngine {
     await maybeYield();
 
     this.beginBuildPhase('shaders');
-    if (!this.isSoftwareGl) {
+    {
+      // A software renderer compiles slowly, which is exactly why this has to
+      // happen here, behind the loading screen, instead of mid-play: the same
+      // work costs the same time either way, but here it costs a longer bar
+      // rather than a freeze. It used to be skipped on that path, and programs
+      // then compiled during play - 11.4 s inside getProgramInfoLog in one
+      // measured session.
       // Every program compiled up front: on a phone this is the last long block
       // before play. The parallel-compile path builds them while the thread stays
       // free; a driver without it falls back to the blocking compile, as before.
@@ -6218,7 +6228,12 @@ export class KtaGameEngine {
       }
       updateWeaponAnimations(dt);
       perfBegin('render');
-      this.renderFrame(dt);
+      // The frame rate is measured from the wall clock, not from `dt`: that is
+      // the physics step, clamped to 50 ms so a stalled tab does not teleport
+      // the world. Feeding the clamp to the fps counter meant a device running
+      // at 0.9 fps was told it was running at 20, and AdaptiveQuality believed
+      // it - so the one device that needed the load cut never asked for it.
+      this.renderFrame(rawDt);
       perfEnd('render');
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
@@ -6227,16 +6242,16 @@ export class KtaGameEngine {
   }
 
   /** One frame: sky + reflections + the HDR post chain (or a plain render). */
-  private renderFrame(dt: number) {
+  private renderFrame(frameDt: number) {
     const elapsed = this.clock.elapsedTime;
 
-    this.fpsTimer += dt;
+    this.fpsTimer += frameDt;
     this.fpsFrames++;
     if (this.fpsTimer >= 0.5) {
       this.currentFps = this.fpsFrames / this.fpsTimer;
+      this.adaptive?.update(this.fpsTimer, this.currentFps);
       this.fpsTimer = 0;
       this.fpsFrames = 0;
-      this.adaptive?.update(0.5, this.currentFps);
     }
 
     perfBegin('sky');
@@ -6307,7 +6322,11 @@ export class KtaGameEngine {
         this.frameId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.frameId = window.setTimeout(cb, 80);
+        // The fence is the guard: it says the rasteriser has finished this
+        // frame, so the next one can start. A fixed 80 ms sleep on top of it
+        // was not a guard, it was a ceiling - 12.5 fps however fast the
+        // rasteriser actually was.
+        this.frameId = window.setTimeout(cb, 0);
       }
     };
     this.frameId = window.setTimeout(poll, 5);
