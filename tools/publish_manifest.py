@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Writes apk/app-manifest.json for the app's self-update - always with stable=false.
+"""Writes apk/app-manifest.json for the app's self-update.
 
-Deliberately there is no way to make this script write stable=true. Publishing a
-build to phones is a separate, deliberate act: after the web build is verified,
-edit that one word in the file and upload it.
+Nothing here can approve a build on its own. A build goes to phones only when
+release/approved-build.json in the repository names that exact buildId; this
+script compares the two and writes stable=true only when they are identical.
+Because the approval names a build, it cannot leak forward to a later one.
 
-    python3 publish_manifest.py <dist-dir> <out.json> --seq N
+    python3 publish_manifest.py <dist-dir> <out.json> --seq N [--approved-file PATH]
     python3 publish_manifest.py --check <dist-dir> <manifest.json>
 
 --seq must be bigger than the seq of the manifest already on the site: the app
-ignores anything that is not newer than what it has, so a mistake here means
+ignores anything that is not newer than what it has, so a mistake there means
 phones simply do not update.
 """
 import hashlib, json, os, re, sys
@@ -43,6 +44,18 @@ def scan(dist):
     return out
 
 
+def approved_build_id(path):
+    """The buildId a human approved, or None. Anything unreadable approves nothing."""
+    if not path:
+        return None
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+        value = data.get("buildId")
+        return value if isinstance(value, str) and value else None
+    except Exception:
+        return None
+
+
 def main():
     args = sys.argv[1:]
     if args and args[0] == "--check":
@@ -66,19 +79,29 @@ def main():
         raise SystemExit(__doc__)
     dist, out = args[0], args[1]
     seq = int(args[args.index("--seq") + 1])
+    approved_path = args[args.index("--approved-file") + 1] if "--approved-file" in args else None
     files = scan(dist)
+    this_build = build_id(dist)
+    approved = approved_build_id(approved_path)
+    stable = approved is not None and approved == this_build
     manifest = {
-        "buildId": build_id(dist),
+        "buildId": this_build,
         "seq": seq,
-        "stable": False,
+        "stable": stable,
         "files": files,
     }
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, ensure_ascii=False, indent=1)
     total = sum(f["s"] for f in files)
-    print("wrote %s: buildId %s, seq %d, stable=false, %d files, %.2f MB"
-          % (out, manifest["buildId"], seq, len(files), total / 1048576.0))
-    print("nothing reaches phones until stable is set to true in that file by hand.")
+    print("wrote %s: buildId %s, seq %d, stable=%s, %d files, %.2f MB"
+          % (out, this_build, seq, str(stable).lower(), len(files), total / 1048576.0))
+    if stable:
+        print("this build is approved in %s, so phones may take it." % approved_path)
+    elif approved is None:
+        print("no approval on file, so nothing reaches phones from this build.")
+    else:
+        print("the approval names %s, not this build, so nothing reaches phones from this build."
+              % approved)
 
 
 if __name__ == "__main__":
