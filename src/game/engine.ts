@@ -415,6 +415,8 @@ export class KtaGameEngine {
     look?: CharacterLook;
   }> = [];
   private deferredBuilds: Array<() => void> = [];
+  /** When the world became playable, so a late-queued build cannot wait forever. */
+  private worldReadyAt = 0;
   /** The build-failure notice, when the world failed to build. */
   private buildErrorEl: HTMLElement | null = null;
 
@@ -808,6 +810,32 @@ export class KtaGameEngine {
    * the world: the interiors nobody is standing in, and the character models for
    * the street. Nothing here blocks the first frame.
    */
+  /**
+   * Drain the deferred build when the player is close enough to see the gap.
+   *
+   * The print works and the plan interiors are the only things in the queue, and
+   * the print works is where missions 2, 6 and 7 stand. A player who walks up to
+   * block 72 must never find a hole because a timer did not fire, so proximity
+   * is the last trigger: it costs one distance check per frame while the queue
+   * is non-empty and nothing at all once it is drained.
+   */
+  private flushDeferredIfNear() {
+    if (this.deferredBuilds.length === 0) return;
+    // Whatever queued this, it has waited long enough once the world is
+    // playable and a second has passed: the first-frame timers have already
+    // fired by then, so a queue that is still full means it was filled after
+    // they ran. That was the real bug behind the missing print works - the
+    // queue was populated later than the drain, so every trigger found it empty
+    // and it never drained at all.
+    if (this.worldReady && performance.now() - this.worldReadyAt > 1000) {
+      this.flushDeferredWork();
+      return;
+    }
+    const toPrintWorks = Math.hypot(this.playerX + 125, this.playerZ + 28);
+    const toPlanInteriors = Math.hypot(this.playerX + 8, this.playerZ - 58);
+    if (toPrintWorks < 70 || toPlanInteriors < 70) this.flushDeferredWork();
+  }
+
   private flushDeferredWork() {
     if (this.disposed) return;
     const builds = this.deferredBuilds;
@@ -1152,8 +1180,17 @@ export class KtaGameEngine {
     // Playable. What was held back starts now, after one painted frame, so the
     // player is looking at the city while the rest of it arrives.
     this.worldReady = true;
+    this.worldReadyAt = performance.now();
     this.buildPhase = 'ready';
+    // Deferred means later, never maybe never. Three independent triggers, and
+    // flushDeferredWork is idempotent because it takes the queue before running
+    // it: the animation frame below for the normal case, a timer that fires even
+    // when the document is hidden and rAF is throttled to nothing, and an idle
+    // callback for a browser that is happy to spend spare time on it.
     requestAnimationFrame(() => window.setTimeout(() => this.flushDeferredWork(), 0));
+    window.setTimeout(() => this.flushDeferredWork(), 1500);
+    const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    if (typeof idle === 'function') idle(() => this.flushDeferredWork(), { timeout: 3000 });
   }
 
   private async initObjectPools() {
@@ -6247,6 +6284,7 @@ export class KtaGameEngine {
   }
 
   private update(dt: number) {
+    this.flushDeferredIfNear();
     this.updateMission09(dt);
     this.autoSaveOnMissionChange();
     // A mission that runs also writes as it goes, so a reload costs the last
