@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   Camera,
   Car,
@@ -31,6 +31,7 @@ import { STRINGS } from '../data/i18n';
 import { MinimapCanvas } from './MinimapCanvas';
 import { TouchControls } from './TouchControls';
 import { PhoneButton } from './GamePhone';
+import { phoneState, subscribePhone } from '../phone/messages';
 import { soundEngine } from '../game/audio';
 import { detectControlScheme, setControlScheme } from '../game/device';
 
@@ -91,6 +92,14 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [muted, setMuted] = useState(soundEngine.isMuted());
   const [showTouch, setShowTouch] = useState(() => detectControlScheme() === 'touch');
   const [showExtras, setShowExtras] = useState(false);
+
+  // The phone panel owns the right thumb while it is open, so the action pad
+  // fades out under it instead of sitting behind the panel.
+  const phoneOpen = useSyncExternalStore(
+    subscribePhone,
+    () => phoneState().open,
+    () => false,
+  );
 
   // The two control sets are separate on purpose: whatever the HUD shows here
   // is also what the engine's own hints say, so a hint and the control it
@@ -361,100 +370,39 @@ export const GameHud: React.FC<GameHudProps> = ({
               from 700px up, though: in portrait there is no width to give away. */}
           <div className={`flex items-start gap-2.5${showTouch ? ' min-[700px]:pr-[184px]' : ''}`}>
             <div className="flex flex-col gap-1.5 min-w-0">
-              {hud.activeMission && (
+              {/* Nothing sits in the play area while he plays. The mission
+                  card that used to live here - title, objective, progress,
+                  timer - is what put «خلّص على التلاتة» in front of him in the
+                  middle of a fight, and Kareem asked for exactly that to stop:
+                  the mission's orders live on the phone now, and the screen he
+                  plays on is his. The one thing that stays is the alarm: a
+                  stealth mission that is about to ring has to be able to say
+                  so, and that is a warning about the world, not a notice about
+                  a mission. */}
+              {hud.alarm && hud.alarm.state !== 'calm' && (
                 <div
-                  data-mission-card="1"
-                  className={`p-2.5 rounded-lg bg-neutral-950 border text-white max-w-[196px] min-[700px]:max-w-[235px] ${
-                    hud.activeMission.isStory
-                      ? 'border-pink-400/60'
-                      : hud.activeMission.isCoop
-                        ? 'border-cyan-400/65'
-                        : 'border-amber-400/40'
-                  }`}
+                  data-alarm={hud.alarm.state}
+                  className="p-2 rounded-lg bg-neutral-950/90 border border-white/15 text-white w-[152px]"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <span
-                      className={`font-display text-xs sm:text-sm font-bold truncate ${
-                        hud.activeMission.isStory
-                          ? 'text-pink-400'
-                          : hud.activeMission.isCoop
-                            ? 'text-cyan-300'
-                            : 'text-amber-400'
-                      }`}
-                    >
-                      {hud.activeMission.title[language]}
+                  <div className="flex items-center justify-between text-[10px] font-hud mb-0.5">
+                    <span className={hud.alarm.state === 'ringing' ? 'text-red-400' : 'text-amber-300'}>
+                      {hud.alarm.state === 'ringing'
+                        ? language === 'ar'
+                          ? 'الإنذار رن'
+                          : 'Alarm'
+                        : language === 'ar'
+                          ? 'الإنذار بيعد'
+                          : 'Alarm counting'}
                     </span>
-                    {hud.activeMission.timeLeft > 0 && (
-                      <span className="font-hud text-xs font-bold tabular-nums text-rose-400 shrink-0">
-                        {Math.ceil(hud.activeMission.timeLeft)}s
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] sm:text-xs text-neutral-200 leading-snug mb-1 [overflow-wrap:anywhere]">
-                    {hud.activeMission.objective[language]}
-                  </p>
-                  <div className="flex items-center justify-between text-[11px] text-neutral-400 font-hud tabular-nums">
-                    {/* Left to right, or Arabic wraps it into "1 / 0". */}
-                    <span dir="ltr" className="inline-block">
-                      {hud.activeMission.progress} / {hud.activeMission.total}
-                    </span>
-                    {hud.activeMission.rewardCash > 0 && (
-                      <span className="text-emerald-400">+${hud.activeMission.rewardCash}</span>
-                    )}
-                  </div>
-                  {/* The alarm lives in the mission card. The card already sits
-                      clear of both thumbs, so the bar inherits that instead of
-                      hunting its own corner and landing on a control. */}
-                  {hud.alarm && hud.alarm.state !== 'calm' && (
-                    <div className="mt-1.5" data-alarm={hud.alarm.state}>
-                      <div className="flex items-center justify-between text-[10px] font-hud mb-0.5">
-                        <span className={hud.alarm.state === 'ringing' ? 'text-red-400' : 'text-amber-300'}>
-                          {hud.alarm.state === 'ringing'
-                            ? language === 'ar' ? 'الإنذار رن' : 'Alarm'
-                            : language === 'ar' ? 'الإنذار بيعد' : 'Alarm counting'}
-                        </span>
-                        <span dir="ltr" className="text-neutral-400 tabular-nums">
-                          {Math.round(hud.alarm.level * 100)}%
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-neutral-800 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            hud.alarm.state === 'ringing' ? 'bg-red-500' : 'bg-amber-400'
-                          }`}
-                          style={{ width: `${Math.round(hud.alarm.level * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* The next thing to do, in the slot the mission card uses, so
-                  it is replaced the moment a mission starts rather than
-                  sitting beside it. The arrow is the bearing from the camera,
-                  not a compass heading: it turns as he turns. */}
-              {!hud.activeMission && !hud.availableMissionPrompt && hud.nextSpot && (
-                <div
-                  data-next-spot="1"
-                  className="p-2 rounded-lg bg-neutral-950/92 border border-amber-400/40 text-white max-w-[196px] min-[700px]:max-w-[235px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="text-amber-300 text-sm leading-none"
-                      style={{ transform: `rotate(${(hud.nextSpot.bearing * 180) / Math.PI}deg)` }}
-                      aria-hidden
-                    >
-                      ▲
-                    </span>
-                    <span className="font-display text-xs font-bold text-amber-400 truncate">
-                      {hud.nextSpot.title}
+                    <span dir="ltr" className="text-neutral-400 tabular-nums">
+                      {Math.round(hud.alarm.level * 100)}%
                     </span>
                   </div>
-                  <div className="text-[11px] text-neutral-300 tabular-nums" dir="rtl">
-                    {isRtl
-                      ? `${Math.round(hud.nextSpot.distance)} م من هنا`
-                      : `${Math.round(hud.nextSpot.distance)} m away`}
+                  <div className="h-1 w-full rounded-full bg-neutral-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${hud.alarm.state === 'ringing' ? 'bg-red-500' : 'bg-amber-400'}`}
+                      style={{ width: `${Math.round(hud.alarm.level * 100)}%` }}
+                    />
                   </div>
                 </div>
               )}
@@ -580,11 +528,6 @@ export const GameHud: React.FC<GameHudProps> = ({
               <span className="text-[10px] text-cyan-300 font-bold">
                 {t.levelLabel} {hud.level}
               </span>
-              <span className="text-[10px] text-pink-300 font-semibold">
-                {language === 'ar'
-                  ? `القصة ${Math.min(hud.storyChapter, 3)}/3`
-                  : `Story ${Math.min(hud.storyChapter, 3)}/3`}
-              </span>
             </div>
             <div className="flex items-center gap-0.5" aria-label={t.wanted}>
               {[1, 2, 3, 4, 5].map((star) => (
@@ -608,27 +551,30 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
 
           <div className="w-full space-y-1">
+            {/* Both bars are thinner than they were: he asked for the health
+                bar to be smaller, and a health bar that reads at a glance does
+                not need to be the widest thing in the corner. */}
             <div className="flex items-center gap-1.5">
-              <Heart className="w-3 h-3 text-rose-400 shrink-0" />
-              <div className="flex-1 h-1.5 sm:h-2 bg-neutral-800 rounded-full overflow-hidden">
+              <Heart className="w-2.5 h-2.5 text-rose-400 shrink-0" />
+              <div className="flex-1 h-1 bg-neutral-800 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-emerald-500 transition-all duration-150"
                   style={{ width: `${Math.max(0, Math.min(100, (hud.health / hud.maxHealth) * 100))}%` }}
                 />
               </div>
-              <span className="font-hud text-[10px] tabular-nums text-neutral-300 w-6 text-end">
+              <span className="font-hud text-[9px] tabular-nums text-neutral-400 w-5 text-end">
                 {hud.health}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <Shield className="w-3 h-3 text-sky-400 shrink-0" />
-              <div className="flex-1 h-1.5 sm:h-2 bg-neutral-800 rounded-full overflow-hidden">
+              <Shield className="w-2.5 h-2.5 text-sky-400 shrink-0" />
+              <div className="flex-1 h-1 bg-neutral-800 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-sky-500 transition-all duration-150"
                   style={{ width: `${Math.max(0, Math.min(100, hud.armor))}%` }}
                 />
               </div>
-              <span className="font-hud text-[10px] tabular-nums text-neutral-300 w-6 text-end">
+              <span className="font-hud text-[9px] tabular-nums text-neutral-400 w-5 text-end">
                 {hud.armor}
               </span>
             </div>
@@ -778,6 +724,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         <TouchControls
           hud={hud}
           language={language}
+          padHidden={phoneOpen}
           onMove={onTouchMove}
           onFire={onTouchFire}
           onJumpOrDrift={onTouchJumpOrDrift}

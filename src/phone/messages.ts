@@ -93,6 +93,10 @@ export interface SceneControls {
 
 const UNKNOWN: LocalizedText = { ar: 'رقم غير معروف', en: 'Unknown number' };
 const MISSION: LocalizedText = { ar: 'المهمة', en: 'The mission' };
+// A scene's own lines are description, not an order from the mission system,
+// and they used to arrive under the same «المهمة» name - the one word Kareem
+// asked not to see in front of him while he plays.
+const SCENE: LocalizedText = { ar: 'المشهد', en: 'Scene' };
 
 let state: PhoneState = {
   threads: [],
@@ -141,6 +145,11 @@ export function messageId(): string {
 /** The thread a mission's scene and its orders share. */
 export function missionThreadId(missionId: string): string {
   return `mission:${missionId}`;
+}
+
+/** The thread a mission's orders go to, kept apart from its conversation. */
+export function ordersThreadId(missionId: string): string {
+  return `orders:${missionId}`;
 }
 
 export function sceneThreadId(scriptId: string, missionId?: string): string {
@@ -193,7 +202,7 @@ export function deliverLine(input: {
   const narration = input.who === 'scene';
   const outgoing = input.who === input.playerSpeaker;
   const senderId: PhoneSenderId = narration ? 'mission' : input.who;
-  const style = senderStyle(senderId);
+  const style = narration ? { name: SCENE, color: '#a3a3a3' } : senderStyle(senderId);
   pushMessage({
     id: messageId(),
     threadId: input.threadId,
@@ -210,18 +219,28 @@ export function deliverLine(input: {
   });
 }
 
-/** A mission's order, from the mission itself. */
+/**
+ * A mission's order, from the mission itself.
+ *
+ * It does NOT go into the mission's conversation thread. That thread is the
+ * scene the phone opens on its own, so an order landing in it read as a message
+ * arriving in the middle of a conversation - the «مهمة» message telling him to
+ * kill three, which Kareem asked not to see in front of him while he plays. The
+ * orders keep their own thread instead: it never opens itself and it never
+ * counts as unread, so nothing in the play area asks for attention, and the
+ * order is still there for him to read when he wants it.
+ */
 export function deliverMissionOrder(input: {
   missionId: string;
   title: LocalizedText;
   text: LocalizedText;
   subtitle?: LocalizedText;
 }): void {
-  const threadId = missionThreadId(input.missionId);
+  const threadId = ordersThreadId(input.missionId);
   ensureThread({
     id: threadId,
-    title: input.title,
-    subtitle: input.subtitle,
+    title: { ar: 'أوامر المهمة', en: 'Mission orders' },
+    subtitle: input.subtitle ?? input.title,
     color: '#f59e0b',
     missionId: input.missionId,
   });
@@ -234,7 +253,8 @@ export function deliverMissionOrder(input: {
     color: '#f59e0b',
     text: input.text,
     at: Date.now(),
-    read: false,
+    // Read on arrival: an order is a reference, not a notification.
+    read: true,
     // The same order for the same mission is one message, even when the
     // mission is replayed after a reload.
     lineKey: `order:${input.missionId}:${input.text.ar}`,
