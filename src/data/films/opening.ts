@@ -22,6 +22,21 @@ import { filmFromScene } from './sceneFormat';
 export const OPENING_FILM_ID = 'opening-boot';
 
 /**
+ * The cut of the opening film this build ships, and what "already seen" is keyed
+ * to.
+ *
+ * Not a bare boolean. A player who sat through an earlier cut has seen *that*
+ * film, not this one: a re-aimed shot, a title card and a greeting that waits its
+ * turn are a different opening, and a boolean would keep them from ever seeing
+ * it. Bumping this number is how a materially changed film gets its one showing
+ * again, and an unchanged one never repeats.
+ */
+export const OPENING_FILM_VERSION = 2;
+
+/** What the device remembers: the film, and which cut of it. */
+export const OPENING_FILM_SEEN_KEY = `${OPENING_FILM_ID}@v${OPENING_FILM_VERSION}`;
+
+/**
  * The opening film, if this run has one for this character.
  *
  * A scene that names a character only plays for that character; a scene that
