@@ -1,0 +1,347 @@
+{
+  "version": "0.4.0",
+  "name": "microbus",
+  "units": "meters",
+  "scale": 1.0,
+  "footprint": {
+    "width": 1.728,
+    "depth": 4.7,
+    "height": 2.017,
+    "note": "width is the full mesh extent including door mirrors; the body shell is 1.730 m wide at the arches (tyre outer faces 1.460 across)"
+  },
+  "axis": {
+    "front": "+Z",
+    "up": "+Y",
+    "right": "+X"
+  },
+  "colliders": [
+    {
+      "x": 0.0,
+      "z": 0.0,
+      "w": 1.728,
+      "d": 4.7,
+      "h": 0.36
+    },
+    {
+      "x": 0.0,
+      "z": -0.34,
+      "w": 1.63,
+      "d": 3.72,
+      "h": 1.962
+    }
+  ],
+  "colliderNote": "axis-aligned boxes in the model origin: x/z are box centres, w/d/h are full extents, every box starts at y=0 and grows upward",
+  "doors": [
+    {
+      "node": "door_fl",
+      "hinge": [
+        -0.805,
+        0.6,
+        1.44
+      ],
+      "axis": "local Y",
+      "triangles": 36
+    },
+    {
+      "node": "door_fr",
+      "hinge": [
+        0.805,
+        0.6,
+        1.44
+      ],
+      "axis": "local Y",
+      "triangles": 36
+    },
+    {
+      "node": "door_sr",
+      "hinge": [
+        0.805,
+        0.6,
+        0.47
+      ],
+      "axis": "local Y",
+      "triangles": 14
+    }
+  ],
+  "doorNote": "each door node origin is on its hinge axis and the slab runs along the node's local +X. The engine loader reads no door fields: the front doors are modelled closed on the hinge convention and the slider is modelled closed in its aperture, with the rail and the recess. Neither is enterable in-game yet.",
+  "seats": [
+    {
+      "node": "seat_driver",
+      "position": [
+        -0.36,
+        0.511,
+        1.1
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_fr",
+      "position": [
+        0.36,
+        0.511,
+        1.1
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_2l",
+      "position": [
+        -0.56,
+        0.511,
+        0.56
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_2c",
+      "position": [
+        0.0,
+        0.511,
+        0.56
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_2r",
+      "position": [
+        0.56,
+        0.511,
+        0.56
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_3l",
+      "position": [
+        -0.56,
+        0.511,
+        -0.12
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_3c",
+      "position": [
+        0.0,
+        0.511,
+        -0.12
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_3r",
+      "position": [
+        0.56,
+        0.511,
+        -0.12
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_4l",
+      "position": [
+        -0.56,
+        0.511,
+        -0.8
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_4c",
+      "position": [
+        0.0,
+        0.511,
+        -0.8
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_4r",
+      "position": [
+        0.56,
+        0.511,
+        -0.8
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_5l",
+      "position": [
+        -0.56,
+        0.511,
+        -1.48
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_5c",
+      "position": [
+        0.0,
+        0.511,
+        -1.48
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "node": "seat_5r",
+      "position": [
+        0.56,
+        0.511,
+        -1.48
+      ],
+      "facing": "+Z",
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "seatNote": "seat nodes are empties: translation is the seat base centre and the occupant faces the node's local +Z, which is the car's forward",
+  "interior": {
+    "seatTopHeight": 0.511,
+    "rearSeatTopHeight": 0.511,
+    "steeringWheelCentre": [
+      -0.36,
+      0.751,
+      1.52
+    ],
+    "steeringWheelRadius": 0.17,
+    "wheelForwardOfHip": 0.42,
+    "pedalTopHeight": 0.351,
+    "floorHeight": 0.33,
+    "note": "metres above the model origin, which sits at wheel contact. The cab package is the sedan's, shifted forward by 0.96 m, so the seated pose the character team authored works unchanged."
+  },
+  "groundOffset": 0.0,
+  "triangles": 1536,
+  "materials": 1,
+  "lod": [
+    {
+      "level": 0,
+      "file": "microbus.glb",
+      "triangles": 1536
+    }
+  ],
+  "animations": {
+    "wheelSpin": {
+      "clip": "wheel-spin",
+      "duration": 1.0,
+      "loop": true,
+      "wheelRadius": 0.32,
+      "nodes": [
+        "wheel_fl",
+        "wheel_fr",
+        "wheel_rl",
+        "wheel_rr"
+      ],
+      "note": "one full turn per second at playbackRate 1; set playbackRate = speed_mps / (2*pi*wheelRadius)"
+    },
+    "steer": {
+      "clip": "steer",
+      "duration": 1.2,
+      "nodes": [
+        "steer"
+      ]
+    },
+    "bodyIdle": {
+      "clip": "body-idle",
+      "duration": 1.6,
+      "loop": true,
+      "note": "small roll and bob on the body node, pivoting at the origin"
+    },
+    "doors": {
+      "clip": "doors-open",
+      "duration": 1.2,
+      "nodes": [
+        "door_fl",
+        "door_fr",
+        "door_sr"
+      ]
+    },
+    "lights": {
+      "headlights": "headlights-on",
+      "brake": "brake-on",
+      "indicators": "indicator-blink",
+      "note": "lamps are separate nodes; the clips scale them so the engine can also swap in an emissive material when it plays"
+    }
+  }
+}

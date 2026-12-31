@@ -30,6 +30,7 @@ import { buildPlanKiosks } from './newCity/planKiosks';
 import { buildPlanMissionInteriors } from './newCity/planMissionInteriors';
 import { buildPrintWorks } from './newCity/printWorks';
 import { mergeStaticGeometry, setStaticMergeEnabled, type StaticMergeResult } from './staticMerge';
+import { attachVehicleAnimation, preloadVehicleAssets, updateVehicleAnimation, vehicleAnimationState } from './vehicleAnim';
 
 /**
  * [new-city] Where the new district stands in the live world, and the frame it
@@ -717,6 +718,9 @@ export class KtaGameEngine {
     this.quality = createQualityProfile(this.isSoftwareGl, this.isHandheld);
     this.renderScale = this.quality.renderScale;
     setModelDetail(this.quality.modelDetail);
+    // Vehicle bodies are small GLBs with a clip per part; warming them here
+    // means the street is not waiting on a fetch when it spawns its traffic.
+    preloadVehicleAssets();
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl && !this.quality.postFx,
@@ -1766,6 +1770,9 @@ export class KtaGameEngine {
           : this.textures.brandAssets.logoE;
 
     const rig = createVehicleMesh(kind, color, this.city.pool, brandSlot);
+    // The GLB body carries the wheels and their clips. The procedural rig stays
+    // underneath it for the physics, the seat mounts and the contact shadow.
+    attachVehicleAnimation(rig, kind, color);
     const startY = extra?.y ?? this.getSupportingSurfaceY(x, z, 0.25, 1.5);
     rig.group.position.set(x, startY, z);
     rig.group.rotation.y = yaw;
@@ -4663,6 +4670,23 @@ export class KtaGameEngine {
     return { x: this.playerX, y: this.playerY, z: this.playerZ };
   }
 
+  /**
+   * Dev-only: what the vehicle body under the player is doing right now.
+   * Also reachable behind `import.meta.env.DEV` in App.tsx, next to the
+   * teleport, so a headless run can read the wheels instead of trusting a
+   * screenshot.
+   */
+  debugVehicleAnimation() {
+    const v = this.drivenVehicle;
+    if (!v) return null;
+    return {
+      id: v.id,
+      kind: v.kind,
+      speed: v.speed,
+      anim: vehicleAnimationState(v.rig),
+    };
+  }
+
   /** Start a recorded scene: each line plays in order, then the mission ends. */
   private startStoryScene(lines: ScriptLine[]) {
     this.storyScene = { lines, index: -1, timer: 0.8 };
@@ -7139,6 +7163,9 @@ export class KtaGameEngine {
     }
 
     v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.8));
+    // The visible wheels turn at speed / circumference, and the steer clip
+    // follows the wheel. Brake lights come on while the car is slowing.
+    updateVehicleAnimation(v.rig, dt, v.speed, steer, speedDelta < -1.5);
     v.rig.frontSteerPivots.forEach((p) => (p.rotation.y = steer * 0.42));
     if (v.rig.steeringSpin) v.rig.steeringSpin.rotation.z = steer * 0.55;
 
@@ -7163,6 +7190,10 @@ export class KtaGameEngine {
         v.rig.sirenRed.emissiveIntensity = activeChase && flip ? 2.2 : 0.15;
         v.rig.sirenBlue.emissiveIntensity = activeChase && !flip ? 2.2 : 0.15;
       }
+
+      // Traffic and patrol cars run their own bodies. The car the player is
+      // driving is stepped with the steering in updateDrivenVehicle instead.
+      if (v !== this.drivenVehicle) updateVehicleAnimation(v.rig, dt, v.speed, 0);
 
       if (!v.exploded && v.hp < Math.max(45, v.maxHp * 0.42)) {
         v.smokeTimer -= dt;
