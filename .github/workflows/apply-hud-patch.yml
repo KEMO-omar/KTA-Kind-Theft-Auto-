@@ -1,0 +1,49 @@
+name: apply-hud-patch
+
+# Applies the HUD patch sitting at the root of this branch and commits the
+# result back onto hud-build, so the change can go to main as one commit
+# without the web editor having to create files in new directories.
+
+on:
+  push:
+    branches: [hud-build]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patch files
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no .patch file at the root of this branch" >&2
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            echo "applying $f"
+            git apply --whitespace=nowarn "$f"
+          done
+
+      - name: Commit the result onto hud-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "KTA source sync"
+          git config user.email "source-sync@users.noreply.github.com"
+          shopt -s nullglob
+          for f in *.patch; do rm -f "$f"; done
+          rm -rf .github/workflows/apply-hud-patch.yml
+          git add -A
+          git commit -m "HUD and controls: device detection, rotate overlay, touch and desktop input"
+          git push origin HEAD:refs/heads/hud-build
