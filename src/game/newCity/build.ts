@@ -29,6 +29,8 @@ export interface NewCityOptions {
   lightBudget?: number;
   /** Register a building's collision boxes with the running city. */
   registerCollider?: (collider: GlbCollider) => void;
+  /** How many buildings the district plans to place, once that is known. */
+  onPlanned?: (count: number) => void;
   /** Called once per placed building, for measurement and reporting. */
   onBuilding?: (result: { url: string; x: number; z: number; width: number; depth: number; height: number; triangles: number }) => void;
   /** Build the cross-street terminus. Default true. */
@@ -165,6 +167,10 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
       placements.push({ ...pick, x: slot.x, z: slot.z, rotation: slot.rotation, kind: 'terminus' });
     });
   }
+
+  // The plan, before any of it is placed, so the loading cover can show a real
+  // count while the district arrives instead of a bar with nothing behind it.
+  options.onPlanned?.(placements.length);
 
   // Load each manifest once, then place. One copy of each file is cached inside
   // the importer, so repeats are clones that share geometry.

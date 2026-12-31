@@ -367,6 +367,13 @@ export type BuildPhase = 'fetch' | 'textures' | 'city' | 'pools' | 'player' | 's
 
 /** How far the build has got, as the engine actually measures it. */
 export interface BuildProgress {
+  /**
+   * How many of the new district's buildings have been placed, and how many it
+   * plans to place. Present only while the district is still arriving, which is
+   * the stretch that used to show a bare hero on an empty plane.
+   */
+  placed?: number;
+  expected?: number;
   phase: BuildPhase;
   /** 0-1 through the current phase. */
   fraction: number;
@@ -403,6 +410,12 @@ export class KtaGameEngine {
     { phase: 'shaders', weight: 0.08, steps: 0 },
   ];
   private buildPhase: BuildPhase = 'fetch';
+  // The Corniche district is built asynchronously and lands after the first
+  // playable frame, so the cover stays up until it reports back rather than
+  // dropping the player onto bare ground to watch it assemble around him.
+  private newCityPlanned = 0;
+  private newCityPlaced = 0;
+  private newCityState: 'pending' | 'done' | 'failed' = 'pending';
   private prefetchDone = 0;
   private buildPhaseStart = 0;
   /** True once the loop is running: work held back for the first frame may start. */
@@ -761,7 +774,23 @@ export class KtaGameEngine {
    * shows a slow bar rather than a bar on a timer.
    */
   public buildProgress(): BuildProgress {
-    if (this.buildPhase === 'ready') return { phase: 'ready', fraction: 1, overall: 1 };
+    if (this.buildPhase === 'ready') {
+      if (this.newCityState === 'pending') {
+        // The cover ends when the district exists, not when the hero first
+        // stands. The bar is driven by buildings that are actually placed, so a
+        // slow phone shows a slow bar instead of one stuck at its minimum.
+        const expected = Math.max(this.newCityPlanned, this.newCityPlaced);
+        const fraction = expected > 0 ? Math.min(0.98, this.newCityPlaced / expected) : 0;
+        return {
+          phase: 'city',
+          fraction,
+          overall: Math.min(0.99, 0.9 + 0.09 * fraction),
+          placed: this.newCityPlaced,
+          expected: expected || undefined,
+        };
+      }
+      return { phase: 'ready', fraction: 1, overall: 1 };
+    }
     const plan = KtaGameEngine.BUILD_PHASES;
     const idx = plan.findIndex((entry) => entry.phase === this.buildPhase);
     const entry = plan[idx < 0 ? 0 : idx];
@@ -950,6 +979,12 @@ export class KtaGameEngine {
     void buildNewCity({
       scene: this.scene,
       focus: { x: this.playerX, z: this.playerZ },
+      onPlanned: (count) => {
+        this.newCityPlanned = count;
+      },
+      onBuilding: () => {
+        this.newCityPlaced += 1;
+      },
       registerCollider: (collider) => {
         // A quarter turn swaps the box's two horizontal extents as well as
         // moving its centre: width runs along the new Z, depth along the new X.
@@ -1087,7 +1122,12 @@ export class KtaGameEngine {
         this.staticMerge = mergeStaticGeometry(this.scene);
         console.info('[perf] merged', this.staticMerge.merged, 'static meshes into', this.staticMerge.meshes, 'draws');
       })
+      .then(() => {
+        // The district is standing. Only now does the cover come down.
+        this.newCityState = 'done';
+      })
       .catch((err) => {
+        this.newCityState = 'failed';
         console.error('[new-city] failed', err);
       });
 
