@@ -7054,8 +7054,13 @@ export class KtaGameEngine {
     const flashMul = this.activeCheats.has('flashrun') ? 2.05 : 1.0;
     const sizeSpeedBonus = this.activeCheats.has('giantheight') ? 1.28 : 1.0;
     const isFlying = this.activeCheats.has('skyflight') && (this.playerY > 0.35 || this.keys.has('Space'));
+    // On foot he moves at what his locomotion clips can cover. At the old 6.9
+    // (8.14 for Kimo) his run clip, which covers 0.97 m/s of ground, could only
+    // be run 2.2x before the old ceiling cut it, so his feet slid 3.8x under him
+    // and every step read as a skate. 30% slower, with the stride ceiling raised
+    // to match, keeps the planted foot still on the ground.
     const baseSpeed =
-      (isFlying ? 19.5 : aiming ? 4.4 : sprinting ? 11.6 : 6.9) *
+      (isFlying ? 19.5 : aiming ? 3.08 : sprinting ? 8.12 : 4.83) *
       this.character.stats.speedMultiplier *
       flashMul *
       sizeSpeedBonus;
