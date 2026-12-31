@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { maybeYield, resetSlice, workStepCount } from './cooperative';
+import { perfBegin, perfCount, perfEnd, perfFrameStart, perfOn, perfSample } from './perf';
 import {
   CharacterProfile,
   DialogueSubtitle,
@@ -909,6 +910,7 @@ export class KtaGameEngine {
     await maybeYield();
     if (this.disposed) return;
     this.beginBuildPhase('city');
+    const cityBuildStarted = performance.now();
     this.city = await buildCityWorld(this.scene, this.textures, {
       normalMaps: this.quality.normalMaps,
       decals: this.quality.decals,
@@ -917,6 +919,7 @@ export class KtaGameEngine {
       volumetricLamps: this.quality.volumetricLamps,
       detail: this.quality.modelDetail,
     });
+    perfSample('buildCity', performance.now() - cityBuildStarted);
     await maybeYield();
     if (this.disposed) return;
     this.city.buildingMats.forEach((m) => applyEdgeWear(m, 0.45));
@@ -6187,8 +6190,14 @@ export class KtaGameEngine {
   }
 
   private startLoop() {
+    // With the probe on, the renderer's counters are reset once per frame
+    // instead of once per render call, so the numbers cover the whole frame -
+    // every post-processing pass, not just the last one.
+    if (perfOn) this.renderer.info.autoReset = false;
     const tick = () => {
       if (this.disposed) return;
+      perfFrameStart();
+      if (perfOn) this.renderer.info.reset();
       const rawDt = this.clock.getDelta();
       const dt = Math.min(0.05, rawDt);
       // [cinema] A film runs on its own clock, which is why it is ticked outside
@@ -6198,10 +6207,14 @@ export class KtaGameEngine {
       // cap is the floor: a stalled tab must not eat the film in one frame.
       if (this.film) this.tickFilm(Math.min(1, rawDt));
       if (!this.paused) {
+        perfBegin('update');
         this.update(dt);
+        perfEnd('update');
       }
       updateWeaponAnimations(dt);
+      perfBegin('render');
       this.renderFrame(dt);
+      perfEnd('render');
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
     };
@@ -6221,8 +6234,10 @@ export class KtaGameEngine {
       this.adaptive?.update(0.5, this.currentFps);
     }
 
+    perfBegin('sky');
     this.sky.update(elapsed, this.camera.position);
     this.updateSunScreen();
+    perfEnd('sky');
 
     const wu = this.city.waterUniforms;
     wu.uTime.value = elapsed;
@@ -6233,6 +6248,7 @@ export class KtaGameEngine {
       const nearWater = this.camera.position.x > -30;
       this.reflection.enabled = nearWater;
       if (nearWater) {
+        perfBegin('reflection');
         const matrix = this.reflection.update(this.scene, this.camera, this.city.waterMesh.position.y, [
           this.city.waterMesh,
         ]);
@@ -6241,20 +6257,29 @@ export class KtaGameEngine {
           wu.uReflect.value = this.reflection.texture;
           wu.uHasReflect.value = 1;
         }
+        perfEnd('reflection');
       }
     }
 
     if (this.postFx && this.quality.postFx) {
       const speed = this.drivenVehicle ? Math.min(1, Math.abs(this.drivenVehicle.speed) / 40) : 0;
+      perfBegin('draw');
       this.postFx.render(this.scene, this.camera, {
         sunScreen: this.sunScreen,
         sunVisible: this.sunVisible,
         speed,
         time: elapsed,
       });
+      perfEnd('draw');
     } else {
+      perfBegin('draw');
       this.renderer.render(this.scene, this.camera);
+      perfEnd('draw');
     }
+    const info = this.renderer.info.render;
+    perfCount('drawCalls', info.calls);
+    perfCount('triangles', info.triangles);
+    perfCount('geometries', this.renderer.info.memory.geometries);
   }
 
   private updateSunScreen() {
@@ -6284,7 +6309,9 @@ export class KtaGameEngine {
   }
 
   private update(dt: number) {
+    perfBegin('deferredBuild');
     this.flushDeferredIfNear();
+    perfEnd('deferredBuild');
     this.updateMission09(dt);
     this.autoSaveOnMissionChange();
     // A mission that runs also writes as it goes, so a reload costs the last
@@ -6383,19 +6410,31 @@ export class KtaGameEngine {
 
     this.updateInteriorState(dt);
     this.updateTowerLift(dt);
+    perfBegin('traffic');
     this.updateTrafficAndPolice(dt);
+    perfEnd('traffic');
+    perfBegin('helis');
     this.updatePoliceHelicopters(dt);
+    perfEnd('helis');
+    perfBegin('collisions');
     this.resolveVehicleToVehicleCollisions();
+    perfEnd('collisions');
     this.updateBreakableProps(dt);
+    perfBegin('peds');
     this.updatePedestrians(dt);
+    perfEnd('peds');
     this.updateNpcModels(dt);
     this.updateBuddyNpc(dt);
     this.updateProjectiles(dt);
+    perfBegin('particles');
     this.updateParticles(dt);
     this.updateShockwaves(dt);
+    perfEnd('particles');
     this.updatePickupsAndMissions(dt);
     this.updateWantedSystem(dt);
+    perfBegin('camera');
     this.updateCamera(dt);
+    perfEnd('camera');
 
     // GPU-driven Flag Wind Animation + LOD + Frustum Distance Culling
     const elapsed = this.clock.elapsedTime;
@@ -6414,7 +6453,9 @@ export class KtaGameEngine {
     this.lodUpdateTimer += dt;
     if (this.lodUpdateTimer >= 0.12) {
       this.lodUpdateTimer = 0;
+      perfBegin('lodCulling');
       this.updateLodAndFrustumCulling();
+      perfEnd('lodCulling');
     }
 
     this.autoSaveTimer += dt;
@@ -6426,7 +6467,9 @@ export class KtaGameEngine {
     this.hudEmitTimer += dt;
     if (this.hudEmitTimer >= 0.08) {
       this.hudEmitTimer = 0;
+      perfBegin('hudEmit');
       this.emitHud();
+      perfEnd('hudEmit');
     }
   }
 
