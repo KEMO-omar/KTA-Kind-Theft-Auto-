@@ -702,6 +702,14 @@ export class KtaGameEngine {
   /** A recorded story scene: who speaks next, and how long the current take runs. */
   private storyScene: { lines: ScriptLine[]; index: number; timer: number } | null = null;
   private storyActors: THREE.Group[] = [];
+  /**
+   * The actors a film spawned, and the gameplay bodies it hid, so both can be
+   * put back the moment the film ends. Without this a cast scene leaves its
+   * stand-ins standing in the street for ever - which is how a second, frozen
+   * Kimo ended up next to the real one.
+   */
+  private filmActors: Array<{ group: THREE.Group; spot: string }> = [];
+  private filmHidden: Array<{ object: THREE.Object3D; visible: boolean }> = [];
   /** Story actors a campaign mission has already put in the world, by character and spot. */
   private campaignCastSpawned = new Set<string>();
   private subtitleTimer = 0;
@@ -4879,18 +4887,31 @@ export class KtaGameEngine {
         yaw: this.playerYaw,
       },
     };
+    // The player is already in the film as himself: a cast entry that names his
+    // own character would put a second, frozen copy of him in the shot.
+    this.filmActors = [];
     for (const actor of definition.cast) {
+      if (actor.key === this.character.id) {
+        stage.player = { pos: { x: actor.x, y: 0, z: actor.z }, yaw: actor.yaw };
+        continue;
+      }
       const spot = `${actor.key}@${actor.x},${actor.z}`;
       if (!this.campaignCastSpawned.has(spot)) {
         this.campaignCastSpawned.add(spot);
         this.spawnStoryActor(actor.key, actor.x, actor.z, actor.yaw);
+        const spawned = this.storyActors[this.storyActors.length - 1];
+        if (spawned) this.filmActors.push({ group: spawned, spot });
       }
       stage[actor.key] = { pos: { x: actor.x, y: 0, z: actor.z }, yaw: actor.yaw };
     }
+    // Only one of anybody on screen: the film's own cast stands in for the
+    // gameplay bodies while it plays.
+    this.hideGameplayActorsForFilm();
 
     const film = buildFilm(definition, stage);
     const runner = new BeforeMissionFilm(film, this.filmHost(), (result) => {
       this.film = null;
+      this.endFilmActors();
       // Control is coming back this frame: put the camera on the player rather
       // than easing it in from the film's last shot, which is a flight through
       // whatever the city happens to have between them.
@@ -5029,6 +5050,32 @@ export class KtaGameEngine {
   }
 
   /** Put one of the story cast in the world, wearing his own clothes. */
+  /** Take the gameplay bodies out of the shot while a film plays. */
+  private hideGameplayActorsForFilm(): void {
+    this.filmHidden = [];
+    const hide = (object: THREE.Object3D | undefined | null) => {
+      if (!object) return;
+      this.filmHidden.push({ object, visible: object.visible });
+      object.visible = false;
+    };
+    hide(this.playerRig?.group);
+    hide(this.heroCharacter?.root);
+    hide(this.buddyNpc?.rig.group);
+  }
+
+  /** Put the gameplay bodies back, and take the film's stand-ins away. */
+  private endFilmActors(): void {
+    for (const entry of this.filmHidden) entry.object.visible = entry.visible;
+    this.filmHidden = [];
+    for (const actor of this.filmActors) {
+      this.scene.remove(actor.group);
+      const index = this.storyActors.indexOf(actor.group);
+      if (index >= 0) this.storyActors.splice(index, 1);
+      this.campaignCastSpawned.delete(actor.spot);
+    }
+    this.filmActors = [];
+  }
+
   private spawnStoryActor(key: string, x: number, z: number, yaw: number, y = 0) {
     const look = CHARACTER_LOOKS[key];
     if (!look) return;

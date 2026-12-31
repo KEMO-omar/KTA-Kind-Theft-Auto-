@@ -378,7 +378,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={onStartMission}
-                  className={`p-2.5 rounded-lg bg-neutral-950/95 hover:bg-neutral-900 border text-white text-start cursor-pointer max-w-[235px] ${
+                  className={`pointer-events-auto p-2.5 rounded-lg bg-neutral-950/95 hover:bg-neutral-900 border text-white text-start cursor-pointer max-w-[235px] ${
                     hud.availableMissionPrompt.isStory
                       ? 'border-pink-400/70'
                       : hud.availableMissionPrompt.isCoop
@@ -435,7 +435,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => onExecuteShopOption(hud.interiorPrompt!.shopId, opt.id)}
-                        className="w-full px-2 py-1.5 rounded bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/60 flex items-center justify-between gap-2 text-start text-[11px] cursor-pointer transition-colors"
+                        className="pointer-events-auto w-full px-2 py-1.5 rounded bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/60 flex items-center justify-between gap-2 text-start text-[11px] cursor-pointer transition-colors"
                       >
                         <div className="min-w-0">
                           <div className="font-semibold text-white truncate">{opt.label[language]}</div>
@@ -454,7 +454,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={onBuyFood}
-                  className="p-2.5 rounded-lg bg-neutral-950/95 hover:bg-neutral-900 border border-emerald-400/65 text-white text-start cursor-pointer max-w-[230px]"
+                  className="pointer-events-auto p-2.5 rounded-lg bg-neutral-950/95 hover:bg-neutral-900 border border-emerald-400/65 text-white text-start cursor-pointer max-w-[230px]"
                 >
                   <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 mb-0.5">
                     <Utensils className="w-3.5 h-3.5 shrink-0" />
@@ -471,7 +471,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={onToggleVehicle}
-                  className="px-2.5 py-2 rounded-lg bg-neutral-950/95 hover:bg-neutral-900 border border-white/25 text-[11px] sm:text-xs text-white flex items-center gap-1.5 cursor-pointer max-w-[230px]"
+                  className="pointer-events-auto px-2.5 py-2 rounded-lg bg-neutral-950/95 hover:bg-neutral-900 border border-white/25 text-[11px] sm:text-xs text-white flex items-center gap-1.5 cursor-pointer max-w-[230px]"
                 >
                   <Car className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="truncate">
