@@ -3,6 +3,7 @@ import { FolderOpen, Globe, Moon, Play, RotateCcw, Save, Smartphone, Sun, Sunset
 import { HudSnapshot, Language, TimeOfDay } from '../types/game';
 import { STRINGS } from '../data/i18n';
 import { getLevelRankTitle } from '../game/saveSystem';
+import { getControlScheme } from '../game/device';
 import { MinimapCanvas } from './MinimapCanvas';
 
 interface PauseMenuProps {
@@ -37,6 +38,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const t = STRINGS[language];
   const isRtl = language === 'ar';
+  // The phone gets its own control set described in its own words: a list of
+  // keys with the keys taken out is worse than no list at all.
+  const controls = getControlScheme() === 'touch' ? t.controlsListTouch : t.controlsList;
 
   const handleSave = () => {
     const ok = onSaveNow();
@@ -193,7 +197,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
           <div>
             <h3 className="mb-2 font-display text-base font-bold text-white">{t.controlsGuide}</h3>
             <div className="mb-1 grid min-h-0 flex-1 grid-cols-1 gap-y-0 overflow-y-auto pr-1">
-              {t.controlsList.map((c) => (
+              {controls.map((c) => (
                 <div
                   key={c.key}
                   className="flex items-center justify-between gap-2 border-b border-white/10 py-0.5 text-[10px]"
