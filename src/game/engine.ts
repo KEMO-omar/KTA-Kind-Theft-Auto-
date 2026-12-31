@@ -455,7 +455,15 @@ export class KtaGameEngine {
   private playerLight?: THREE.PointLight;
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
-  private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity }[] = [];
+  /**
+   * Loaded street and story bodies.
+   *
+   * `modelId` is carried on the entry so a measurement taken from the running
+   * game can say which character a pixel belongs to. Without it every NPC was
+   * an anonymous entry and a face measured on the street could not be
+   * attributed to the character whose face it was.
+   */
+  private npcModels: { instance: CharacterInstance; rig: CharacterRig; ped?: PedEntity; modelId: CharacterModelId }[] = [];
   /** The rigged model behind each ped, so the ped's state can pick its pose. */
   private pedInstances = new Map<PedEntity, CharacterInstance>();
   private npcModelCursor = 0;
@@ -1638,7 +1646,7 @@ export class KtaGameEngine {
         const instance = createCharacterInstance(model, height);
         attachInstanceToRig(rig.group, instance, rig.weaponMount);
         if (look) applyLook(instance, look);
-        this.npcModels.push({ instance, rig, ped });
+        this.npcModels.push({ instance, rig, ped, modelId });
         if (ped) this.pedInstances.set(ped, instance);
       })
       .catch(() => {

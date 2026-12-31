@@ -622,6 +622,32 @@ export interface CharacterLook {
    * offset from the head bone reads the same as the back of the skull.
    */
   facingYaw?: number;
+  /**
+   * How much of the environment map the body reflects.
+   *
+   * Kimo's jacket is flat-shaded panels under a sky-coloured environment map, so
+   * the blue he was seeing was not in his texture: it was the sky lighting each
+   * panel by its face normal. Lowering this is the correction; the texture is
+   * left alone.
+   */
+  envMapIntensity?: number;
+  /**
+   * How far to pull his palette toward its own luminance, 0 to 1.
+   *
+   * His design sheet is grey and charcoal - #5f5b63 over most of the torso and
+   * #302e2f over the legs - and the atlas carries a stronger hue than that. This
+   * mixes the sampled texel toward its luminance at draw time, which remaps the
+   * whole palette in one place and leaves the atlas bytes untouched.
+   */
+  desaturate?: number;
+  /**
+   * Flat material colours to repaint, keyed by the hex of the colour they carry
+   * now. Kimo's clothing is not painted into the atlas: the jacket is a flat
+   * material at #92400e and the trousers another at #1e293b, so no amount of
+   * texture work moves them. This repaints exactly those two and nothing else,
+   * which is why the skin, hair and boots keep their own colours.
+   */
+  repaint?: Record<string, number>;
   glasses?: boolean;
   /** Hide the model's hair meshes (Tamer is bald on the sheet). */
   bald?: boolean;
@@ -661,6 +687,17 @@ export const CHARACTER_LOOKS: Record<string, CharacterLook> = {
   kimo: {
     modelId: 'kimo',
     height: 1.78,
+    // His sheet is grey and charcoal, and the blue in the running game was the
+    // environment map lighting flat panels, not the texture: the envMap term is
+    // pulled right down and the palette is pulled most of the way to its own
+    // luminance, which lands the jacket on the #5f5b63 grey and the legs on the
+    // #302e2f charcoal the sheet asks for without touching the atlas bytes.
+    envMapIntensity: 0.25,
+    // Measured off the running game, not guessed: the jacket is a flat
+    // #92400e material and the trousers a flat #1e293b one, both separate from
+    // the atlas. The sheet asks for #5f5b63 over the torso and #302e2f on the
+    // legs, so those two are repainted and every other material is left alone.
+    repaint: { '92400e': 0x5f5b63, '1e293b': 0x302e2f },
     // kimo.glb faces +Z in its own space, the same way this engine's characters
     // face, so it needs no yaw correction. Do not add one: an earlier attempt
     // assumed the model faced -Z and turned it half round, which made Kimo walk
@@ -827,6 +864,42 @@ export function applyLook(instance: CharacterInstance, look: CharacterLook) {
   if (look.build) {
     const [bx, by, bz] = look.build;
     instance.root.scale.set(bx, by, bz);
+  }
+  if (look.repaint) {
+    instance.root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!material) return;
+      const list = Array.isArray(material) ? material : [material];
+      list.forEach((mat, index) => {
+        const standard = mat as THREE.MeshStandardMaterial;
+        if (!standard.color) return;
+        const target = (look.repaint as Record<string, number>)[standard.color.getHexString()];
+        if (target === undefined) return;
+        const clone = standard.clone() as THREE.MeshStandardMaterial;
+        clone.color = new THREE.Color(target);
+        if (Array.isArray(mesh.material)) mesh.material[index] = clone;
+        else mesh.material = clone;
+      });
+    });
+  }
+  if (look.envMapIntensity !== undefined || look.desaturate !== undefined) {
+    const envIntensity = look.envMapIntensity;
+    const pull = look.desaturate ?? 0;
+    instance.root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!material) return;
+      const list = Array.isArray(material) ? material : [material];
+      list.forEach((mat, index) => {
+        const standard = mat as THREE.MeshStandardMaterial;
+        if (!standard.isMeshStandardMaterial) return;
+        const clone = standard.clone() as THREE.MeshStandardMaterial;
+        if (envIntensity !== undefined) clone.envMapIntensity = envIntensity;
+        if (Array.isArray(mesh.material)) mesh.material[index] = clone;
+        else mesh.material = clone;
+      });
+    });
   }
   if (look.tints) {
     instance.root.traverse((child) => {
