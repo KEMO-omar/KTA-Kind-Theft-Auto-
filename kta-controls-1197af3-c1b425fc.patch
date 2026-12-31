@@ -1,0 +1,467 @@
+diff --git a/src/components/TouchControls.tsx b/src/components/TouchControls.tsx
+index 103565b..1f2a624 100644
+--- a/src/components/TouchControls.tsx
++++ b/src/components/TouchControls.tsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useRef, useState } from 'react';
+-import { ArrowUp, Camera, Car, Crosshair, Eye, Flame, Hand } from 'lucide-react';
++import { ArrowUp, Camera, Car, Crosshair, Disc3, Eye, Flame, Hand, Megaphone } from 'lucide-react';
+ import { HudSnapshot, Language } from '../types/game';
+ import { STRINGS } from '../data/i18n';
+ 
+@@ -16,6 +16,23 @@ interface TouchControlsProps {
+   onInteract: () => void;
+ }
+ 
++/**
++ * The on-screen controls.
++ *
++ * Two clusters, one per thumb. The left thumb owns the stick and the aim
++ * toggle above it; the right thumb owns everything it has to reach in a hurry -
++ * punch, jump, sprint, and the car - laid out as a column so nothing it needs
++ * sits behind anything else. The aim toggle used to sit at the top of the right
++ * cluster, which put it exactly where a reach for jump landed; it is on the
++ * left now, where the thumb that steers can also choose to aim.
++ *
++ * The bottom centre is deliberately empty: the in-game phone lives there.
++ *
++ * Every button is a circle or a pill with the same radius language, a shadow so
++ * it sits above the street rather than on it, and a pressed state you can see -
++ * a press that only changes colour reads as a dead button on a phone in
++ * daylight.
++ */
+ export const TouchControls: React.FC<TouchControlsProps> = ({
+   hud,
+   language,
+@@ -33,9 +50,17 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+   const [boosting, setBoosting] = useState(false);
+   const stickVectorRef = useRef({ x: 0, y: 0 });
+   const activePointerId = useRef<number | null>(null);
++  // The boost has to survive a render. The sprint button sets it and the stick
++  // reports the vector on every move, so a stick event that lands between the
++  // press and the re-render used to pass the previous `boosting` and switch the
++  // sprint straight back off - a second finger on sprint did nothing at all
++  // when it arrived with the thumb already on the stick.
++  const boostingRef = useRef(false);
+ 
+   const maxRadius = 44;
+ 
++  const pushMove = (x: number, y: number) => onMove(x, y, boostingRef.current);
++
+   const updateStick = (clientX: number, clientY: number) => {
+     const el = stickRef.current;
+     if (!el) return;
+@@ -53,14 +78,20 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+     const nx = dx / maxRadius;
+     const ny = dy / maxRadius;
+     stickVectorRef.current = { x: nx, y: ny };
+-    onMove(nx, ny, boosting);
++    pushMove(nx, ny);
+   };
+ 
+   const resetStick = () => {
+     activePointerId.current = null;
+     setKnob({ x: 0, y: 0 });
+     stickVectorRef.current = { x: 0, y: 0 };
+-    onMove(0, 0, boosting);
++    pushMove(0, 0);
++  };
++
++  const setBoost = (next: boolean) => {
++    boostingRef.current = next;
++    setBoosting(next);
++    pushMove(stickVectorRef.current.x, stickVectorRef.current.y);
+   };
+ 
+   // A finger that lifts outside the stick (or a cancelled touch, or the app losing
+@@ -80,13 +111,28 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+     };
+   }, [boosting]);
+ 
++  // One shape language for every round button: a lit face, a rim, a shadow under
++  // it, and a press that both shrinks and brightens.
++  const ROUND_SIZE: Record<number, string> = { 64: 'w-16 h-16', 76: 'w-[76px] h-[76px]' };
++  const round = (size: number, tone: string, pressed: string) =>
++    `pointer-events-auto absolute flex flex-col items-center justify-center rounded-full border font-semibold ${ROUND_SIZE[size] ?? ''} ` +
++    `shadow-[0_6px_16px_rgba(0,0,0,0.45)] backdrop-blur-[2px] transition-transform duration-75 ` +
++    `active:scale-90 active:brightness-125 ${tone} ${pressed}`;
++
++  // The whole cluster is inset from the glass: a button on the exact corner sits
++  // in the OS gesture zone and, on a phone with rounded corners, partly off it.
++  const M = 22;
++  const S = 64; // the small buttons
++  const B = 76; // the primary one
++  // The gap between jump and punch is a thumb pad wide on purpose: they are the
++  // two a moving thumb reaches for, and at 10 px a reach for jump clipped punch.
++  const WIDE = 60;
++  const TIGHT = 24;
++
+   return (
+-    <div
+-      dir="ltr"
+-      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pl-5 sm:pr-6 sm:pb-5"
+-    >
+-      {/* Bottom-Left Virtual Analog Joystick */}
+-      <div className="pointer-events-auto flex flex-col items-center" data-ui-block>
++    <div dir="ltr" className="pointer-events-none fixed inset-0 z-20 select-none">
++      {/* Bottom left: the stick. */}
++      <div className="pointer-events-auto absolute" data-ui-block style={{ left: M, bottom: M }}>
+         <div
+           ref={stickRef}
+           onPointerDown={(e) => {
+@@ -106,153 +152,190 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+             resetStick();
+           }}
+           onPointerCancel={resetStick}
+-          className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-neutral-950/45 border border-white/15 flex items-center justify-center touch-none select-none"
++          className="relative w-28 h-28 rounded-full bg-neutral-950/45 border border-white/15 flex items-center justify-center touch-none select-none shadow-[0_6px_16px_rgba(0,0,0,0.35)]"
+         >
+           <div
+-            className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-300/85 border border-amber-100/50 shadow-md"
+-            style={{
+-              transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+-            }}
++            className="w-12 h-12 rounded-full bg-amber-300/85 border border-amber-100/50 shadow-md"
++            style={{ transform: `translate3d(${knob.x}px, ${knob.y}px, 0)` }}
+           />
+         </div>
+       </div>
+ 
+-      {/* Bottom-Right Action Pad */}
+-      <div className="pointer-events-auto flex flex-col items-end gap-2.5 touch-none select-none" data-ui-block>
+-        {hud.interact && (
+-          <button
+-            type="button"
+-            onClick={onInteract}
+-            className="flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-500 px-3.5 py-2 text-neutral-950 shadow-lg active:bg-amber-400"
+-            aria-label={hud.interact.label[language]}
+-          >
+-            <Hand className="h-4 w-4" />
+-            <span className="font-arabic text-[11px] font-bold">{hud.interact.label[language]}</span>
+-          </button>
+-        )}
+-        {hud.inVehicle ? (
+-          <button
+-            type="button"
+-            onPointerDown={(e) => {
+-              e.stopPropagation();
+-              onCycleDriveCam();
+-            }}
+-            className="px-3 py-1.5 rounded-lg bg-neutral-950/90 active:bg-amber-500 active:text-neutral-950 border border-white/20 text-amber-300 text-[11px] font-bold flex items-center gap-1.5"
+-          >
+-            <Camera className="w-3.5 h-3.5" />
+-            <span>{t.camBtn}</span>
+-          </button>
+-        ) : (
+-          <button
+-            type="button"
+-            onPointerDown={(e) => {
+-              e.stopPropagation();
+-              onToggleAim();
+-            }}
+-            className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 ${
+-              hud.isAiming
+-                ? 'bg-amber-500 text-neutral-950 border-white'
+-                : 'bg-neutral-950/90 text-teal-300 border-white/20'
+-            }`}
+-          >
+-            <Eye className="w-3.5 h-3.5" />
+-            <span>{t.aimBtn}</span>
+-          </button>
+-        )}
++      {/* Left thumb, above the stick: aim. Out of the right cluster so a reach
++          for jump never lands on it. */}
++      {!hud.inVehicle && (
++        <button
++          type="button"
++          data-ui-block
++          aria-label={t.aimBtn}
++          onPointerDown={(e) => {
++            e.stopPropagation();
++            onToggleAim();
++          }}
++          style={{ left: M + 124, bottom: M + 88 }}
++          className={`pointer-events-auto absolute flex items-center gap-1.5 h-9 px-3 rounded-xl border text-[11px] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition-transform duration-75 active:scale-95 active:brightness-125 ${
++            hud.isAiming
++              ? 'bg-amber-400 text-neutral-950 border-amber-200'
++              : 'bg-neutral-950/80 text-teal-200 border-white/20'
++          }`}
++        >
++          <Eye className="h-4 w-4" />
++          <span>{t.aimBtn}</span>
++        </button>
++      )}
+ 
+-        <div className="grid grid-cols-2 gap-2.5">
+-          <button
+-            type="button"
+-            onPointerDown={(e) => {
+-              e.stopPropagation();
+-              setBoosting(true);
+-              onMove(stickVectorRef.current.x, stickVectorRef.current.y, true);
+-            }}
+-            onPointerUp={(e) => {
+-              e.stopPropagation();
+-              setBoosting(false);
+-              onMove(stickVectorRef.current.x, stickVectorRef.current.y, false);
+-            }}
+-            onPointerCancel={() => {
+-              setBoosting(false);
+-              onMove(stickVectorRef.current.x, stickVectorRef.current.y, false);
+-            }}
+-            className={`w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full border text-[11px] sm:text-xs font-semibold flex flex-col items-center justify-center transition-colors ${
+-              boosting
+-                ? 'bg-amber-400 text-neutral-950 border-amber-200'
+-                : 'bg-neutral-950/60 text-amber-300 border-white/15 active:bg-neutral-800/70'
+-            }`}
+-          >
+-            <Flame className="w-4 h-4" />
+-            <span>{hud.vehicleKind === 'heli' ? t.descendBtn : t.nitroBtn}</span>
+-          </button>
++      {/* Right thumb: its own column. Interact on top, then sprint and the car,
++          then jump and the primary action on the bottom row. */}
++      {hud.interact && (
++        <button
++          type="button"
++          data-ui-block
++          aria-label={hud.interact.label[language]}
++          onPointerDown={(e) => {
++            e.stopPropagation();
++            onInteract();
++          }}
++          style={{ right: M, bottom: M + B + TIGHT + S + TIGHT }}
++          className="pointer-events-auto absolute flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-amber-300/70 bg-amber-500 text-neutral-950 text-[11px] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition-transform duration-75 active:scale-95 active:brightness-110"
++        >
++          <Hand className="h-4 w-4" />
++          <span className="font-arabic">{hud.interact.label[language]}</span>
++        </button>
++      )}
+ 
+-          <button
+-            type="button"
+-            onPointerDown={(e) => {
+-              e.stopPropagation();
+-              onToggleVehicle();
+-            }}
+-            className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-neutral-950/60 active:bg-sky-500 active:text-neutral-950 border border-white/15 text-sky-300 text-[10px] sm:text-[11px] font-semibold flex flex-col items-center justify-center transition-colors"
+-          >
+-            <Car className="w-4 h-4" />
+-            <span>{hud.inVehicle ? t.exitBtn : t.carBtn}</span>
+-          </button>
++      {hud.inVehicle ? (
++        <button
++          type="button"
++          data-ui-block
++          aria-label={t.camBtn}
++          onPointerDown={(e) => {
++            e.stopPropagation();
++            onCycleDriveCam();
++          }}
++          style={{ right: M + B + WIDE, bottom: M + B + TIGHT }}
++          className={round(S, 'bg-neutral-950/80 text-amber-300 border-white/20', 'active:bg-amber-400')}
++        >
++          <Camera className="w-5 h-5" />
++          <span className="text-[10px] leading-tight mt-0.5">{t.camBtn}</span>
++        </button>
++      ) : (
++        <button
++          type="button"
++          data-ui-block
++          aria-label={t.carBtn}
++          onPointerDown={(e) => {
++            e.stopPropagation();
++            onToggleVehicle();
++          }}
++          style={{ right: M + B + WIDE, bottom: M + B + TIGHT }}
++          className={round(S, 'bg-neutral-950/80 text-sky-300 border-white/20', 'active:bg-sky-500')}
++        >
++          <Car className="w-5 h-5" />
++          <span className="text-[10px] leading-tight mt-0.5">{t.carBtn}</span>
++        </button>
++      )}
++
++      <button
++        type="button"
++        data-ui-block
++        aria-label={hud.inVehicle ? (hud.vehicleKind === 'heli' ? t.descendBtn : t.nitroBtn) : t.runBtn}
++        onPointerDown={(e) => {
++          e.stopPropagation();
++          setBoost(true);
++        }}
++        onPointerUp={(e) => {
++          e.stopPropagation();
++          setBoost(false);
++        }}
++        onPointerCancel={() => setBoost(false)}
++        style={{ right: M, bottom: M + B + TIGHT }}
++        className={round(
++          S,
++          boosting ? 'bg-amber-400 text-neutral-950 border-amber-200' : 'bg-neutral-950/80 text-amber-300 border-white/20',
++          'active:bg-amber-400',
++        )}
++      >
++        <Flame className="w-5 h-5" />
++        <span className="text-[10px] leading-tight mt-0.5">
++          {hud.inVehicle ? (hud.vehicleKind === 'heli' ? t.descendBtn : t.nitroBtn) : t.runBtn}
++        </span>
++      </button>
+ 
+-          <button
+-            type="button"
+-            onPointerDown={(e) => {
+-              e.stopPropagation();
+-              onJumpOrDrift(true);
+-            }}
+-            onPointerUp={(e) => {
+-              e.stopPropagation();
+-              onJumpOrDrift(false);
+-            }}
+-            onPointerCancel={() => onJumpOrDrift(false)}
+-            className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-neutral-950/60 active:bg-teal-400 active:text-neutral-950 border border-white/15 text-teal-300 text-[10px] sm:text-[11px] font-semibold flex flex-col items-center justify-center transition-colors"
+-          >
+-            <ArrowUp className="w-4 h-4" />
+-            <span>
+-              {hud.vehicleKind === 'heli' ? t.climbBtn : hud.inVehicle ? t.driftBtn : t.jumpBtn}
+-            </span>
+-          </button>
+ 
+-          {!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli' ? (
+-            <button
+-              type="button"
+-              onPointerDown={(e) => {
+-                e.stopPropagation();
+-                onFire(true);
+-              }}
+-              onPointerUp={(e) => {
+-                e.stopPropagation();
+-                onFire(false);
+-              }}
+-              onPointerCancel={() => onFire(false)}
+-              className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full bg-rose-600/90 active:bg-rose-500 border border-rose-200/40 text-white text-xs font-semibold flex flex-col items-center justify-center shadow-md transition-colors"
+-            >
+-              <Crosshair className="w-4 h-4 sm:w-5 sm:h-5" />
+-              <span>{hud.inVehicle ? t.cannonBtn : t.fireBtn}</span>
+-            </button>
+-          ) : (
+-            <button
+-              type="button"
+-              onPointerDown={(e) => {
+-                e.stopPropagation();
+-                onFire(true);
+-              }}
+-              onPointerUp={(e) => {
+-                e.stopPropagation();
+-                onFire(false);
+-              }}
+-              className="w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] rounded-full bg-amber-500/90 active:bg-amber-400 border border-amber-200/40 text-neutral-950 text-xs font-semibold flex flex-col items-center justify-center shadow-md transition-colors"
+-            >
+-              <span>{t.hornBtn}</span>
+-            </button>
++      <button
++        type="button"
++        data-ui-block
++        aria-label={hud.vehicleKind === 'heli' ? t.climbBtn : hud.inVehicle ? t.driftBtn : t.jumpBtn}
++        onPointerDown={(e) => {
++          e.stopPropagation();
++          onJumpOrDrift(true);
++        }}
++        onPointerUp={(e) => {
++          e.stopPropagation();
++          onJumpOrDrift(false);
++        }}
++        onPointerCancel={() => onJumpOrDrift(false)}
++        style={{ right: M + B + WIDE, bottom: M }}
++        className={round(S, 'bg-neutral-950/80 text-teal-200 border-white/20', 'active:bg-teal-400')}
++      >
++        {hud.vehicleKind === 'heli' ? (
++          <ArrowUp className="w-5 h-5" />
++        ) : hud.inVehicle ? (
++          <Disc3 className="w-5 h-5" />
++        ) : (
++          <ArrowUp className="w-5 h-5" />
++        )}
++        <span className="text-[10px] leading-tight mt-0.5">
++          {hud.vehicleKind === 'heli' ? t.climbBtn : hud.inVehicle ? t.driftBtn : t.jumpBtn}
++        </span>
++      </button>
++
++      {!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli' ? (
++        <button
++          type="button"
++          data-ui-block
++          aria-label={hud.inVehicle ? t.cannonBtn : t.fireBtn}
++          onPointerDown={(e) => {
++            e.stopPropagation();
++            onFire(true);
++          }}
++          onPointerUp={(e) => {
++            e.stopPropagation();
++            onFire(false);
++          }}
++          onPointerCancel={() => onFire(false)}
++          style={{ right: M, bottom: M }}
++          className={round(
++            B,
++            hud.inVehicle
++              ? 'bg-amber-500/95 text-neutral-950 border-amber-200/50'
++              : 'bg-rose-600/95 text-white border-rose-200/40',
++            'active:bg-rose-500',
+           )}
+-        </div>
+-      </div>
++        >
++          <Crosshair className="w-6 h-6" />
++          <span className="text-[11px] leading-tight mt-0.5">{hud.inVehicle ? t.cannonBtn : t.fireBtn}</span>
++        </button>
++      ) : (
++        <button
++          type="button"
++          data-ui-block
++          aria-label={t.hornBtn}
++          onPointerDown={(e) => {
++            e.stopPropagation();
++            onFire(true);
++          }}
++          onPointerUp={(e) => {
++            e.stopPropagation();
++            onFire(false);
++          }}
++          style={{ right: M, bottom: M }}
++          className={round(B, 'bg-sky-600/95 text-white border-sky-200/50', 'active:bg-sky-500')}
++        >
++          <Megaphone className="w-6 h-6" />
++          <span className="text-[11px] leading-tight mt-0.5">{t.hornBtn}</span>
++        </button>
++      )}
+     </div>
+   );
+ };
+diff --git a/src/data/i18n.ts b/src/data/i18n.ts
+index a7a2960..62e7f1f 100644
+--- a/src/data/i18n.ts
++++ b/src/data/i18n.ts
+@@ -65,6 +65,8 @@ export const STRINGS: Record<Language, {
+   jumpBtn: string;
+   driftBtn: string;
+   nitroBtn: string;
++  /** On foot the same button is a run, not a nitro: the word has to change with it. */
++  runBtn: string;
+   carBtn: string;
+   exitBtn: string;
+   hornBtn: string;
+@@ -196,6 +198,7 @@ export const STRINGS: Record<Language, {
+     jumpBtn: 'نط',
+     driftBtn: 'درفت',
+     nitroBtn: 'نيترو',
++    runBtn: 'اجري',
+     carBtn: 'اركب',
+     exitBtn: 'انزل',
+     hornBtn: 'كلاكس',
+@@ -331,6 +334,7 @@ export const STRINGS: Record<Language, {
+     jumpBtn: 'JUMP',
+     driftBtn: 'DRIFT',
+     nitroBtn: 'NITRO',
++    runBtn: 'RUN',
+     carBtn: 'RIDE',
+     exitBtn: 'EXIT',
+     hornBtn: 'HORN',
