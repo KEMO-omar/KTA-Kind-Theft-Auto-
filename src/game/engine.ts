@@ -600,6 +600,15 @@ export class KtaGameEngine {
   /** A stand-still objective: inside the circle the clock runs, outside it resets. */
   private campaignHold: { x: number; z: number; radius: number; seconds: number } | null = null;
   private campaignGuards = new Set<PedEntity>();
+  /**
+   * The men a street mission (the sweep, the co-op raid) actually spawned.
+   *
+   * Roughly every seventh ambient pedestrian is hostile, so counting any
+   * hostile's death let a player start the sweep, drive away, and watch it
+   * finish itself when a car or an explosion killed somebody he never touched.
+   * Only these count.
+   */
+  private streetMissionGuards = new Set<PedEntity>();
   private campaignReach: { x: number; z: number; y?: number; radius?: number } | null = null;
   /**
    * A run's clock before the first checkpoint: the seconds the mission holds
@@ -4028,11 +4037,14 @@ export class KtaGameEngine {
       });
 
       const mission = this.activeMission;
-      const countsForSweep = Boolean(
-        mission && (mission.id === 'sweep' || mission.id === 'story-2' || mission.id === 'coop-hack') && ped.isHostile,
+      const countsForStreetMission = Boolean(
+        mission &&
+          (mission.id === 'sweep' || mission.id === 'coop-hack') &&
+          ped.isHostile &&
+          this.streetMissionGuards.has(ped),
       );
       const countsForCampaign = this.campaignFightActive && ped.isHostile && this.campaignGuards.has(ped);
-      if (mission && (countsForSweep || countsForCampaign)) {
+      if (mission && (countsForStreetMission || countsForCampaign)) {
         mission.progress += 1;
         if (mission.progress >= mission.total) {
           if (countsForCampaign) this.finishCampaignStage();
@@ -5395,12 +5407,15 @@ export class KtaGameEngine {
         // chapter's text and chapter 1 both leave the player. They stand in the
         // street and on the apron in front of it, never inside its walls, and
         // the band is read from CAFE_AMBUSH so it follows the cafe if it moves.
+        this.streetMissionGuards.clear();
         for (let i = 0; i < 5; i++) {
-          this.spawnSingleNpc(200 + i, {
-            isHostile: true,
-            nearX: CAFE_AMBUSH.x + (Math.random() - 0.5) * CAFE_AMBUSH.spreadX,
-            nearZ: CAFE_AMBUSH.centreZ + (Math.random() - 0.5) * CAFE_AMBUSH.spreadZ,
-          });
+          this.streetMissionGuards.add(
+            this.spawnSingleNpc(200 + i, {
+              isHostile: true,
+              nearX: CAFE_AMBUSH.x + (Math.random() - 0.5) * CAFE_AMBUSH.spreadX,
+              nearZ: CAFE_AMBUSH.centreZ + (Math.random() - 0.5) * CAFE_AMBUSH.spreadZ,
+            }),
+          );
         }
         this.activeMission = {
           // Its own id, not 'sweep': that string is the Neighborhood Sweep
@@ -5546,12 +5561,15 @@ export class KtaGameEngine {
           this.buddyNpc.rig.group.visible = true;
         }
       }
+      this.streetMissionGuards.clear();
       for (let i = 0; i < 6; i++) {
-        this.spawnSingleNpc(250 + i, {
-          isHostile: true,
-          nearX: 28 + (Math.random() - 0.5) * 32,
-          nearZ: 28 + (Math.random() - 0.5) * 32,
-        });
+        this.streetMissionGuards.add(
+          this.spawnSingleNpc(250 + i, {
+            isHostile: true,
+            nearX: 28 + (Math.random() - 0.5) * 32,
+            nearZ: 28 + (Math.random() - 0.5) * 32,
+          }),
+        );
       }
       this.activeMission = {
         id: 'coop-hack',
@@ -5603,12 +5621,15 @@ export class KtaGameEngine {
         4.2,
       );
     } else if (id === 'sweep') {
+      this.streetMissionGuards.clear();
       for (let i = 0; i < 5; i++) {
-        this.spawnSingleNpc(100 + i, {
-          isHostile: true,
-          nearX: -28 + (Math.random() - 0.5) * 44,
-          nearZ: 28 + (Math.random() - 0.5) * 44,
-        });
+        this.streetMissionGuards.add(
+          this.spawnSingleNpc(100 + i, {
+            isHostile: true,
+            nearX: -28 + (Math.random() - 0.5) * 44,
+            nearZ: 28 + (Math.random() - 0.5) * 44,
+          }),
+        );
       }
       this.activeMission = {
         id,
@@ -5764,6 +5785,7 @@ export class KtaGameEngine {
     this.campaignHold = null;
     this.activeCampaignGameplay = null;
     this.campaignGuards.clear();
+    this.streetMissionGuards.clear();
     this.campaignReach = null;
     this.campaignClockPending = 0;
     this.campaignDeliveryVehicle = null;

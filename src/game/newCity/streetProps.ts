@@ -136,23 +136,28 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
     // Rooftop silhouette. At night the eye reads the roofline against the sky
     // long before it reads a facade, so every plot gets something standing above
     // its parapet: a tank, a stair head, a dish on a pole.
-    const roofY = groundY + (slot.builtHeight ?? slot.h);
+    // A prop only ever stands on a roof that exists. A slot whose building
+    // failed to place has no built height, and falling back to the nominal plot
+    // height stood its tank, stair head and dish three or four metres above an
+    // empty plot, in clear sky. A missing water tank is invisible; a water tank
+    // in the sky is the first thing the player sees from the Corniche.
+    const roofY = slot.builtHeight === undefined ? null : groundY + slot.builtHeight;
     const roll = rand();
-    if (roll < 0.55) {
+    if (roofY !== null && roll < 0.55) {
       tanks.push({
         position: new THREE.Vector3(slot.x + (rand() - 0.5) * (slot.w - 2.5), roofY + 1.1, slot.z - slot.d * 0.2),
         rotationY: rand() * Math.PI,
         scale: 0.85 + rand() * 0.4,
       });
     }
-    if (roll > 0.25) {
+    if (roofY !== null && roll > 0.25) {
       stairHeads.push({
         position: new THREE.Vector3(slot.x + (rand() - 0.5) * (slot.w - 4), roofY + 1.5, slot.z - slot.d * 0.25),
         rotationY: 0,
         scale: 0.9 + rand() * 0.35,
       });
     }
-    if (roll > 0.6) {
+    if (roofY !== null && roll > 0.6) {
       roofDishes.push({
         position: new THREE.Vector3(slot.x + (rand() - 0.5) * (slot.w - 2), roofY + 1.8, slot.z - slot.d * 0.1),
         rotationY: rand() * Math.PI,
