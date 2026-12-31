@@ -486,6 +486,7 @@ export class KtaGameEngine {
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private onPauseRequest: () => void;
   private onAutoSave?: (state: SavedGameState) => void;
+  private onOpeningFilmEnd?: () => void;
 
   private playerRig!: CharacterRig;
   private playerLight?: THREE.PointLight;
@@ -843,6 +844,11 @@ export class KtaGameEngine {
     onHudUpdate: (snapshot: HudSnapshot) => void;
     onPauseRequest: () => void;
     onAutoSave?: (state: SavedGameState) => void;
+    /**
+     * The opening film is over - watched, skipped or abandoned. The app opens
+     * the start screen on this and nothing else.
+     */
+    onOpeningFilmEnd?: () => void;
   }) {
     this.container = options.container;
     this.character = options.character;
@@ -850,6 +856,7 @@ export class KtaGameEngine {
     this.onHudUpdate = options.onHudUpdate;
     this.onPauseRequest = options.onPauseRequest;
     this.onAutoSave = options.onAutoSave;
+    this.onOpeningFilmEnd = options.onOpeningFilmEnd;
     this.maxHealth = options.character.stats.maxHealth;
     this.health = this.maxHealth;
 
@@ -5459,6 +5466,7 @@ export class KtaGameEngine {
     markOpeningFilmSeen(OPENING_FILM_SEEN_KEY);
     this.speakWelcome();
     this.emitHud();
+    this.onOpeningFilmEnd?.();
   }
 
   /** Undo a half-started opening and open the game the way it opened before films. */
@@ -5472,6 +5480,7 @@ export class KtaGameEngine {
     this.cameraSnap = true;
     this.speakWelcome();
     this.emitHud();
+    this.onOpeningFilmEnd?.();
   }
 
   /** One frame of the film: its clock, its camera, and the city drawn from it. */
@@ -9957,20 +9966,25 @@ export class KtaGameEngine {
     this.reflection?.dispose();
     this.reflection = null;
 
-    // Properly dispose pooled geometries, materials, and all textures to prevent memory leaks
-    this.sharedParticleGeo.dispose();
-    this.sharedBulletGeo.dispose();
-    this.sharedRocketGeo.dispose();
-    this.sharedFireballGeo.dispose();
-    this.sharedShockRingGeo.dispose();
+    // Properly dispose pooled geometries, materials, and all textures to prevent memory leaks.
+    // Everything below is built by the world build, so a view that goes away
+    // before the build finishes has nothing to release. That path never ran
+    // before the opening film started building a world at mount: React's dev
+    // double-mount disposed a half-built engine, dereferenced the city and the
+    // textures, and took the app down with no error boundary above it.
+    this.sharedParticleGeo?.dispose();
+    this.sharedBulletGeo?.dispose();
+    this.sharedRocketGeo?.dispose();
+    this.sharedFireballGeo?.dispose();
+    this.sharedShockRingGeo?.dispose();
     this.particlePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
     this.projectilePool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
     this.shockwavePool.forEach((s) => {
       (s.fireball.material as THREE.Material).dispose();
       (s.ring.material as THREE.Material).dispose();
     });
-    this.city.pool.dispose();
-    this.textures.dispose();
+    this.city?.pool.dispose();
+    this.textures?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CHARACTERS } from './data/characters';
+import { CHARACTERS, SELECTABLE_CHARACTERS } from './data/characters';
 import { CharacterProfile, HudSnapshot, Language, SavedGameState, TimeOfDay } from './types/game';
 import { IntroScreen } from './components/IntroScreen';
 import { GameHud } from './components/GameHud';
@@ -13,7 +13,19 @@ import { RotateOverlay } from './components/RotateOverlay';
 import { KtaGameEngine, type BuildProgress } from './game/engine';
 import { discardDialogue } from './dialogue/bridge';
 import { phoneSnapshot, phoneState, resetPhone, restorePhone } from './phone/messages';
-import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
+import { clearGameSave, loadGameSave, openingFilmSeen, writeGameSave } from './game/saveSystem';
+import { OPENING_FILM_SEEN_KEY, openingFilmFor } from './data/films/opening';
+
+/**
+ * Who the world is built with before anyone has been picked.
+ *
+ * The opening film needs a world and a player rig, and it now plays before the
+ * start screen, so it is built with the default lead. Kimo is the only
+ * selectable lead today; if a second one is ever added, picking him keeps this
+ * engine and picking anyone else builds another, which is the same teardown the
+ * game already does when the character changes.
+ */
+const BOOT_CHARACTER: CharacterProfile = SELECTABLE_CHARACTERS[0] ?? CHARACTERS[0];
 
 /**
  * `?hud=0` hides the HUD, the dialogue and the film bars.
@@ -34,7 +46,17 @@ const HUD_HIDDEN = (() => {
 export function App() {
   const [language, setLanguage] = useState<Language>('ar');
   const [savedGame, setSavedGame] = useState<SavedGameState | null>(() => loadGameSave());
-  const [activeCharacter, setActiveCharacter] = useState<CharacterProfile | null>(null);
+  // The opening film comes before the start screen, so on a run that has one
+  // still to show, the world is built straight away with the default lead and
+  // the pick happens afterwards. With no film to show this is exactly what it
+  // was: nothing is built until a character is chosen.
+  const [opensWithFilm] = useState(
+    () => Boolean(openingFilmFor(BOOT_CHARACTER.id)) && !openingFilmSeen(OPENING_FILM_SEEN_KEY),
+  );
+  const [phase, setPhase] = useState<'film' | 'start' | 'play'>(opensWithFilm ? 'film' : 'start');
+  const [activeCharacter, setActiveCharacter] = useState<CharacterProfile | null>(
+    opensWithFilm ? BOOT_CHARACTER : null,
+  );
   const [sessionSeed, setSessionSeed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [cheatsOpen, setCheatsOpen] = useState(false);
@@ -74,6 +96,12 @@ export function App() {
           engine.setPaused(next);
           return next;
         });
+      },
+      onOpeningFilmEnd: () => {
+        // The film is over: hold the world where it stands and put the start
+        // screen up. Control is only given back when a character is chosen.
+        engine.setPaused(true);
+        setPhase('start');
       },
       onAutoSave: (state) => {
         // The phone is part of the save, written from wherever it stands now.
@@ -189,6 +217,27 @@ export function App() {
     setPaused(false);
     setHud(null);
     setActiveCharacter(null);
+    setPhase('start');
+  };
+
+  /**
+   * A character has been chosen on the start screen.
+   *
+   * When the world already exists and it is his, there is nothing to rebuild:
+   * the film played in that world, and pressing start simply gives control back.
+   * Anyone else is a different world, and that is the existing teardown.
+   */
+  const handleStartGame = (char: CharacterProfile) => {
+    if (engineRef.current && activeCharacter && char.id === activeCharacter.id) {
+      setPaused(false);
+      engineRef.current.setPaused(false);
+      setPhase('play');
+      return;
+    }
+    pendingInitialSaveRef.current = null;
+    setPaused(false);
+    setPhase('play');
+    setActiveCharacter(char);
   };
 
   const handleContinueSaved = () => {
@@ -198,7 +247,11 @@ export function App() {
     pendingInitialSaveRef.current = latest;
     setSavedGame(latest);
     setPaused(false);
+    setPhase('play');
     setActiveCharacter(hero);
+    // A save is restored into a world built with it, so the engine is rebuilt
+    // even when it is already standing for the same character.
+    setSessionSeed((s) => s + 1);
   };
 
   /**
@@ -266,7 +319,7 @@ export function App() {
       {/* Isolated WebGL mount container */}
       <div ref={canvasMountRef} className="w-full h-full touch-none select-none" />
 
-      {hud && !HUD_HIDDEN && (
+      {phase === 'play' && hud && !HUD_HIDDEN && (
         <GameHud
           hud={hud}
           character={activeCharacter}
@@ -297,6 +350,25 @@ export function App() {
 
       {!HUD_HIDDEN && <DialogueOverlay language={language} />}
 
+      {/* The start screen, after the film and before play. It sits over the
+          world the film played in, which is held still underneath, and it opens
+          on the pick when the film has just played: the slideshow it would
+          otherwise start on is the intro the film has already been. */}
+      {phase === 'start' && (
+        <div className="absolute inset-0 z-30">
+          <IntroScreen
+            language={language}
+            savedGame={savedGame}
+            onLanguageChange={setLanguage}
+            onStartGame={handleStartGame}
+            onContinueSave={handleContinueSaved}
+            {...(opensWithFilm
+              ? ({ initialStage: 'select' } as unknown as Partial<React.ComponentProps<typeof IntroScreen>>)
+              : {})}
+          />
+        </div>
+      )}
+
       {/* Kimo's phone: the messages, and the threads they land in. */}
       <GamePhone
         language={language}
@@ -307,7 +379,7 @@ export function App() {
       {/* The film in front of a mission: bars, the line, and the control lock. */}
       <CinematicOverlay language={language} />
 
-      {paused && hud && (
+      {phase === 'play' && paused && hud && (
         <PauseMenu
           hud={hud}
           language={language}
@@ -326,7 +398,7 @@ export function App() {
         />
       )}
 
-      {cheatsOpen && hud && (
+      {phase === 'play' && cheatsOpen && hud && (
         <CheatModal
           language={language}
           activeCheats={hud.activeCheats}

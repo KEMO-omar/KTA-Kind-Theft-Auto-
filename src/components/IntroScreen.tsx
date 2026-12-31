@@ -11,6 +11,14 @@ interface IntroScreenProps {
   onLanguageChange: (lang: Language) => void;
   onStartGame: (character: CharacterProfile) => void;
   onContinueSave: () => void;
+  /**
+   * Which stage the screen opens on.
+   *
+   * 'slideshow' is the original behaviour and stays the default. 'select' is for
+   * a boot where the opening film has already played: the film is the intro, so
+   * opening on the poster slideshow after it would be two intros in a row.
+   */
+  initialStage?: 'slideshow' | 'select';
 }
 
 export const IntroScreen: React.FC<IntroScreenProps> = ({
@@ -19,8 +27,9 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   onLanguageChange,
   onStartGame,
   onContinueSave,
+  initialStage = 'slideshow',
 }) => {
-  const [stage, setStage] = useState<'cinematic' | 'select'>('cinematic');
+  const [stage, setStage] = useState<'cinematic' | 'select'>(initialStage === 'select' ? 'select' : 'cinematic');
   const [slideIndex, setSlideIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<CharacterProfile['id']>(savedGame?.characterId ?? 'kimo');
   const [muted, setMuted] = useState(soundEngine.isMuted());
