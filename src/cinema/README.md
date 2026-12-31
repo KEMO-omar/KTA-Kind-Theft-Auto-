@@ -169,6 +169,31 @@ Shot kinds: `pushIn`, `pullBack`, `face`, `orbit`, `overShoulder`, `fly`, `hold`
 `duration`, and its own camera options — the same names the builders in
 `camera.ts` take.
 
+### Required, and easy to leave out
+
+These are the fields that fail **silently** — nothing throws, nothing looks
+broken, the scene just does not do what was meant. `npm run cinema:check` and
+`checkScene()` catch the last three; the first two it cannot, because they depend
+on the game's own tables.
+
+1. **`missionId` must be the engine's mission id, spelled exactly.** `name-in-file`,
+   `tower-keeper`, `haj-selim`, `second-pulse`, `story`. A scene with a wrong id is
+   never asked for: the mission starts with no film and no error anywhere.
+2. **`storyChapter` on anything that fronts the story ring.** The id `story` starts
+   chapters 1, 2 and 3. Leave the chapter out and the scene plays before all three.
+3. **A `cast` key must be a character the game knows** (`kimo`, `abqarino`, `aseela`,
+   `tamer`, `refai`, `mostashar`, `selim`, `bilal`). An unknown key puts nobody in
+   the world while the camera still points at the spot, so the shot films an empty
+   street. `checkScene` catches a *subject* that is not in the cast; it cannot catch
+   a cast entry the game has no model for.
+4. **`start` and `duration` are seconds from the first frame**, not from the
+   mission, not wall-clock. A scene timed from anywhere else plays at the wrong
+   length with nothing to say so.
+5. **Shots must not overlap.** A later shot simply takes the screen, so an overlap
+   is invisible at play time and obvious on screen. `checkScene` reports it.
+6. **The camera must run at least as long as the last line.** Otherwise the film
+   holds one dead frame to the end. `checkScene` reports it.
+
 Two rules the loader enforces: a shot that points at someone who is not in
 `cast` (and is not `player`) fails by name, and a line with no `voice` plays as
 text at reading speed instead of stalling. Never put a take number in a scene

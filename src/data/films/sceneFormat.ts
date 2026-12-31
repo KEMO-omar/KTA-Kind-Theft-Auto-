@@ -23,6 +23,7 @@ import {
   move,
   orbit,
   overShoulder,
+  overlappingShots,
   pullBack,
   pushIn,
   type CameraKey,
@@ -158,6 +159,19 @@ export function checkScene(scene: SceneFile): string[] {
   for (const line of scene.lines ?? []) {
     if (!line.text?.trim()) problems.push(`${scene.id}: an empty line at ${line.at}s`);
     if (line.at < 0) problems.push(`${scene.id}: a line starts before the film`);
+  }
+  // Shots that run into each other are not an error to the engine - the later
+  // one simply takes the screen - so nothing warns you at play time. Say it here.
+  const built = (scene.shots ?? []).map((shot) => ({ id: shot.id, start: shot.start, duration: shot.duration, keys: [] }));
+  for (const [a, b] of overlappingShots(built)) {
+    problems.push(`${scene.id}: shot "${b}" starts before "${a}" ends (a cut must land on the frame the last one ends)`);
+  }
+  // A scene whose camera stops before its last line holds one dead frame for the
+  // rest of the film. Not fatal, always visible.
+  const cameraEnd = Math.max(0, ...(scene.shots ?? []).map((shot) => shot.start + shot.duration));
+  const lastLine = Math.max(0, ...(scene.lines ?? []).map((line) => line.at));
+  if (lastLine > cameraEnd) {
+    problems.push(`${scene.id}: the last line starts at ${lastLine}s but the camera stops at ${cameraEnd}s`);
   }
   return problems;
 }

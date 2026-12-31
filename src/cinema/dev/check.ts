@@ -185,3 +185,15 @@ line('duration (s)', fixtureTimeline.duration.toFixed(2));
 // A shot pointing at someone who is not in the cast must fail loudly, by name.
 const broken: SceneFile = { ...FIXTURE, shots: [{ kind: 'face', id: 'x', start: 0, duration: 2, subject: 'selim' }] };
 line('a bad subject is caught', checkScene(broken).join(' | ') || 'NOT CAUGHT');
+
+const overlapping: SceneFile = {
+  ...FIXTURE,
+  shots: [
+    { kind: 'hold', id: 'a', start: 0, duration: 4, pos: { x: 0, y: 2, z: 0 }, look: { x: 0, y: 1, z: 1 } },
+    { kind: 'hold', id: 'b', start: 3, duration: 2, pos: { x: 0, y: 2, z: 0 }, look: { x: 0, y: 1, z: 1 } },
+  ],
+};
+line('overlapping shots caught', checkScene(overlapping).join(' | ') || 'NOT CAUGHT');
+
+const shortCamera: SceneFile = { ...FIXTURE, lines: [{ at: 12, speaker: 'mostashar', text: 'متأخر' }] };
+line('camera shorter than lines', checkScene(shortCamera).join(' | ') || 'NOT CAUGHT');
