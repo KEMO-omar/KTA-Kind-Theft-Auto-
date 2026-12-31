@@ -1,0 +1,494 @@
+diff --git a/package.json b/package.json
+index 18f9f54..d8eb1e7 100644
+--- a/package.json
++++ b/package.json
+@@ -9,7 +9,8 @@
+     "lint": "tsc --noEmit",
+     "preview": "vite preview --host 0.0.0.0 --port 3000",
+     "dialogue:check": "esbuild src/dialogue/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/dialogue-check.mjs --log-level=warning && node node_modules/.cache/dialogue-check.mjs",
+-    "cinema:check": "esbuild src/cinema/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/cinema-check.mjs --log-level=warning && node node_modules/.cache/cinema-check.mjs"
++    "cinema:check": "esbuild src/cinema/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/cinema-check.mjs --log-level=warning && node node_modules/.cache/cinema-check.mjs",
++    "characters:check": "esbuild src/game/dev/charactersCheck.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/characters-check.mjs --log-level=warning && node node_modules/.cache/characters-check.mjs"
+   },
+   "dependencies": {
+     "lucide-react": "^0.511.0",
+diff --git a/src/game/characters.ts b/src/game/characters.ts
+index e566734..17b818c 100644
+--- a/src/game/characters.ts
++++ b/src/game/characters.ts
+@@ -2,6 +2,7 @@ import * as THREE from 'three';
+ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+ import { yieldToMain } from './cooperative';
+ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
++import { mergeSkinnedBody, type MergeReport } from './mergeSkinnedBody';
+ 
+ /**
+  * Rigged character models (Quaternius, CC0 / CC BY 3.0 — see CREDITS.md).
+@@ -178,26 +179,37 @@ export function prefetchCharacterModel(id: CharacterModelId): Promise<ArrayBuffe
+   return run;
+ }
+ 
+-function parseBuffer(buffer: ArrayBuffer): Promise<LoadedModel> {
++/**
++ * Per-model merge outcome, for the in-page measurement and the node check.
++ * A model that could not be welded keeps every mesh it shipped with.
++ */
++export const mergeStats: Partial<Record<CharacterModelId, MergeReport>> = {};
++
++function prepareScene(scene: THREE.Group, id: CharacterModelId): void {
++  scene.traverse((o) => {
++    const mesh = o as THREE.Mesh;
++    if (mesh.isMesh) {
++      mesh.castShadow = true;
++      mesh.receiveShadow = true;
++      mesh.frustumCulled = true;
++      const mat = mesh.material as THREE.MeshStandardMaterial;
++      if (mat) {
++        mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
++        mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
++      }
++    }
++  });
++  mergeStats[id] = mergeSkinnedBody(scene);
++}
++
++function parseBuffer(buffer: ArrayBuffer, id: CharacterModelId): Promise<LoadedModel> {
+   return new Promise<LoadedModel>((resolve, reject) => {
+     loader.parse(
+       buffer,
+       '',
+       (gltf) => {
+         const scene = gltf.scene as THREE.Group;
+-        scene.traverse((o) => {
+-          const mesh = o as THREE.Mesh;
+-          if (mesh.isMesh) {
+-            mesh.castShadow = true;
+-            mesh.receiveShadow = true;
+-            mesh.frustumCulled = true;
+-            const mat = mesh.material as THREE.MeshStandardMaterial;
+-            if (mat) {
+-              mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
+-              mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
+-            }
+-          }
+-        });
++        prepareScene(scene, id);
+         resolve({ scene, clips: gltf.animations ?? [], height: measureHeight(scene) });
+       },
+       (err) => reject(err),
+@@ -213,26 +225,14 @@ export function loadCharacterModel(id: CharacterModelId): Promise<LoadedModel> {
+     const ready = prefetched.get(id);
+     if (ready) {
+       try {
+-        return await parseBuffer(await ready);
++        return await parseBuffer(await ready, id);
+       } catch {
+         prefetched.delete(id);
+       }
+     }
+     const gltf = await loader.loadAsync(MODEL_URLS[id]);
+     const scene = gltf.scene as THREE.Group;
+-    scene.traverse((o) => {
+-      const mesh = o as THREE.Mesh;
+-      if (mesh.isMesh) {
+-        mesh.castShadow = true;
+-        mesh.receiveShadow = true;
+-        mesh.frustumCulled = true;
+-        const mat = mesh.material as THREE.MeshStandardMaterial;
+-        if (mat) {
+-          mat.roughness = Math.min(1, (mat.roughness ?? 0.8) * 1.05);
+-          mat.metalness = Math.max(0, Math.min(0.15, mat.metalness ?? 0));
+-        }
+-      }
+-    });
++    prepareScene(scene, id);
+     return { scene, clips: gltf.animations ?? [], height: measureHeight(scene) };
+   });
+   cache.set(id, promise);
+diff --git a/src/game/dev/charactersCheck.ts b/src/game/dev/charactersCheck.ts
+new file mode 100644
+index 0000000..60be61d
+--- /dev/null
++++ b/src/game/dev/charactersCheck.ts
+@@ -0,0 +1,207 @@
++/**
++ * `npm run characters:check` — proves the skinned-body merge on a real rig.
++ *
++ * Loads a character GLB the way the game does, welds it, and checks the things
++ * that would silently break the crowd if they went wrong: every primitive became
++ * one draw call, every triangle and every bone survived, the flat colours were
++ * baked into vertex colours instead of lost, and the clips still drive the rig
++ * through the merged mesh.
++ *
++ * Run with a file argument to check another rig, e.g.
++ *   npm run characters:check -- public/models/kimo.glb
++ */
++
++import { readFileSync } from 'node:fs';
++import * as THREE from 'three';
++import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
++import { mergeSkinnedBody } from '../mergeSkinnedBody';
++
++declare const process: { argv: string[]; exit(code?: number): never };
++
++const args = process.argv.slice(2);
++const noMerge = args.includes('--no-merge');
++const file = args.find((a) => !a.startsWith('--')) ?? 'public/models/ped_worker.glb';
++
++function countSkinned(root: THREE.Object3D): { meshes: number; triangles: number; vertices: number } {
++  let meshes = 0;
++  let triangles = 0;
++  let vertices = 0;
++  root.traverse((o) => {
++    const m = o as THREE.SkinnedMesh;
++    if (!m.isSkinnedMesh) return;
++    meshes++;
++    const pos = m.geometry.getAttribute('position');
++    vertices += pos.count;
++    triangles += m.geometry.getIndex() ? m.geometry.getIndex()!.count / 3 : pos.count / 3;
++  });
++  return { meshes, triangles, vertices };
++}
++
++function countBones(root: THREE.Object3D): number {
++  let bones = 0;
++  root.traverse((o) => {
++    if ((o as THREE.Bone).isBone) bones++;
++  });
++  return bones;
++}
++
++async function main(): Promise<void> {
++  const buf = readFileSync(file);
++  const array = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
++  const loader = new GLTFLoader();
++  let gltf: Awaited<ReturnType<typeof loader.parseAsync>>;
++  try {
++    gltf = await loader.parseAsync(array, '');
++  } catch (err) {
++    const message = String((err as Error)?.message ?? err);
++    // A rig with an embedded image needs a browser to decode it; the merge is a
++    // no-op on those anyway (one mesh, textured material).
++    if (/self is not defined|ImageBitmap|document is not defined/.test(message)) {
++      console.log(`Character rig: ${file}`);
++      console.log('  skipped: this rig carries an image, which needs a browser to decode');
++      return;
++    }
++    throw err;
++  }
++  const scene = gltf.scene as THREE.Group;
++
++  const before = countSkinned(scene);
++  const bonesBefore = countBones(scene);
++
++  // The expectation is built here, from the untouched source meshes, before the
++  // merge runs: every vertex's colour is its primitive's base colour times the
++  // vertex colour it already carried. Nothing below reuses the merge's own code,
++  // so a wrong bake cannot agree with itself.
++  const sourceMeshes: THREE.SkinnedMesh[] = [];
++  scene.traverse((o) => {
++    const m = o as THREE.SkinnedMesh;
++    if (m.isSkinnedMesh) sourceMeshes.push(m);
++  });
++  const key = (r: number, g: number, b: number) => `${r.toFixed(6)},${g.toFixed(6)},${b.toFixed(6)}`;
++  const expectedColors: [number, number, number][] = [];
++  const sourceColors = new Set<string>();
++  for (const m of sourceMeshes) {
++    const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
++    sourceColors.add(key(mat.color.r, mat.color.g, mat.color.b));
++    const existing = m.geometry.getAttribute('color');
++    const count = m.geometry.getAttribute('position').count;
++    for (let i = 0; i < count; i++) {
++      const r = mat.color.r * (existing ? existing.getX(i) : 1);
++      const g = mat.color.g * (existing ? existing.getY(i) : 1);
++      const b = mat.color.b * (existing ? existing.getZ(i) : 1);
++      expectedColors.push([r, g, b]);
++    }
++  }
++  const expectedDistinct = new Set(expectedColors.map(([r, g, b]) => key(r, g, b)));
++
++  const report = noMerge ? { merged: false, reason: 'merge skipped by --no-merge', meshesBefore: before.meshes, meshesAfter: before.meshes, triangles: 0 } : mergeSkinnedBody(scene);
++  const after = countSkinned(scene);
++  const bonesAfter = countBones(scene);
++
++  const failures: string[] = [];
++  if (report.merged !== before.meshes > 1) {
++    // A single-mesh model must report merged:false; a multi-mesh one must merge.
++    failures.push(`merge decision wrong: merged=${report.merged} for ${before.meshes} meshes (${report.reason})`);
++  }
++  if (before.meshes > 1 && after.meshes !== 1) {
++    failures.push(
++      `crowd rig still costs ${after.meshes} draw calls: expected 1 skinned mesh after the merge, got ${after.meshes}. Either the merge did not run (${report.reason}) or it silently refused this rig.`,
++    );
++  }
++  if (after.triangles !== before.triangles) failures.push(`triangles changed: ${before.triangles} -> ${after.triangles}`);
++  if (after.vertices !== before.vertices) failures.push(`vertices changed: ${before.vertices} -> ${after.vertices}`);
++  if (bonesAfter !== bonesBefore) failures.push(`bones changed: ${bonesBefore} -> ${bonesAfter}`);
++
++  let colorSummary = '';
++  let mergedMesh: THREE.SkinnedMesh | null = null;
++  scene.traverse((o) => {
++    const m = o as THREE.SkinnedMesh;
++    if (m.isSkinnedMesh) mergedMesh = m;
++  });
++  const mesh = mergedMesh as THREE.SkinnedMesh | null;
++  if (report.merged) {
++    if (!mesh) failures.push('no skinned mesh after merge');
++    else {
++      const mat = mesh.material as THREE.MeshStandardMaterial;
++      if (!mat.vertexColors) failures.push('merged material does not read vertex colours');
++      if (mat.map) failures.push('merged material carries a map');
++      const colors = mesh.geometry.getAttribute('color');
++      if (!colors) failures.push('merged geometry has no colour attribute');
++      else if (colors.count !== expectedColors.length) {
++        failures.push(`colour bake covers ${colors.count} vertices, the source rigs have ${expectedColors.length}`);
++      } else {
++        const EPS = 1e-6;
++        let worst = 0;
++        let worstIndex = -1;
++        const distinct = new Set<string>();
++        for (let i = 0; i < colors.count; i++) {
++          const r = colors.getX(i);
++          const g = colors.getY(i);
++          const b = colors.getZ(i);
++          distinct.add(key(r, g, b));
++          const [er, eg, eb] = expectedColors[i];
++          const d = Math.max(Math.abs(r - er), Math.abs(g - eg), Math.abs(b - eb));
++          if (d > worst) {
++            worst = d;
++            worstIndex = i;
++          }
++        }
++        if (worst > EPS && worstIndex >= 0) {
++          const [er, eg, eb] = expectedColors[worstIndex];
++          failures.push(
++            `colour bake wrong at vertex ${worstIndex}: expected ${er.toFixed(6)},${eg.toFixed(6)},${eb.toFixed(6)} got ${colors.getX(worstIndex).toFixed(6)},${colors.getY(worstIndex).toFixed(6)},${colors.getZ(worstIndex).toFixed(6)} (worst of ${colors.count} vertices)`,
++          );
++        }
++        if (distinct.size !== expectedDistinct.size) {
++          failures.push(`colour bake has ${distinct.size} distinct colours, the source rigs have ${expectedDistinct.size}`);
++        }
++        colorSummary = `${colors.count} vertices exact within ${worst === 0 ? '0' : worst.toExponential(1)}, ${distinct.size} distinct colours from ${sourceColors.size} source materials`;
++      }
++      if (!mesh.skeleton || mesh.skeleton.bones.length !== bonesBefore) {
++        failures.push(`merged mesh bound to the wrong skeleton: ${mesh.skeleton?.bones.length} bones, ${bonesBefore} in the rig`);
++      }
++    }
++  }
++
++  // The clips must still drive the rig through the merged body.
++  const clip = gltf.animations.find((c) => /idle/i.test(c.name)) ?? gltf.animations[0];
++  let moved = false;
++  if (clip) {
++    // Follow the first node the clip actually animates: an idle keeps the feet
++    // planted, so the foot bone is the wrong witness for whether the rig moves.
++    const trackNode = clip.tracks[0]?.name.split('.')[0];
++    const node = trackNode ? scene.getObjectByName(trackNode) : null;
++    const mixer = new THREE.AnimationMixer(scene);
++    mixer.clipAction(clip).play();
++    scene.updateMatrixWorld(true);
++    const start = node ? node.getWorldPosition(new THREE.Vector3()) : null;
++    mixer.setTime(clip.duration * 0.5);
++    scene.updateMatrixWorld(true);
++    const now = node ? node.getWorldPosition(new THREE.Vector3()) : null;
++    if (start && now) moved = start.distanceTo(now) > 1e-5;
++    mixer.stopAllAction();
++    if (!node) failures.push(`clip "${clip.name}" targets no node in the scene (${trackNode})`);
++    else if (!moved) failures.push(`clip "${clip.name}" no longer moves the rig after the merge`);
++  }
++
++  console.log(`Character rig: ${file}`);
++  console.log(`  skinned meshes   ${before.meshes} -> ${after.meshes}`);
++  console.log(`  triangles        ${before.triangles} -> ${after.triangles}`);
++  console.log(`  vertices         ${before.vertices} -> ${after.vertices}`);
++  console.log(`  bones            ${bonesBefore} -> ${bonesAfter}`);
++  console.log(`  merge            ${report.merged ? 'merged' : `left alone (${report.reason})`}${report.bindDelta ? ` (skin bind delta ${report.bindDelta.toExponential(1)})` : ''}`);
++  console.log(`  clip check       ${clip ? `"${clip.name}" ${moved ? 'moves the rig' : 'does NOT move the rig'}` : 'no clips in file'}`);
++  if (colorSummary) console.log(`  colour bake      ${colorSummary}`);
++
++  if (failures.length > 0) {
++    console.log('\nFAIL');
++    for (const f of failures) console.log(`  ${f}`);
++    process.exit(1);
++  }
++  console.log('\nOK');
++}
++
++main().catch((err) => {
++  console.error(err);
++  process.exit(1);
++});
+diff --git a/src/game/dev/nodeShims.d.ts b/src/game/dev/nodeShims.d.ts
+new file mode 100644
+index 0000000..49f2f5c
+--- /dev/null
++++ b/src/game/dev/nodeShims.d.ts
+@@ -0,0 +1,8 @@
++/**
++ * The check runners under `dev/` are bundled for node by esbuild; the app itself
++ * is browser-only and ships no node typings, so the couple of builtins the checks
++ * touch are declared here with the shape they are used in.
++ */
++declare module 'node:fs' {
++  export function readFileSync(path: string): { buffer: ArrayBuffer; byteOffset: number; byteLength: number };
++}
+diff --git a/src/game/mergeSkinnedBody.ts b/src/game/mergeSkinnedBody.ts
+new file mode 100644
+index 0000000..9465193
+--- /dev/null
++++ b/src/game/mergeSkinnedBody.ts
+@@ -0,0 +1,154 @@
++import * as THREE from 'three';
++import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
++
++/**
++ * Collapse a rigged character's many skinned meshes into one.
++ *
++ * The pedestrian rigs ship as four meshes split into ten to thirteen primitives,
++ * and glTF makes every primitive its own draw call. A street full of them is
++ * hundreds of draw calls of a few hundred triangles each, which is what made the
++ * crowd cost more than the buildings behind it.
++ *
++ * All the primitives share one skeleton and one bind matrix, so they can be
++ * welded: their materials are flat colours with no maps, so each material's
++ * colour is baked into a per-vertex colour attribute and the merged body is drawn
++ * with a single vertex-coloured material. The bones are untouched, so the clips,
++ * the mixer and the stride measurement all keep working on the same rig.
++ *
++ * Anything it cannot prove safe - a texture map, a second skeleton, mismatched
++ * bind matrices, transparency - leaves the model exactly as it was and says why.
++ */
++
++export interface MergeReport {
++  merged: boolean;
++  reason: string;
++  meshesBefore: number;
++  meshesAfter: number;
++  triangles: number;
++  /** Largest difference found between the duplicated skins' bind matrices. */
++  bindDelta?: number;
++}
++
++const KEEP = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'] as const;
++
++function normalizeAttributes(geometry: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry | null {
++  const out = geometry.clone();
++  for (const name of Object.keys(out.attributes)) {
++    if (!(KEEP as readonly string[]).includes(name)) out.deleteAttribute(name);
++  }
++  if (!out.getAttribute('position')) return null;
++  if (!out.getAttribute('normal')) out.computeVertexNormals();
++  const count = out.getAttribute('position').count;
++  if (!out.getAttribute('uv')) {
++    out.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
++  }
++  if (!out.getAttribute('skinIndex') || !out.getAttribute('skinWeight')) return null;
++
++  // Flat material colour, optionally modulated by the model's own vertex colours
++  // where it already had them.
++  const existing = out.getAttribute('color');
++  const colors = new Float32Array(count * 3);
++  for (let i = 0; i < count; i++) {
++    const r = existing ? existing.getX(i) : 1;
++    const g = existing ? existing.getY(i) : 1;
++    const b = existing ? existing.getZ(i) : 1;
++    colors[i * 3] = r * color.r;
++    colors[i * 3 + 1] = g * color.g;
++    colors[i * 3 + 2] = b * color.b;
++  }
++  out.setAttribute('color', new THREE.BufferAttribute(colors, 3));
++  return out;
++}
++
++export function mergeSkinnedBody(root: THREE.Object3D): MergeReport {
++  const meshes: THREE.SkinnedMesh[] = [];
++  root.traverse((o) => {
++    const m = o as THREE.SkinnedMesh;
++    if (m.isSkinnedMesh) meshes.push(m);
++  });
++  const before = meshes.length;
++  const fail = (reason: string): MergeReport => ({ merged: false, reason, meshesBefore: before, meshesAfter: before, triangles: 0 });
++
++  if (meshes.length < 2) return fail('single-mesh');
++
++  // glTF gives each skin its own Skeleton object even when they are copies of the
++  // same armature, so identity is the wrong test: what has to match is the bone
++  // list in order (the skin indices point into it) and the inverse bind matrices
++  // (the pose the skin was bound in).
++  const skeleton = meshes[0].skeleton;
++  const bind = meshes[0].bindMatrix;
++  // Some rigs duplicate the skin per primitive and the copies differ in the last
++  // digits (up to 6.6e-5 in a matrix element, well under a tenth of a millimetre on
++  // a 1.8 m body). Anything beyond that is a genuinely different bind pose and is
++  // refused.
++  const BIND_TOLERANCE = 1e-3;
++  let bindDelta = 0;
++  const sameSkeleton = (a: THREE.Skeleton, b: THREE.Skeleton): boolean => {
++    if (a.bones.length !== b.bones.length) return false;
++    for (let i = 0; i < a.bones.length; i++) if (a.bones[i] !== b.bones[i]) return false;
++    if (a.boneInverses.length !== b.boneInverses.length) return false;
++    for (let i = 0; i < a.boneInverses.length; i++) {
++      const ea = a.boneInverses[i].elements;
++      const eb = b.boneInverses[i].elements;
++      for (let k = 0; k < 16; k++) {
++        const d = Math.abs(ea[k] - eb[k]);
++        if (d > bindDelta) bindDelta = d;
++        if (d > BIND_TOLERANCE) return false;
++      }
++    }
++    return true;
++  };
++  for (const m of meshes) {
++    if (!sameSkeleton(m.skeleton, skeleton)) return fail('multiple-skeletons');
++    if (!m.bindMatrix.equals(bind)) return fail('bind-matrix-mismatch');
++    const mats = Array.isArray(m.material) ? m.material : [m.material];
++    for (const mat of mats) {
++      const std = mat as THREE.MeshStandardMaterial;
++      if (std.map || std.normalMap || std.alphaMap) return fail('textured-material');
++      if (std.transparent) return fail('transparent-material');
++    }
++  }
++
++  const geometries: THREE.BufferGeometry[] = [];
++  let roughness = 0;
++  let metalness = 0;
++  let matCount = 0;
++  for (const m of meshes) {
++    const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
++    const normalized = normalizeAttributes(m.geometry, mat.color ?? new THREE.Color(1, 1, 1));
++    if (!normalized) return fail('missing-skin-attributes');
++    geometries.push(normalized);
++    roughness += mat.roughness ?? 0.8;
++    metalness += mat.metalness ?? 0;
++    matCount++;
++  }
++
++  const mergedGeometry = mergeGeometries(geometries, false);
++  for (const g of geometries) g.dispose();
++  if (!mergedGeometry) return fail('merge-failed');
++  mergedGeometry.computeBoundingSphere();
++  mergedGeometry.computeBoundingBox();
++
++  const source = meshes[0];
++  const material = new THREE.MeshStandardMaterial({
++    name: 'merged-body',
++    vertexColors: true,
++    roughness: roughness / Math.max(1, matCount),
++    metalness: metalness / Math.max(1, matCount),
++  });
++
++  const merged = new THREE.SkinnedMesh(mergedGeometry, material);
++  merged.name = `${source.name}-merged`;
++  merged.castShadow = source.castShadow;
++  merged.receiveShadow = source.receiveShadow;
++  merged.frustumCulled = source.frustumCulled;
++  merged.bind(skeleton, bind);
++
++  const parent = source.parent ?? root;
++  parent.add(merged);
++  for (const m of meshes) m.parent?.remove(m);
++  for (const m of meshes) m.geometry.dispose();
++
++  const triangles = mergedGeometry.getAttribute('position').count / 3;
++  return { merged: true, reason: 'ok', meshesBefore: before, meshesAfter: 1, triangles, bindDelta };
++}
