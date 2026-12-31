@@ -1,0 +1,50 @@
+name: source-sync
+
+# Applies the live-build patch files that sit at the root of the source-record
+# branch, then commits the patched tree to the live-source branch. That branch
+# is what main is brought up to, so a fresh clone of main rebuilds the bundle
+# that is actually deployed.
+
+on:
+  push:
+    branches: [source-record]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patch files
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no .patch file at the root of this branch" >&2
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            echo "applying $f"
+            git apply --whitespace=nowarn "$f"
+          done
+
+      - name: Commit the patched tree to live-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "KTA source sync"
+          git config user.email "source-sync@users.noreply.github.com"
+          shopt -s nullglob
+          for f in *.patch; do rm -f "$f"; done
+          rm -rf .github/workflows/apply-live-patches.yml .github/workflows/source-sync.yml
+          git add -A
+          git commit -m "Source: apply the live build patch"
+          git push --force origin HEAD:refs/heads/live-source
