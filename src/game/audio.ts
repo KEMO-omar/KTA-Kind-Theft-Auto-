@@ -65,6 +65,14 @@ class SoundEngine {
     return this.muted;
   }
 
+  /**
+   * The swell's voices, so a stop cue can take them off the air.
+   *
+   * Each swell is six short oscillators that end themselves; this list exists
+   * for the film that asks for the music to stop before they do.
+   */
+  private introVoices: OscillatorNode[] = [];
+
   public playIntroTheme() {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
@@ -88,7 +96,25 @@ class SoundEngine {
       gain.connect(this.masterGain!);
       osc.start(now + idx * 0.12);
       osc.stop(now + 3.3);
+      this.introVoices.push(osc);
+      osc.addEventListener('ended', () => {
+        const at = this.introVoices.indexOf(osc);
+        if (at >= 0) this.introVoices.splice(at, 1);
+      });
     });
+  }
+
+  /** Stop the swell now. A film's stop cue, and the end of every film. */
+  public stopIntroTheme() {
+    const voices = this.introVoices;
+    this.introVoices = [];
+    for (const osc of voices) {
+      try {
+        osc.stop();
+      } catch {
+        // Already stopped: an oscillator that ended on its own is not an error.
+      }
+    }
   }
 
   public updateEngine(inVehicle: boolean, speedRatio: number, isBike = false) {

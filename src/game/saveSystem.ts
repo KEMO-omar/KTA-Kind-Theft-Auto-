@@ -2,6 +2,15 @@ import { CharacterId, SavedGameState } from '../types/game';
 
 const SAVE_STORAGE_KEY = 'kta_cairo_bay_save_v1';
 
+/**
+ * The opening film, as this device remembers it.
+ *
+ * Beside the save, not in it: the save is progress, and this is "he has already
+ * watched the opening". Clearing progress must not put the film back in front of
+ * him on the next launch.
+ */
+const OPENING_FILM_STORAGE_KEY = 'kta_opening_film_seen_v1';
+
 export function calculateLevel(respect: number): number {
   return Math.max(1, 1 + Math.floor(respect / 300));
 }
@@ -68,6 +77,26 @@ export function writeGameSave(state: SavedGameState): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Whether this device has already played the opening film with this id. */
+export function openingFilmSeen(filmId: string): boolean {
+  try {
+    return window.localStorage.getItem(OPENING_FILM_STORAGE_KEY) === filmId;
+  } catch {
+    // Storage refused: play it. A film seen twice is a smaller fault than a
+    // game that never shows its opening.
+    return false;
+  }
+}
+
+/** Remember that the opening film has been played, watched or skipped. */
+export function markOpeningFilmSeen(filmId: string): void {
+  try {
+    window.localStorage.setItem(OPENING_FILM_STORAGE_KEY, filmId);
+  } catch {
+    // ignore storage errors in restricted iframes
   }
 }
 

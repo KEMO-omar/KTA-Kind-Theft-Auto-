@@ -1,0 +1,162 @@
+{
+  "id": "opening-boot",
+  "missionId": "opening",
+  "title": {
+    "en": "Before the Café Closes",
+    "ar": "قبل ما الكافيه يقفل"
+  },
+  "shots": [
+    {
+      "kind": "fly",
+      "id": "sea-and-shore",
+      "start": 0,
+      "duration": 6.0,
+      "from": {
+        "x": 235,
+        "y": 14,
+        "z": 40
+      },
+      "to": {
+        "x": 235,
+        "y": 9,
+        "z": -30
+      },
+      "lookFrom": {
+        "x": 225,
+        "y": 2.5,
+        "z": -60
+      },
+      "lookTo": {
+        "x": 280,
+        "y": 4.5,
+        "z": -110
+      },
+      "fov": 46
+    },
+    {
+      "kind": "move",
+      "id": "street-in",
+      "start": 6.0,
+      "duration": 5.5,
+      "keys": [
+        {
+          "pos": {
+            "x": -247,
+            "y": 5.5,
+            "z": -2.0
+          },
+          "look": {
+            "x": -230,
+            "y": 2.6,
+            "z": -17.0
+          },
+          "fov": 44,
+          "t": 0,
+          "ease": "inOut"
+        },
+        {
+          "pos": {
+            "x": -238,
+            "y": 3.2,
+            "z": -4.0
+          },
+          "look": {
+            "x": -230,
+            "y": 2.6,
+            "z": -17.0
+          },
+          "fov": 44,
+          "t": 1
+        }
+      ]
+    },
+    {
+      "kind": "move",
+      "id": "cafe-front",
+      "start": 11.5,
+      "duration": 5.5,
+      "keys": [
+        {
+          "pos": {
+            "x": -230,
+            "y": 2.8,
+            "z": -1.8
+          },
+          "look": {
+            "x": -230,
+            "y": 2.5,
+            "z": -15.6
+          },
+          "fov": 55,
+          "t": 0,
+          "ease": "inOut"
+        },
+        {
+          "pos": {
+            "x": -230,
+            "y": 2.5,
+            "z": -3.2
+          },
+          "look": {
+            "x": -230,
+            "y": 2.45,
+            "z": -15.6
+          },
+          "fov": 55,
+          "t": 1
+        }
+      ]
+    },
+    {
+      "kind": "hold",
+      "id": "the-light",
+      "start": 17.0,
+      "duration": 4.0,
+      "pos": {
+        "x": -230.4,
+        "y": 2.0,
+        "z": -12.0
+      },
+      "look": {
+        "x": -230,
+        "y": 2.5,
+        "z": -15.6
+      },
+      "fov": 40
+    },
+    {
+      "kind": "hold",
+      "id": "title-beat",
+      "start": 21.0,
+      "duration": 6.0,
+      "pos": {
+        "x": -226.6,
+        "y": 3.0,
+        "z": -7.0
+      },
+      "look": {
+        "x": -231.0,
+        "y": 1.8,
+        "z": -15.0
+      },
+      "fov": 50
+    }
+  ],
+  "music": [
+    {
+      "at": 0,
+      "kind": "swell"
+    },
+    {
+      "at": 21.0,
+      "kind": "swell"
+    }
+  ],
+  "tail": 1.5,
+  "events": [
+    {
+      "at": 21.0,
+      "name": "title"
+    }
+  ]
+}

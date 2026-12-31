@@ -89,6 +89,10 @@ export function App() {
         (window as unknown as { __ktaTeleport: (x: number, z: number, y?: number) => unknown }).__ktaTeleport =
           (x, z, y) => engine.debugTeleport(x, z, y);
         (window as unknown as { __ktaVehicleAnim: () => unknown }).__ktaVehicleAnim = () => engine.debugVehicleAnimation();
+        // A still frame of an exact second of a running film: the renderer here
+        // is slow enough that the film runs on behind a screenshot.
+        (window as unknown as { __ktaFilmSeek: (t: number) => unknown }).__ktaFilmSeek = (t) => engine.debugFilmSeek(t);
+        (window as unknown as { __ktaFilmRelease: () => unknown }).__ktaFilmRelease = () => engine.debugFilmRelease();
       }
     }
 
@@ -114,7 +118,14 @@ export function App() {
       const next = engineRef.current?.buildProgress();
       if (!next) return;
       setBuild(next);
-      if (next.phase === 'ready' || next.phase === 'failed') setBuilding(false);
+      if (next.phase === 'ready' || next.phase === 'failed') {
+        setBuilding(false);
+        // [cinema] The cover comes down and the opening film starts in the same
+        // commit, so the first thing the player sees is the film's first frame.
+        // It is a no-op when there is no film for this run, or when it has
+        // already been seen: the game then opens exactly as it did before.
+        if (next.phase === 'ready') engineRef.current?.playOpeningFilm();
+      }
     };
     tick();
     const id = window.setInterval(tick, 120);

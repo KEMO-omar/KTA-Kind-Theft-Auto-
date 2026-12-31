@@ -34,6 +34,20 @@ export interface CinemaView {
   /** Film seconds played, and how long the film runs. Shown in the debug frame. */
   elapsed: number;
   duration: number;
+  /**
+   * Whether the film wants its title card drawn now.
+   *
+   * The card at the top of a film is the overlay's own; this is the film asking
+   * for one on a named beat (`events: [{ at, name: 'title' }]` in a scene file),
+   * which is how the opening film ends. Once asked for, it stays up.
+   */
+  titleCard: boolean;
+  /**
+   * True for the opening film: the one that plays before the game, not in front
+   * of a mission. It is drawn differently - no "before the mission" card at the
+   * top - and it is the only film whose title is its last beat.
+   */
+  opening: boolean;
 }
 
 let current: CinemaView | null = null;

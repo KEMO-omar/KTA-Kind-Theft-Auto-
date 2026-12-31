@@ -201,7 +201,44 @@ text at reading speed instead of stalling. Never put a take number in a scene
 file unless the recording is confirmed — a wrong number plays someone else's
 sentence.
 
-## 7. Check it before you play it
+## 7. The opening film
+
+One film is not in front of a mission: the one that plays once, after the
+character is picked and before the player is let into the world. It is a scene
+file like any other, in the same folder, in the same format, played by the same
+runner and drawn by the same overlay.
+
+Three things are different:
+
+1. **It is found by id, not by mission.** `OPENING_FILM_ID` in
+   `src/data/films/opening.ts` names the scene (`id` in the file, not the file
+   name). A replacement scene has a new id, so a replacement is one line there.
+   `missionId` stays `opening`, which is not a mission the engine can start: it
+   is only the registry's key, and no mission can inherit the film.
+2. **It plays once.** Not on a resume from a save, and not again on a later
+   launch: the device remembers that it has been seen (watched or skipped). The
+   rule is the runner's own `FILM_ON_RESUME` decision applied one level up.
+3. **Its cast is the game's own characters on screen.** The player's body is
+   normally hidden for a film; here, a cast entry naming the character the player
+   picked puts *him* in the shot, with his own model, standing where the scene
+   puts him. Every other body the cast names is parsed and compiled behind the
+   loading cover before the film's first frame, so nothing pops from a box into a
+   person on the opening frame of the game.
+
+The title card: a mission film's name is drawn over its first shot automatically.
+The opening film has no such card. If it wants a title, it names a `title` beat
+in `events`, and the card (the game's logo and the scene's `title`) is drawn from
+that second to the end of the film:
+
+```json
+"events": [{ "at": 21, "name": "title" }]
+```
+
+If the film is missing, or the scene file is wrong, or it throws on the way in,
+the game opens exactly as it did before films existed: character select, then
+the world. There is no state where the player waits on a film that is not coming.
+
+## 8. Check it before you play it
 
 ```
 npm run cinema:check

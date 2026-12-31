@@ -15,8 +15,12 @@ import {
  * over the paused game and takes every pointer event, so nothing underneath is
  * reachable with a thumb either.
  *
- * It draws no skip control unless the film says one may be drawn: whether a film
- * can be skipped is Kareem's decision and is still open.
+ * It draws no skip control unless the film says one may be drawn.
+ *
+ * Two kinds of film come through here. A mission film opens with its own name
+ * over the first shot. The opening film is not "before the mission" and has no
+ * mission to announce, so it gets no card at the top: its title is the last beat
+ * of the film, drawn when the film asks for it, over the game's own logo.
  */
 
 const UI_TEXT = {
@@ -37,8 +41,10 @@ export function CinematicOverlay({ language }: CinematicOverlayProps) {
 function FilmFrame({ view, language }: { view: CinemaView; language: Language }) {
   const text = UI_TEXT[language];
   const title = language === 'ar' ? view.title.ar : view.title.en;
+  const isOpening = view.opening;
   // The title card belongs to the opening of the film and gets out of the way.
-  const showTitle = view.elapsed < 3.2;
+  // The opening film has its own card at the end instead.
+  const showTitle = !isOpening && view.elapsed < 3.2;
   const bar = 'absolute inset-x-0 bg-black';
 
   return (
@@ -49,6 +55,32 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
 
       {/* Nothing underneath is reachable while the film runs. */}
       <div className="absolute inset-0" data-cinematic-blocker />
+
+      {/* The opening film's title, on the beat the film names. The logo is the
+          game's own file, the same one the intro screen draws. It sits on its own
+          ground: the last shot holds a lit shopfront, and a mark laid straight
+          over a bright sign reads as neither. */}
+      {isOpening && view.titleCard && (
+        <>
+          <div
+            className="absolute inset-x-0 bottom-0 h-[88%] bg-gradient-to-t from-black/92 via-black/70 to-transparent pointer-events-none"
+            data-opening-scrim
+          />
+          <div
+            className="absolute inset-x-0 bottom-[13vh] flex flex-col items-center gap-3 px-6 text-center pointer-events-none"
+            data-opening-title
+          >
+            <img
+              src={`${import.meta.env.BASE_URL}logo.png`}
+              alt=""
+              className="h-24 sm:h-28 md:h-32 w-auto drop-shadow-[0_8px_28px_rgba(0,0,0,0.9)]"
+            />
+            <div className="text-2xl sm:text-3xl md:text-4xl font-bold text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
+              {title}
+            </div>
+          </div>
+        </>
+      )}
 
       {showTitle && (
         <div className="absolute inset-x-0 top-[12vh] flex justify-center pointer-events-none">
