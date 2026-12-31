@@ -6,10 +6,13 @@ import { GameHud } from './components/GameHud';
 import { PauseMenu } from './components/PauseMenu';
 import { CheatModal } from './components/CheatModal';
 import { DialogueOverlay } from './components/DialogueOverlay';
+import { GamePhone } from './components/GamePhone';
 import { CinematicOverlay } from './components/CinematicOverlay';
 import { LoadingScreen } from './components/LoadingScreen';
 import { RotateOverlay } from './components/RotateOverlay';
 import { KtaGameEngine, type BuildProgress } from './game/engine';
+import { discardDialogue } from './dialogue/bridge';
+import { phoneSnapshot, phoneState, resetPhone, restorePhone } from './phone/messages';
 import { clearGameSave, loadGameSave, writeGameSave } from './game/saveSystem';
 
 /**
@@ -73,12 +76,17 @@ export function App() {
         });
       },
       onAutoSave: (state) => {
-        if (writeGameSave(state)) {
-          setSavedGame(state);
+        // The phone is part of the save, written from wherever it stands now.
+        const withPhone = { ...state, phone: phoneSnapshot() };
+        if (writeGameSave(withPhone)) {
+          setSavedGame(withPhone);
         }
       },
     });
     engineRef.current = engine;
+    // A save carries the phone with it: continuing or loading puts the threads
+    // back exactly as they were read. A new run starts with an empty one.
+    restorePhone(initialSave?.phone ?? null);
     if (new URLSearchParams(location.search).has('debug')) {
       (window as unknown as { __kta: KtaGameEngine }).__kta = engine;
       // A dev build also gets a teleport, so a route can be walked from a
@@ -93,6 +101,11 @@ export function App() {
         // is slow enough that the film runs on behind a screenshot.
         (window as unknown as { __ktaFilmSeek: (t: number) => unknown }).__ktaFilmSeek = (t) => engine.debugFilmSeek(t);
         (window as unknown as { __ktaFilmRelease: () => unknown }).__ktaFilmRelease = () => engine.debugFilmRelease();
+        // A mission by id, and the phone's own state, so a headless run can
+        // check what arrived instead of trusting a screenshot.
+        (window as unknown as { __ktaStartMission: (id: string) => unknown }).__ktaStartMission = (id) =>
+          engine.debugStartMission(id);
+        (window as unknown as { __ktaPhone: () => unknown }).__ktaPhone = () => phoneState();
       }
     }
 
@@ -100,6 +113,11 @@ export function App() {
       engine.dispose();
       engineRef.current = null;
       setBuilding(false);
+      // The view is going away (restart, character change): a scene left open
+      // would be waiting for a mission that no longer exists, and the phone's
+      // threads belong to the run that just ended.
+      discardDialogue();
+      resetPhone();
     };
     // Intentionally keyed only on character/sessionSeed so language toggles do not tear down WebGL
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -163,7 +181,7 @@ export function App() {
 
   const handleChangeCharacter = () => {
     if (engineRef.current) {
-      const state = engineRef.current.exportSaveState();
+      const state = { ...engineRef.current.exportSaveState(), phone: phoneSnapshot() };
       if (writeGameSave(state)) {
         setSavedGame(state);
       }
@@ -201,7 +219,7 @@ export function App() {
 
   const handleSaveNow = (): boolean => {
     if (!engineRef.current) return false;
-    const state = engineRef.current.exportSaveState();
+    const state = { ...engineRef.current.exportSaveState(), phone: phoneSnapshot() };
     const ok = writeGameSave(state);
     if (ok) setSavedGame(state);
     return ok;
@@ -212,12 +230,14 @@ export function App() {
     if (!latest || !engineRef.current) return false;
     setSavedGame(latest);
     engineRef.current.applySaveState(latest, true);
+    restorePhone(latest.phone ?? null);
     return true;
   };
 
   const handleClearSave = () => {
     clearGameSave();
     setSavedGame(null);
+    resetPhone();
   };
 
   if (!activeCharacter) {
@@ -231,6 +251,7 @@ export function App() {
         onStartGame={(char) => {
           pendingInitialSaveRef.current = null;
           setPaused(false);
+          resetPhone();
           setActiveCharacter(char ?? CHARACTERS[0]);
         }}
         onContinueSave={handleContinueSaved}
@@ -275,6 +296,13 @@ export function App() {
       {building && <LoadingScreen progress={build} language={language} />}
 
       {!HUD_HIDDEN && <DialogueOverlay language={language} />}
+
+      {/* Kimo's phone: the messages, and the threads they land in. */}
+      <GamePhone
+        language={language}
+        mission={hud?.activeMission ?? null}
+        cinematic={Boolean(hud?.cinematic)}
+      />
 
       {/* The film in front of a mission: bars, the line, and the control lock. */}
       <CinematicOverlay language={language} />

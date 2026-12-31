@@ -30,6 +30,7 @@ import { CharacterProfile, HudSnapshot, Language, WeaponId } from '../types/game
 import { STRINGS } from '../data/i18n';
 import { MinimapCanvas } from './MinimapCanvas';
 import { TouchControls } from './TouchControls';
+import { PhoneButton } from './GamePhone';
 import { soundEngine } from '../game/audio';
 import { detectControlScheme, setControlScheme } from '../game/device';
 
@@ -243,8 +244,13 @@ export const GameHud: React.FC<GameHudProps> = ({
           }}
         />
       )}
-      {/* Top Row: Left Utility + Radar | Right Stats */}
-      <div className="flex items-start justify-between gap-2.5">
+      {/* Top Row: Left Utility + Radar | Right Stats.
+          Above the reticle layer on purpose: a target's name chip is drawn at
+          the target's own screen position, and a target high on the screen used
+          to put it on top of the mission card, where the two ran into each
+          other and neither could be read. The card wins, the marker label does
+          not draw through it. */}
+      <div data-hud-top-row="1" className="relative z-10 flex items-start justify-between gap-2.5">
         <div className="flex flex-col gap-2 pointer-events-none max-w-[62vw] sm:max-w-md">
           {/* Well-spaced Top Utility Controls */}
           {/* One row, two buttons. Everything that used to sit permanently in
@@ -357,7 +363,8 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="flex flex-col gap-1.5 min-w-0">
               {hud.activeMission && (
                 <div
-                  className={`p-2.5 rounded-lg bg-neutral-950/92 border text-white max-w-[196px] min-[700px]:max-w-[235px] ${
+                  data-mission-card="1"
+                  className={`p-2.5 rounded-lg bg-neutral-950 border text-white max-w-[196px] min-[700px]:max-w-[235px] ${
                     hud.activeMission.isStory
                       ? 'border-pink-400/60'
                       : hud.activeMission.isCoop
@@ -635,7 +642,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Precision Aiming Crosshair Reticle (On Foot, Tank & Helicopter) */}
       {(!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli') && !hud.isWasted && (
-        <div className="pointer-events-none fixed inset-0 z-0">
+        <div data-aim-layer="1" className="pointer-events-none fixed inset-0 z-0">
           <div
             className="absolute -translate-x-1/2 -translate-y-1/2"
             style={{
@@ -753,6 +760,16 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
 
           {!showTouch && weaponSwitcher(false)}
+        </div>
+
+        {/*
+          The phone, where the dialogue box used to sit: one small control at
+          the bottom of the screen, under everything else and between the two
+          thumbs. It is not a new row in the HUD - the box that used to take
+          this band is gone, and the messages it showed live on the phone now.
+        */}
+        <div className="pointer-events-none flex justify-center pb-[max(0px,env(safe-area-inset-bottom))]">
+          <PhoneButton language={language} />
         </div>
       </div>
 

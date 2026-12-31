@@ -461,7 +461,7 @@ class SoundEngine {
     }
   }
 
-  public playAction(kind: 'pickup' | 'mission' | 'crash' | 'repair' | 'door') {
+  public playAction(kind: 'pickup' | 'mission' | 'crash' | 'repair' | 'door' | 'message') {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
     const now = ctx.currentTime;
@@ -480,6 +480,11 @@ class SoundEngine {
       this.triggerSnare(ctx, this.masterGain, now, 0.08);
     } else if (kind === 'door') {
       this.triggerPluck(ctx, this.masterGain, now, 190, 'triangle', 0.08, 0.07, 700);
+    } else if (kind === 'message') {
+      // Two short notes, the second a step up: a phone on a table, not a chime
+      // over the game. Quiet enough to hear while driving.
+      this.triggerPluck(ctx, this.masterGain, now, 987.77, 'sine', 0.09, 0.07, 2200);
+      this.triggerPluck(ctx, this.masterGain, now + 0.11, 1318.51, 'sine', 0.075, 0.09, 2400);
     }
   }
 }

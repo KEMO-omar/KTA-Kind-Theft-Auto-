@@ -58,6 +58,12 @@ export function loadGameSave(): SavedGameState | null {
       playerX: typeof parsed.playerX === 'number' ? parsed.playerX : -28,
       playerZ: typeof parsed.playerZ === 'number' ? parsed.playerZ : -48,
       activeMissionId: typeof parsed.activeMissionId === 'string' ? parsed.activeMissionId : null,
+      // The phone travels with the save: a player who reloads mid-mission gets
+      // his threads back, read state and all.
+      phone:
+        parsed.phone && Array.isArray(parsed.phone.threads) && Array.isArray(parsed.phone.messages)
+          ? parsed.phone
+          : undefined,
       stats: {
         missionsDone: parsed.stats?.missionsDone ?? 0,
         carsDriven: parsed.stats?.carsDriven ?? 0,

@@ -187,6 +187,7 @@ import {
   type CampaignWitnessState,
 } from '../data/campaignMission';
 import {
+  MISSION_PREREQUISITE,
   dialogueForMission,
   missionIsUnlocked,
   registerDialogueScript,
@@ -200,6 +201,7 @@ import {
   openDialogue,
   type DialogueResult,
 } from '../dialogue/bridge';
+import { deliverMissionOrder } from '../phone/messages';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
@@ -5685,6 +5687,23 @@ export class KtaGameEngine {
   }
 
   /**
+   * Dev only: start a mission by id, for a frame test.
+   *
+   * A headless run cannot walk to a mission ring and press interact, and the
+   * film in front of a mission would eat the frames. This skips both and is
+   * reachable only behind `import.meta.env.DEV`, so it is not in the shipped
+   * bundle.
+   */
+  public debugStartMission(id: string): boolean {
+    if (!this.city) return false;
+    const needed = MISSION_PREREQUISITE[id];
+    if (needed && !this.completedMissionIds.includes(needed)) this.completedMissionIds.push(needed);
+    this.filmBypass = id;
+    this.startMission(id);
+    return true;
+  }
+
+  /**
    * Dev-only: what the vehicle body under the player is doing right now.
    * Also reachable behind `import.meta.env.DEV` in App.tsx, next to the
    * teleport, so a headless run can read the wheels instead of trusting a
@@ -5876,7 +5895,7 @@ export class KtaGameEngine {
       this.activeMission.total = 1;
       this.activeMission.timeLeft = fight.hold.seconds;
       const banner = fight.startBanner;
-      if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+      if (banner) this.sendMissionLine(banner);
       this.emitHud();
       return;
     }
@@ -5889,7 +5908,7 @@ export class KtaGameEngine {
       this.activeMission.total = 1;
       this.activeMission.timeLeft = fight.timeLimit ?? 0;
       const banner = fight.startBanner;
-      if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+      if (banner) this.sendMissionLine(banner);
       this.emitHud();
       return;
     }
@@ -5914,7 +5933,7 @@ export class KtaGameEngine {
     this.activeMission.total = fight.hostiles.count;
     this.activeMission.timeLeft = fight.timeLimit ?? 0;
     const banner = fight.startBanner;
-    if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+    if (banner) this.sendMissionLine(banner);
     this.emitHud();
   }
 
@@ -5980,7 +5999,7 @@ export class KtaGameEngine {
     }
 
     const banner = fight.startBanner;
-    if (banner) this.showBanner(this.language === 'ar' ? banner.ar : banner.en, 'alert', 3);
+    if (banner) this.sendMissionLine(banner);
     this.emitHud();
   }
 
@@ -6155,6 +6174,10 @@ export class KtaGameEngine {
   /** [dialogue-hook] The player is done reading: run the fight the choices chose. */
   private finishMissionDialogue(result: DialogueResult) {
     this.setScenePaused(false);
+    // The scene is over and the world runs again: write what it said. A paused
+    // world does not tick, so the mission clock's autosave cannot reach the
+    // lines that arrived while it was held still.
+    this.triggerAutoSave();
     const mission = this.dialogueMission;
     this.dialogueMission = null;
     if (!this.activeMission) return;
@@ -6861,6 +6884,45 @@ export class KtaGameEngine {
     this.clearMissionState();
     this.showBanner(reason, 'alert', 3.5);
     this.emitHud();
+  }
+
+  /**
+   * The mission's order, as a message on Kimo's phone.
+   *
+   * A mission says what it wants once, and says it again when it moves to its
+   * next stage; that is the same text the HUD card shows, sent by the mission
+   * itself rather than by a character. Keyed on the text, so the many HUD
+   * emits a mission causes while it runs do not turn into a stream of
+   * identical messages.
+   */
+  private phoneOrderKey = '';
+
+  private sendMissionOrderToPhone() {
+    const mission = this.activeMission;
+    if (!mission) {
+      this.phoneOrderKey = '';
+      return;
+    }
+    const key = `${mission.id}:${mission.objective.ar}`;
+    if (key === this.phoneOrderKey) return;
+    this.phoneOrderKey = key;
+    deliverMissionOrder({
+      missionId: mission.id,
+      title: mission.title,
+      text: mission.objective,
+    });
+  }
+
+  /**
+   * A line the mission says, sent to the phone instead of the centre of the
+   * screen. Mission 8's "three men, and they know the café" is part of the
+   * mission, not a notice about the world, and the play area stays clear for
+   * everything that belongs to the story.
+   */
+  private sendMissionLine(text: { ar: string; en: string }) {
+    const mission = this.activeMission;
+    if (!mission) return;
+    deliverMissionOrder({ missionId: mission.id, title: mission.title, text });
   }
 
   private showBanner(text: string, tone: NonNullable<HudSnapshot['bannerMessage']>['tone'], sec = 3) {
@@ -9597,6 +9659,7 @@ export class KtaGameEngine {
     // The world is built in slices now, so a HUD emit can arrive before the
     // city exists. Nothing to show yet; buildWorld emits when it is done.
     if (!this.city) return;
+    this.sendMissionOrderToPhone();
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
 

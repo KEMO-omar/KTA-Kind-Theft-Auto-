@@ -1,3 +1,5 @@
+import type { PhoneSnapshot } from '../phone/messages';
+
 export type Language = 'ar' | 'en';
 
 export type TimeOfDay = 'sunset' | 'day' | 'night';
@@ -232,5 +234,7 @@ export interface SavedGameState {
   activeMissionTimeLeft?: number;
   /** Checkpoints already reached, which is what the progress counts. */
   activeMissionCheckpointsDone?: number;
+  /** The phone: its threads and the messages in them, so a reload keeps them. */
+  phone?: PhoneSnapshot;
   savedAt: number;
 }
