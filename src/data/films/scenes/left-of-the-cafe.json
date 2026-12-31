@@ -1,0 +1,300 @@
+{
+  "id": "left-of-the-cafe-open",
+  "missionId": "left-of-the-cafe",
+  "title": {
+    "en": "What’s Left of the Café",
+    "ar": "اللي فضل من الكافيه"
+  },
+  "cast": [
+    {
+      "key": "abqarino",
+      "x": 76,
+      "z": -23.8,
+      "yaw": 3.141592653589793
+    }
+  ],
+  "shots": [
+    {
+      "kind": "move",
+      "id": "cafe-sign-push",
+      "start": 0,
+      "duration": 4.0,
+      "keys": [
+        {
+          "pos": {
+            "x": 78.6,
+            "y": 2.05,
+            "z": -18.4
+          },
+          "look": {
+            "x": 76.2,
+            "y": 2.35,
+            "z": -26.0
+          },
+          "fov": 44,
+          "t": 0,
+          "ease": "inOut"
+        },
+        {
+          "pos": {
+            "x": 78.1,
+            "y": 1.95,
+            "z": -19.4
+          },
+          "look": {
+            "x": 76.1,
+            "y": 2.2,
+            "z": -26.0
+          },
+          "fov": 43,
+          "t": 0.55
+        },
+        {
+          "pos": {
+            "x": 77.4,
+            "y": 1.85,
+            "z": -20.6
+          },
+          "look": {
+            "x": 76.05,
+            "y": 1.95,
+            "z": -26.0
+          },
+          "fov": 42,
+          "t": 1
+        }
+      ]
+    },
+    {
+      "kind": "move",
+      "id": "kimo-at-the-door",
+      "start": 4.0,
+      "duration": 3.0,
+      "keys": [
+        {
+          "pos": {
+            "x": 77.2,
+            "y": 1.9,
+            "z": -20.2
+          },
+          "look": {
+            "x": 76.0,
+            "y": 1.6,
+            "z": -26.0
+          },
+          "fov": 46,
+          "t": 0,
+          "ease": "inOut"
+        },
+        {
+          "pos": {
+            "x": 76.7,
+            "y": 1.8,
+            "z": -21.6
+          },
+          "look": {
+            "x": 76.0,
+            "y": 1.6,
+            "z": -26.0
+          },
+          "fov": 46,
+          "t": 1
+        }
+      ]
+    },
+    {
+      "kind": "face",
+      "id": "abqarino-face",
+      "start": 7.0,
+      "duration": 6.0,
+      "subject": "abqarino",
+      "angle": 2.9216,
+      "dist": 2.15,
+      "height": 1.7,
+      "drift": 0.16,
+      "fov": 36
+    },
+    {
+      "kind": "overShoulder",
+      "id": "over-kimo",
+      "start": 13.0,
+      "duration": 8.0,
+      "near": "player",
+      "far": "abqarino",
+      "side": 1,
+      "back": 0.9,
+      "lateral": 0.6,
+      "fov": 44
+    },
+    {
+      "kind": "pullBack",
+      "id": "cafe-front",
+      "start": 21.0,
+      "duration": 8.5,
+      "subject": "abqarino",
+      "angle": 0.15,
+      "fromDist": 2.6,
+      "toDist": 8.5,
+      "fromHeight": 1.7,
+      "toHeight": 3.4,
+      "fov": 54
+    },
+    {
+      "kind": "pushIn",
+      "id": "abqarino-close",
+      "start": 29.5,
+      "duration": 6.5,
+      "subject": "abqarino",
+      "angle": 2.95,
+      "fromDist": 2.6,
+      "toDist": 1.7,
+      "fromHeight": 1.7,
+      "toHeight": 1.62,
+      "fov": 38
+    },
+    {
+      "kind": "hold",
+      "id": "door",
+      "start": 36.0,
+      "duration": 4.3,
+      "pos": {
+        "x": 79.2,
+        "y": 1.6,
+        "z": -20.2
+      },
+      "look": {
+        "x": 76.0,
+        "y": 1.5,
+        "z": -26.0
+      },
+      "fov": 50
+    }
+  ],
+  "lines": [
+    {
+      "at": 0.9,
+      "speaker": "abqarino",
+      "text": "كاميرات الشارع اتشالت.",
+      "voice": {
+        "character": "abqarino",
+        "line": 1
+      },
+      "hold": 2.91
+    },
+    {
+      "at": 4.06,
+      "speaker": "kimo",
+      "text": "كلها؟",
+      "voice": {
+        "character": "kimo",
+        "line": 6
+      },
+      "hold": 1.94
+    },
+    {
+      "at": 6.25,
+      "speaker": "abqarino",
+      "text": "اللي على الناصية واللي عند البوابة. فاضل واحد.",
+      "voice": {
+        "character": "abqarino",
+        "line": 2
+      },
+      "hold": 6.23
+    },
+    {
+      "at": 12.73,
+      "speaker": "kimo",
+      "text": "وأنا فاكر إنهم جم بالدرونات وبس.",
+      "voice": {
+        "character": "kimo",
+        "line": 7
+      },
+      "hold": 2.91
+    },
+    {
+      "at": 15.89,
+      "speaker": "abqarino",
+      "text": "اللي شال الكاميرات مش بيطير.",
+      "voice": {
+        "character": "abqarino",
+        "line": 3
+      },
+      "hold": 3.3
+    },
+    {
+      "at": 19.44,
+      "speaker": "kimo",
+      "text": "يعني في حد تاني عارف المكان.",
+      "voice": {
+        "character": "kimo",
+        "line": 8
+      },
+      "hold": 2.49
+    },
+    {
+      "at": 22.18,
+      "speaker": "abqarino",
+      "text": "في حد عارف المكان أحسن مننا.",
+      "voice": {
+        "character": "abqarino",
+        "line": 4
+      },
+      "hold": 3.15
+    },
+    {
+      "at": 25.58,
+      "speaker": "kimo",
+      "text": "أنا داخل آخد الموبايل من درج الكاشير وأطلع.",
+      "voice": {
+        "character": "kimo",
+        "line": 9
+      },
+      "hold": 3.33
+    },
+    {
+      "at": 29.16,
+      "speaker": "abqarino",
+      "text": "أنا معاك لحد الدرج. وبعد الدرج بنطلع سوا.",
+      "voice": {
+        "character": "abqarino",
+        "line": 5
+      },
+      "hold": 6.67
+    },
+    {
+      "at": 36.08,
+      "speaker": "kimo",
+      "text": "ماشي. الدرج وبعدها الشارع.",
+      "voice": {
+        "character": "kimo",
+        "line": 10
+      },
+      "hold": 4.14
+    }
+  ],
+  "music": [
+    {
+      "at": 0,
+      "kind": "swell"
+    }
+  ],
+  "events": [
+    {
+      "at": 4.0,
+      "name": "the-light-leaves-the-floor"
+    },
+    {
+      "at": 13.0,
+      "name": "over-kimo"
+    },
+    {
+      "at": 21.0,
+      "name": "the-cafe-front"
+    },
+    {
+      "at": 36.0,
+      "name": "the-door"
+    }
+  ],
+  "tail": 1.0
+}
