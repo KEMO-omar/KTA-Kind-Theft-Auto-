@@ -1,0 +1,769 @@
+diff --git a/src/components/GameHud.tsx b/src/components/GameHud.tsx
+index 62689ee..7b92cf2 100644
+--- a/src/components/GameHud.tsx
++++ b/src/components/GameHud.tsx
+@@ -1,4 +1,4 @@
+-import React, { useEffect, useState } from 'react';
++import React, { useEffect, useState, useSyncExternalStore } from 'react';
+ import {
+   Camera,
+   Car,
+@@ -31,6 +31,7 @@ import { STRINGS } from '../data/i18n';
+ import { MinimapCanvas } from './MinimapCanvas';
+ import { TouchControls } from './TouchControls';
+ import { PhoneButton } from './GamePhone';
++import { phoneState, subscribePhone } from '../phone/messages';
+ import { soundEngine } from '../game/audio';
+ import { detectControlScheme, setControlScheme } from '../game/device';
+ 
+@@ -92,6 +93,14 @@ export const GameHud: React.FC<GameHudProps> = ({
+   const [showTouch, setShowTouch] = useState(() => detectControlScheme() === 'touch');
+   const [showExtras, setShowExtras] = useState(false);
+ 
++  // The phone panel owns the right thumb while it is open, so the action pad
++  // fades out under it instead of sitting behind the panel.
++  const phoneOpen = useSyncExternalStore(
++    subscribePhone,
++    () => phoneState().open,
++    () => false,
++  );
++
+   // The two control sets are separate on purpose: whatever the HUD shows here
+   // is also what the engine's own hints say, so a hint and the control it
+   // points at can never disagree.
+@@ -361,100 +370,39 @@ export const GameHud: React.FC<GameHudProps> = ({
+               from 700px up, though: in portrait there is no width to give away. */}
+           <div className={`flex items-start gap-2.5${showTouch ? ' min-[700px]:pr-[184px]' : ''}`}>
+             <div className="flex flex-col gap-1.5 min-w-0">
+-              {hud.activeMission && (
++              {/* Nothing sits in the play area while he plays. The mission
++                  card that used to live here - title, objective, progress,
++                  timer - is what put «خلّص على التلاتة» in front of him in the
++                  middle of a fight, and Kareem asked for exactly that to stop:
++                  the mission's orders live on the phone now, and the screen he
++                  plays on is his. The one thing that stays is the alarm: a
++                  stealth mission that is about to ring has to be able to say
++                  so, and that is a warning about the world, not a notice about
++                  a mission. */}
++              {hud.alarm && hud.alarm.state !== 'calm' && (
+                 <div
+-                  data-mission-card="1"
+-                  className={`p-2.5 rounded-lg bg-neutral-950 border text-white max-w-[196px] min-[700px]:max-w-[235px] ${
+-                    hud.activeMission.isStory
+-                      ? 'border-pink-400/60'
+-                      : hud.activeMission.isCoop
+-                        ? 'border-cyan-400/65'
+-                        : 'border-amber-400/40'
+-                  }`}
++                  data-alarm={hud.alarm.state}
++                  className="p-2 rounded-lg bg-neutral-950/90 border border-white/15 text-white w-[152px]"
+                 >
+-                  <div className="flex items-center justify-between gap-2 mb-0.5">
+-                    <span
+-                      className={`font-display text-xs sm:text-sm font-bold truncate ${
+-                        hud.activeMission.isStory
+-                          ? 'text-pink-400'
+-                          : hud.activeMission.isCoop
+-                            ? 'text-cyan-300'
+-                            : 'text-amber-400'
+-                      }`}
+-                    >
+-                      {hud.activeMission.title[language]}
++                  <div className="flex items-center justify-between text-[10px] font-hud mb-0.5">
++                    <span className={hud.alarm.state === 'ringing' ? 'text-red-400' : 'text-amber-300'}>
++                      {hud.alarm.state === 'ringing'
++                        ? language === 'ar'
++                          ? 'الإنذار رن'
++                          : 'Alarm'
++                        : language === 'ar'
++                          ? 'الإنذار بيعد'
++                          : 'Alarm counting'}
+                     </span>
+-                    {hud.activeMission.timeLeft > 0 && (
+-                      <span className="font-hud text-xs font-bold tabular-nums text-rose-400 shrink-0">
+-                        {Math.ceil(hud.activeMission.timeLeft)}s
+-                      </span>
+-                    )}
+-                  </div>
+-                  <p className="text-[11px] sm:text-xs text-neutral-200 leading-snug mb-1 [overflow-wrap:anywhere]">
+-                    {hud.activeMission.objective[language]}
+-                  </p>
+-                  <div className="flex items-center justify-between text-[11px] text-neutral-400 font-hud tabular-nums">
+-                    {/* Left to right, or Arabic wraps it into "1 / 0". */}
+-                    <span dir="ltr" className="inline-block">
+-                      {hud.activeMission.progress} / {hud.activeMission.total}
++                    <span dir="ltr" className="text-neutral-400 tabular-nums">
++                      {Math.round(hud.alarm.level * 100)}%
+                     </span>
+-                    {hud.activeMission.rewardCash > 0 && (
+-                      <span className="text-emerald-400">+${hud.activeMission.rewardCash}</span>
+-                    )}
+                   </div>
+-                  {/* The alarm lives in the mission card. The card already sits
+-                      clear of both thumbs, so the bar inherits that instead of
+-                      hunting its own corner and landing on a control. */}
+-                  {hud.alarm && hud.alarm.state !== 'calm' && (
+-                    <div className="mt-1.5" data-alarm={hud.alarm.state}>
+-                      <div className="flex items-center justify-between text-[10px] font-hud mb-0.5">
+-                        <span className={hud.alarm.state === 'ringing' ? 'text-red-400' : 'text-amber-300'}>
+-                          {hud.alarm.state === 'ringing'
+-                            ? language === 'ar' ? 'الإنذار رن' : 'Alarm'
+-                            : language === 'ar' ? 'الإنذار بيعد' : 'Alarm counting'}
+-                        </span>
+-                        <span dir="ltr" className="text-neutral-400 tabular-nums">
+-                          {Math.round(hud.alarm.level * 100)}%
+-                        </span>
+-                      </div>
+-                      <div className="h-1.5 w-full rounded-full bg-neutral-800 overflow-hidden">
+-                        <div
+-                          className={`h-full rounded-full ${
+-                            hud.alarm.state === 'ringing' ? 'bg-red-500' : 'bg-amber-400'
+-                          }`}
+-                          style={{ width: `${Math.round(hud.alarm.level * 100)}%` }}
+-                        />
+-                      </div>
+-                    </div>
+-                  )}
+-                </div>
+-              )}
+-
+-              {/* The next thing to do, in the slot the mission card uses, so
+-                  it is replaced the moment a mission starts rather than
+-                  sitting beside it. The arrow is the bearing from the camera,
+-                  not a compass heading: it turns as he turns. */}
+-              {!hud.activeMission && !hud.availableMissionPrompt && hud.nextSpot && (
+-                <div
+-                  data-next-spot="1"
+-                  className="p-2 rounded-lg bg-neutral-950/92 border border-amber-400/40 text-white max-w-[196px] min-[700px]:max-w-[235px]"
+-                >
+-                  <div className="flex items-center gap-1.5">
+-                    <span
+-                      className="text-amber-300 text-sm leading-none"
+-                      style={{ transform: `rotate(${(hud.nextSpot.bearing * 180) / Math.PI}deg)` }}
+-                      aria-hidden
+-                    >
+-                      ▲
+-                    </span>
+-                    <span className="font-display text-xs font-bold text-amber-400 truncate">
+-                      {hud.nextSpot.title}
+-                    </span>
+-                  </div>
+-                  <div className="text-[11px] text-neutral-300 tabular-nums" dir="rtl">
+-                    {isRtl
+-                      ? `${Math.round(hud.nextSpot.distance)} م من هنا`
+-                      : `${Math.round(hud.nextSpot.distance)} m away`}
++                  <div className="h-1 w-full rounded-full bg-neutral-800 overflow-hidden">
++                    <div
++                      className={`h-full rounded-full ${hud.alarm.state === 'ringing' ? 'bg-red-500' : 'bg-amber-400'}`}
++                      style={{ width: `${Math.round(hud.alarm.level * 100)}%` }}
++                    />
+                   </div>
+                 </div>
+               )}
+@@ -580,11 +528,6 @@ export const GameHud: React.FC<GameHudProps> = ({
+               <span className="text-[10px] text-cyan-300 font-bold">
+                 {t.levelLabel} {hud.level}
+               </span>
+-              <span className="text-[10px] text-pink-300 font-semibold">
+-                {language === 'ar'
+-                  ? `القصة ${Math.min(hud.storyChapter, 3)}/3`
+-                  : `Story ${Math.min(hud.storyChapter, 3)}/3`}
+-              </span>
+             </div>
+             <div className="flex items-center gap-0.5" aria-label={t.wanted}>
+               {[1, 2, 3, 4, 5].map((star) => (
+@@ -608,27 +551,30 @@ export const GameHud: React.FC<GameHudProps> = ({
+           </div>
+ 
+           <div className="w-full space-y-1">
++            {/* Both bars are thinner than they were: he asked for the health
++                bar to be smaller, and a health bar that reads at a glance does
++                not need to be the widest thing in the corner. */}
+             <div className="flex items-center gap-1.5">
+-              <Heart className="w-3 h-3 text-rose-400 shrink-0" />
+-              <div className="flex-1 h-1.5 sm:h-2 bg-neutral-800 rounded-full overflow-hidden">
++              <Heart className="w-2.5 h-2.5 text-rose-400 shrink-0" />
++              <div className="flex-1 h-1 bg-neutral-800 rounded-full overflow-hidden">
+                 <div
+                   className="h-full bg-emerald-500 transition-all duration-150"
+                   style={{ width: `${Math.max(0, Math.min(100, (hud.health / hud.maxHealth) * 100))}%` }}
+                 />
+               </div>
+-              <span className="font-hud text-[10px] tabular-nums text-neutral-300 w-6 text-end">
++              <span className="font-hud text-[9px] tabular-nums text-neutral-400 w-5 text-end">
+                 {hud.health}
+               </span>
+             </div>
+             <div className="flex items-center gap-1.5">
+-              <Shield className="w-3 h-3 text-sky-400 shrink-0" />
+-              <div className="flex-1 h-1.5 sm:h-2 bg-neutral-800 rounded-full overflow-hidden">
++              <Shield className="w-2.5 h-2.5 text-sky-400 shrink-0" />
++              <div className="flex-1 h-1 bg-neutral-800 rounded-full overflow-hidden">
+                 <div
+                   className="h-full bg-sky-500 transition-all duration-150"
+                   style={{ width: `${Math.max(0, Math.min(100, hud.armor))}%` }}
+                 />
+               </div>
+-              <span className="font-hud text-[10px] tabular-nums text-neutral-300 w-6 text-end">
++              <span className="font-hud text-[9px] tabular-nums text-neutral-400 w-5 text-end">
+                 {hud.armor}
+               </span>
+             </div>
+@@ -778,6 +724,7 @@ export const GameHud: React.FC<GameHudProps> = ({
+         <TouchControls
+           hud={hud}
+           language={language}
++          padHidden={phoneOpen}
+           onMove={onTouchMove}
+           onFire={onTouchFire}
+           onJumpOrDrift={onTouchJumpOrDrift}
+diff --git a/src/components/TouchControls.tsx b/src/components/TouchControls.tsx
+index 1f2a624..55a7775 100644
+--- a/src/components/TouchControls.tsx
++++ b/src/components/TouchControls.tsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useRef, useState } from 'react';
+-import { ArrowUp, Camera, Car, Crosshair, Disc3, Eye, Flame, Hand, Megaphone } from 'lucide-react';
++import { ArrowUp, Camera, Car, Crosshair, Disc3, Eye, Hand, Megaphone } from 'lucide-react';
+ import { HudSnapshot, Language } from '../types/game';
+ import { STRINGS } from '../data/i18n';
+ 
+@@ -14,24 +14,30 @@ interface TouchControlsProps {
+   onCycleDriveCam: () => void;
+   /** The same thing the E key does: lift, shop, food, mission. */
+   onInteract: () => void;
++  /** The phone is open: the right thumb is busy, so the action pad steps aside. */
++  padHidden?: boolean;
+ }
+ 
+ /**
+- * The on-screen controls.
++ * Landscape controls. Kareem picked this shape himself - it is "Direction A",
++ * the style he approved on 30 December - so it is built as drawn rather than
++ * improved on.
+  *
+- * Two clusters, one per thumb. The left thumb owns the stick and the aim
+- * toggle above it; the right thumb owns everything it has to reach in a hurry -
+- * punch, jump, sprint, and the car - laid out as a column so nothing it needs
+- * sits behind anything else. The aim toggle used to sit at the top of the right
+- * cluster, which put it exactly where a reach for jump landed; it is on the
+- * left now, where the thumb that steers can also choose to aim.
++ * Left thumb: the stick, with eight direction ticks, an arrow that points where
++ * you push, and a run arc that fills at the edge of travel. The arc is the run
++ * indicator: pushing the stick to its rim is running, so there is no separate
++ * sprint button taking up room on the glass.
+  *
+- * The bottom centre is deliberately empty: the in-game phone lives there.
++ * Right thumb: one control, not four buttons that happen to sit together. Fire
++ * is the only primary - biggest, filled, the only one with a bright ring - and
++ * the three secondary actions share one size, one border and one weight, so the
++ * player reads "fire, and three other things" rather than four equals. The
++ * secondaries carry no captions for the same reason: the icons are the labels
++ * and the pad stays quiet.
+  *
+- * Every button is a circle or a pill with the same radius language, a shadow so
+- * it sits above the street rather than on it, and a pressed state you can see -
+- * a press that only changes colour reads as a dead button on a phone in
+- * daylight.
++ * Everything is placed against the safe-area insets rather than laid out in a
++ * row, because on a phone in landscape the OS gesture zone and the rounded
++ * corners own the bottom strip and the right edge.
+  */
+ export const TouchControls: React.FC<TouchControlsProps> = ({
+   hud,
+@@ -43,23 +49,22 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+   onToggleAim,
+   onCycleDriveCam,
+   onInteract,
++  padHidden = false,
+ }) => {
+   const t = STRINGS[language];
+   const stickRef = useRef<HTMLDivElement | null>(null);
+   const [knob, setKnob] = useState({ x: 0, y: 0 });
+-  const [boosting, setBoosting] = useState(false);
+   const stickVectorRef = useRef({ x: 0, y: 0 });
+   const activePointerId = useRef<number | null>(null);
+-  // The boost has to survive a render. The sprint button sets it and the stick
+-  // reports the vector on every move, so a stick event that lands between the
+-  // press and the re-render used to pass the previous `boosting` and switch the
+-  // sprint straight back off - a second finger on sprint did nothing at all
+-  // when it arrived with the thumb already on the stick.
+-  const boostingRef = useRef(false);
+ 
+-  const maxRadius = 44;
++  const maxRadius = 42;
++  /** Past this much travel the stick is running, and the arc turns green. */
++  const RUN_EDGE = 0.82;
+ 
+-  const pushMove = (x: number, y: number) => onMove(x, y, boostingRef.current);
++  // The boost rides on the stick now. It is read off the vector the stick
++  // reports, so a second finger can never be needed to run and the value the
++  // engine sees always matches where the thumb actually is.
++  const pushMove = (x: number, y: number) => onMove(x, y, Math.hypot(x, y) > RUN_EDGE);
+ 
+   const updateStick = (clientX: number, clientY: number) => {
+     const el = stickRef.current;
+@@ -88,12 +93,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+     pushMove(0, 0);
+   };
+ 
+-  const setBoost = (next: boolean) => {
+-    boostingRef.current = next;
+-    setBoosting(next);
+-    pushMove(stickVectorRef.current.x, stickVectorRef.current.y);
+-  };
+-
+   // A finger that lifts outside the stick (or a cancelled touch, or the app losing
+   // focus) must never leave the character running on its own.
+   useEffect(() => {
+@@ -109,30 +108,32 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+       window.removeEventListener('pointercancel', end);
+       window.removeEventListener('blur', blind);
+     };
+-  }, [boosting]);
++  }, []);
+ 
+-  // One shape language for every round button: a lit face, a rim, a shadow under
+-  // it, and a press that both shrinks and brightens.
+-  const ROUND_SIZE: Record<number, string> = { 64: 'w-16 h-16', 76: 'w-[76px] h-[76px]' };
+-  const round = (size: number, tone: string, pressed: string) =>
+-    `pointer-events-auto absolute flex flex-col items-center justify-center rounded-full border font-semibold ${ROUND_SIZE[size] ?? ''} ` +
+-    `shadow-[0_6px_16px_rgba(0,0,0,0.45)] backdrop-blur-[2px] transition-transform duration-75 ` +
+-    `active:scale-90 active:brightness-125 ${tone} ${pressed}`;
++  const push = Math.min(1, Math.hypot(knob.x, knob.y) / maxRadius);
++  const running = push > RUN_EDGE;
++  // A car has nothing to shoot, so the primary action becomes the horn there.
++  const isHorn = hud.inVehicle && hud.vehicleKind !== 'tank' && hud.vehicleKind !== 'heli';
++  const heading = (Math.atan2(knob.x, -knob.y) * 180) / Math.PI;
+ 
+-  // The whole cluster is inset from the glass: a button on the exact corner sits
+-  // in the OS gesture zone and, on a phone with rounded corners, partly off it.
+-  const M = 22;
+-  const S = 64; // the small buttons
+-  const B = 76; // the primary one
+-  // The gap between jump and punch is a thumb pad wide on purpose: they are the
+-  // two a moving thumb reaches for, and at 10 px a reach for jump clipped punch.
+-  const WIDE = 60;
+-  const TIGHT = 24;
++  // One border, one weight, one size for the three secondary actions: they are
++  // alternatives to each other, not rivals to fire.
++  const secondary =
++    'pointer-events-auto absolute flex h-[54px] w-[54px] items-center justify-center rounded-full border-[3px] border-neutral-950/90 bg-neutral-900/85 text-neutral-200 shadow-[0_3px_0_rgba(0,0,0,0.5)] active:bg-neutral-800';
+ 
+   return (
+     <div dir="ltr" className="pointer-events-none fixed inset-0 z-20 select-none">
+-      {/* Bottom left: the stick. */}
+-      <div className="pointer-events-auto absolute" data-ui-block style={{ left: M, bottom: M }}>
++      {/* Bottom left: the stick, with its ticks, its arrow and its run arc. */}
++      <div
++        className="pointer-events-auto absolute"
++        data-ui-block
++        style={{
++          left: 'max(1rem, calc(env(safe-area-inset-left) + 0.75rem))',
++          bottom: 'max(0.75rem, calc(env(safe-area-inset-bottom) + 0.5rem))',
++          width: 116,
++          height: 116,
++        }}
++      >
+         <div
+           ref={stickRef}
+           onPointerDown={(e) => {
+@@ -152,190 +153,174 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
+             resetStick();
+           }}
+           onPointerCancel={resetStick}
+-          className="relative w-28 h-28 rounded-full bg-neutral-950/45 border border-white/15 flex items-center justify-center touch-none select-none shadow-[0_6px_16px_rgba(0,0,0,0.35)]"
++          className="relative h-[116px] w-[116px] touch-none select-none rounded-full border-[3px] border-neutral-950/90 bg-neutral-900/55 shadow-[0_3px_0_rgba(0,0,0,0.5)]"
+         >
+-          <div
+-            className="w-12 h-12 rounded-full bg-amber-300/85 border border-amber-100/50 shadow-md"
+-            style={{ transform: `translate3d(${knob.x}px, ${knob.y}px, 0)` }}
++          {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
++            <span
++              key={a}
++              className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-[2px] rounded bg-amber-100/45"
++              style={{ transform: `translate(-50%,-50%) rotate(${a}deg) translateY(-49px)` }}
++            />
++          ))}
++          {/* The run arc: it fills as the stick reaches the edge, so the run has
++              a readout instead of a button. */}
++          <span
++            className="pointer-events-none absolute inset-0 rounded-full border-[3px] border-transparent"
++            style={{
++              borderTopColor: running ? '#22c55e' : 'rgba(34,197,94,0.35)',
++              borderRightColor: running ? '#22c55e' : 'transparent',
++              transform: `rotate(${heading - 40}deg)`,
++              transition: 'transform 60ms linear',
++            }}
+           />
++          <div
++            className="pointer-events-none absolute left-1/2 top-1/2 flex h-[54px] w-[54px] items-center justify-center rounded-full border-[3px] border-neutral-950/90 bg-amber-500 shadow-[0_4px_0_rgba(0,0,0,0.5)]"
++            style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }}
++          >
++            <ArrowUp
++              className="h-4 w-4 text-neutral-950"
++              style={{ transform: `rotate(${heading}deg)`, opacity: push > 0.08 ? 1 : 0.45 }}
++            />
++          </div>
+         </div>
+       </div>
+ 
+-      {/* Left thumb, above the stick: aim. Out of the right cluster so a reach
+-          for jump never lands on it. */}
+-      {!hud.inVehicle && (
+-        <button
+-          type="button"
+-          data-ui-block
+-          aria-label={t.aimBtn}
+-          onPointerDown={(e) => {
+-            e.stopPropagation();
+-            onToggleAim();
+-          }}
+-          style={{ left: M + 124, bottom: M + 88 }}
+-          className={`pointer-events-auto absolute flex items-center gap-1.5 h-9 px-3 rounded-xl border text-[11px] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition-transform duration-75 active:scale-95 active:brightness-125 ${
+-            hud.isAiming
+-              ? 'bg-amber-400 text-neutral-950 border-amber-200'
+-              : 'bg-neutral-950/80 text-teal-200 border-white/20'
+-          }`}
+-        >
+-          <Eye className="h-4 w-4" />
+-          <span>{t.aimBtn}</span>
+-        </button>
+-      )}
+-
+-      {/* Right thumb: its own column. Interact on top, then sprint and the car,
+-          then jump and the primary action on the bottom row. */}
+-      {hud.interact && (
++      {/* Right thumb: one primary, three secondaries. It steps aside when the
++          phone is open, because the right thumb is busy with the panel. */}
++      <div className={`absolute inset-0 transition-opacity duration-150 ${padHidden ? 'pointer-events-none opacity-0' : ''}`}>
++        {/* Primary: fire on foot, the cannon in a tank or helicopter, and the
++            horn in a car - one control that changes what it does, the way the
++            old pad's bottom-right button did. */}
+         <button
+           type="button"
+           data-ui-block
+-          aria-label={hud.interact.label[language]}
++          aria-label={isHorn ? t.hornBtn : hud.inVehicle ? t.cannonBtn : t.fireBtn}
+           onPointerDown={(e) => {
+             e.stopPropagation();
+-            onInteract();
++            onFire(true);
+           }}
+-          style={{ right: M, bottom: M + B + TIGHT + S + TIGHT }}
+-          className="pointer-events-auto absolute flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-amber-300/70 bg-amber-500 text-neutral-950 text-[11px] font-bold shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition-transform duration-75 active:scale-95 active:brightness-110"
+-        >
+-          <Hand className="h-4 w-4" />
+-          <span className="font-arabic">{hud.interact.label[language]}</span>
+-        </button>
+-      )}
+-
+-      {hud.inVehicle ? (
+-        <button
+-          type="button"
+-          data-ui-block
+-          aria-label={t.camBtn}
+-          onPointerDown={(e) => {
++          onPointerUp={(e) => {
+             e.stopPropagation();
+-            onCycleDriveCam();
++            onFire(false);
+           }}
+-          style={{ right: M + B + WIDE, bottom: M + B + TIGHT }}
+-          className={round(S, 'bg-neutral-950/80 text-amber-300 border-white/20', 'active:bg-amber-400')}
+-        >
+-          <Camera className="w-5 h-5" />
+-          <span className="text-[10px] leading-tight mt-0.5">{t.camBtn}</span>
+-        </button>
+-      ) : (
+-        <button
+-          type="button"
+-          data-ui-block
+-          aria-label={t.carBtn}
+-          onPointerDown={(e) => {
+-            e.stopPropagation();
+-            onToggleVehicle();
++          onPointerCancel={() => onFire(false)}
++          className="pointer-events-auto absolute flex h-[76px] w-[76px] flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-neutral-950/90 bg-neutral-900 text-white shadow-[0_4px_0_rgba(0,0,0,0.55),inset_0_0_0_3px_rgba(225,29,72,0.55)] active:bg-neutral-800"
++          style={{
++            right: 'max(1rem, calc(env(safe-area-inset-right) + 0.75rem))',
++            bottom: 'max(0.75rem, calc(env(safe-area-inset-bottom) + 0.5rem))',
+           }}
+-          style={{ right: M + B + WIDE, bottom: M + B + TIGHT }}
+-          className={round(S, 'bg-neutral-950/80 text-sky-300 border-white/20', 'active:bg-sky-500')}
+         >
+-          <Car className="w-5 h-5" />
+-          <span className="text-[10px] leading-tight mt-0.5">{t.carBtn}</span>
++          {isHorn ? <Megaphone className="h-6 w-6" /> : <Crosshair className="h-6 w-6" />}
++          <span className="text-[9px] font-bold tracking-wide">
++            {isHorn ? t.hornBtn : hud.inVehicle ? t.cannonBtn : t.fireBtn}
++          </span>
+         </button>
+-      )}
+-
+-      <button
+-        type="button"
+-        data-ui-block
+-        aria-label={hud.inVehicle ? (hud.vehicleKind === 'heli' ? t.descendBtn : t.nitroBtn) : t.runBtn}
+-        onPointerDown={(e) => {
+-          e.stopPropagation();
+-          setBoost(true);
+-        }}
+-        onPointerUp={(e) => {
+-          e.stopPropagation();
+-          setBoost(false);
+-        }}
+-        onPointerCancel={() => setBoost(false)}
+-        style={{ right: M, bottom: M + B + TIGHT }}
+-        className={round(
+-          S,
+-          boosting ? 'bg-amber-400 text-neutral-950 border-amber-200' : 'bg-neutral-950/80 text-amber-300 border-white/20',
+-          'active:bg-amber-400',
+-        )}
+-      >
+-        <Flame className="w-5 h-5" />
+-        <span className="text-[10px] leading-tight mt-0.5">
+-          {hud.inVehicle ? (hud.vehicleKind === 'heli' ? t.descendBtn : t.nitroBtn) : t.runBtn}
+-        </span>
+-      </button>
+-
+ 
+-      <button
+-        type="button"
+-        data-ui-block
+-        aria-label={hud.vehicleKind === 'heli' ? t.climbBtn : hud.inVehicle ? t.driftBtn : t.jumpBtn}
+-        onPointerDown={(e) => {
+-          e.stopPropagation();
+-          onJumpOrDrift(true);
+-        }}
+-        onPointerUp={(e) => {
+-          e.stopPropagation();
+-          onJumpOrDrift(false);
+-        }}
+-        onPointerCancel={() => onJumpOrDrift(false)}
+-        style={{ right: M + B + WIDE, bottom: M }}
+-        className={round(S, 'bg-neutral-950/80 text-teal-200 border-white/20', 'active:bg-teal-400')}
+-      >
+-        {hud.vehicleKind === 'heli' ? (
+-          <ArrowUp className="w-5 h-5" />
+-        ) : hud.inVehicle ? (
+-          <Disc3 className="w-5 h-5" />
+-        ) : (
+-          <ArrowUp className="w-5 h-5" />
++        {/* Contextual interact: only when the world is offering one. */}
++        {hud.interact && (
++          <button
++            type="button"
++            data-ui-block
++            aria-label={hud.interact.label[language]}
++            onPointerDown={(e) => {
++              e.stopPropagation();
++              onInteract();
++            }}
++            className="pointer-events-auto absolute flex h-[44px] items-center gap-1.5 rounded-full border-[3px] border-neutral-950/90 bg-amber-500 px-3 text-neutral-950 shadow-[0_3px_0_rgba(0,0,0,0.5)] active:bg-amber-400"
++            style={{
++              right: 'max(1rem, calc(env(safe-area-inset-right) + 0.75rem))',
++              bottom: 'max(10.4rem, calc(env(safe-area-inset-bottom) + 10rem))',
++            }}
++          >
++            <Hand className="h-4 w-4" />
++            <span className="max-w-[120px] truncate text-[9px] font-bold">{hud.interact.label[language]}</span>
++          </button>
+         )}
+-        <span className="text-[10px] leading-tight mt-0.5">
+-          {hud.vehicleKind === 'heli' ? t.climbBtn : hud.inVehicle ? t.driftBtn : t.jumpBtn}
+-        </span>
+-      </button>
+ 
+-      {!hud.inVehicle || hud.vehicleKind === 'tank' || hud.vehicleKind === 'heli' ? (
++        {/* Secondary: jump on foot, drift in a car, climb in a helicopter. */}
+         <button
+           type="button"
+           data-ui-block
+-          aria-label={hud.inVehicle ? t.cannonBtn : t.fireBtn}
++          aria-label={hud.vehicleKind === 'heli' ? t.climbBtn : hud.inVehicle ? t.driftBtn : t.jumpBtn}
+           onPointerDown={(e) => {
+             e.stopPropagation();
+-            onFire(true);
++            onJumpOrDrift(true);
+           }}
+           onPointerUp={(e) => {
+             e.stopPropagation();
+-            onFire(false);
++            onJumpOrDrift(false);
++          }}
++          onPointerCancel={() => onJumpOrDrift(false)}
++          className={secondary}
++          style={{
++            right: 'max(6.4rem, calc(env(safe-area-inset-right) + 6rem))',
++            bottom: 'max(0.6rem, calc(env(safe-area-inset-bottom) + 0.35rem))',
+           }}
+-          onPointerCancel={() => onFire(false)}
+-          style={{ right: M, bottom: M }}
+-          className={round(
+-            B,
+-            hud.inVehicle
+-              ? 'bg-amber-500/95 text-neutral-950 border-amber-200/50'
+-              : 'bg-rose-600/95 text-white border-rose-200/40',
+-            'active:bg-rose-500',
+-          )}
+         >
+-          <Crosshair className="w-6 h-6" />
+-          <span className="text-[11px] leading-tight mt-0.5">{hud.inVehicle ? t.cannonBtn : t.fireBtn}</span>
++          {hud.vehicleKind === 'heli' ? (
++            <ArrowUp className="h-5 w-5" />
++          ) : hud.inVehicle ? (
++            <Disc3 className="h-5 w-5" />
++          ) : (
++            <ArrowUp className="h-5 w-5" />
++          )}
+         </button>
+-      ) : (
++
++        {/* Secondary: get in, get out. */}
+         <button
+           type="button"
+           data-ui-block
+-          aria-label={t.hornBtn}
++          aria-label={hud.inVehicle ? t.exitBtn : t.carBtn}
+           onPointerDown={(e) => {
+             e.stopPropagation();
+-            onFire(true);
++            onToggleVehicle();
+           }}
+-          onPointerUp={(e) => {
+-            e.stopPropagation();
+-            onFire(false);
++          className={secondary}
++          style={{
++            right: 'max(1.1rem, calc(env(safe-area-inset-right) + 0.85rem))',
++            bottom: 'max(6.6rem, calc(env(safe-area-inset-bottom) + 6.3rem))',
+           }}
+-          style={{ right: M, bottom: M }}
+-          className={round(B, 'bg-sky-600/95 text-white border-sky-200/50', 'active:bg-sky-500')}
+         >
+-          <Megaphone className="w-6 h-6" />
+-          <span className="text-[11px] leading-tight mt-0.5">{t.hornBtn}</span>
++          <Car className="h-5 w-5" />
+         </button>
+-      )}
++
++        {/* Secondary: aim on foot, camera in a vehicle. */}
++        {hud.inVehicle ? (
++          <button
++            type="button"
++            data-ui-block
++            aria-label={t.camBtn}
++            onPointerDown={(e) => {
++              e.stopPropagation();
++              onCycleDriveCam();
++            }}
++            className={secondary}
++            style={{
++              right: 'max(6.4rem, calc(env(safe-area-inset-right) + 6rem))',
++              bottom: 'max(6.6rem, calc(env(safe-area-inset-bottom) + 6.3rem))',
++            }}
++          >
++            <Camera className="h-5 w-5" />
++          </button>
++        ) : (
++          <button
++            type="button"
++            data-ui-block
++            aria-label={t.aimBtn}
++            onPointerDown={(e) => {
++              e.stopPropagation();
++              onToggleAim();
++            }}
++            className={`${secondary} ${hud.isAiming ? '!bg-amber-500 !text-neutral-950' : ''}`}
++            style={{
++              right: 'max(6.4rem, calc(env(safe-area-inset-right) + 6rem))',
++              bottom: 'max(6.6rem, calc(env(safe-area-inset-bottom) + 6.3rem))',
++            }}
++          >
++            <Eye className="h-5 w-5" />
++          </button>
++        )}
++      </div>
+     </div>
+   );
+ };
+diff --git a/src/phone/messages.ts b/src/phone/messages.ts
+index 244ba4f..540dd88 100644
+--- a/src/phone/messages.ts
++++ b/src/phone/messages.ts
+@@ -93,6 +93,10 @@ export interface SceneControls {
+ 
+ const UNKNOWN: LocalizedText = { ar: 'رقم غير معروف', en: 'Unknown number' };
+ const MISSION: LocalizedText = { ar: 'المهمة', en: 'The mission' };
++// A scene's own lines are description, not an order from the mission system,
++// and they used to arrive under the same «المهمة» name - the one word Kareem
++// asked not to see in front of him while he plays.
++const SCENE: LocalizedText = { ar: 'المشهد', en: 'Scene' };
+ 
+ let state: PhoneState = {
+   threads: [],
+@@ -143,6 +147,11 @@ export function missionThreadId(missionId: string): string {
+   return `mission:${missionId}`;
+ }
+ 
++/** The thread a mission's orders go to, kept apart from its conversation. */
++export function ordersThreadId(missionId: string): string {
++  return `orders:${missionId}`;
++}
++
+ export function sceneThreadId(scriptId: string, missionId?: string): string {
+   return missionId ? missionThreadId(missionId) : `scene:${scriptId}`;
+ }
+@@ -193,7 +202,7 @@ export function deliverLine(input: {
+   const narration = input.who === 'scene';
+   const outgoing = input.who === input.playerSpeaker;
+   const senderId: PhoneSenderId = narration ? 'mission' : input.who;
+-  const style = senderStyle(senderId);
++  const style = narration ? { name: SCENE, color: '#a3a3a3' } : senderStyle(senderId);
+   pushMessage({
+     id: messageId(),
+     threadId: input.threadId,
+@@ -210,18 +219,28 @@ export function deliverLine(input: {
+   });
+ }
+ 
+-/** A mission's order, from the mission itself. */
++/**
++ * A mission's order, from the mission itself.
++ *
++ * It does NOT go into the mission's conversation thread. That thread is the
++ * scene the phone opens on its own, so an order landing in it read as a message
++ * arriving in the middle of a conversation - the «مهمة» message telling him to
++ * kill three, which Kareem asked not to see in front of him while he plays. The
++ * orders keep their own thread instead: it never opens itself and it never
++ * counts as unread, so nothing in the play area asks for attention, and the
++ * order is still there for him to read when he wants it.
++ */
+ export function deliverMissionOrder(input: {
+   missionId: string;
+   title: LocalizedText;
+   text: LocalizedText;
+   subtitle?: LocalizedText;
+ }): void {
+-  const threadId = missionThreadId(input.missionId);
++  const threadId = ordersThreadId(input.missionId);
+   ensureThread({
+     id: threadId,
+-    title: input.title,
+-    subtitle: input.subtitle,
++    title: { ar: 'أوامر المهمة', en: 'Mission orders' },
++    subtitle: input.subtitle ?? input.title,
+     color: '#f59e0b',
+     missionId: input.missionId,
+   });
+@@ -234,7 +253,8 @@ export function deliverMissionOrder(input: {
+     color: '#f59e0b',
+     text: input.text,
+     at: Date.now(),
+-    read: false,
++    // Read on arrival: an order is a reference, not a notification.
++    read: true,
+     // The same order for the same mission is one message, even when the
+     // mission is replayed after a reload.
+     lineKey: `order:${input.missionId}:${input.text.ar}`,
