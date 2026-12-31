@@ -25,6 +25,7 @@ import { shotsEnd, type CameraShot, type Vec3 } from './camera';
 /** The cast that has a recorded take. Kept as a literal so the cinema modules
  *  never import the game's audio code (which needs a browser to even load). */
 export type FilmVoiceCharacter =
+  | 'kimo'
   | 'tamer'
   | 'rafai'
   | 'mostashar'
