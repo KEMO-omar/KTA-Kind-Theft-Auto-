@@ -1,0 +1,84 @@
+diff --git a/src/components/CinematicOverlay.tsx b/src/components/CinematicOverlay.tsx
+index df0f39b..1805843 100644
+--- a/src/components/CinematicOverlay.tsx
++++ b/src/components/CinematicOverlay.tsx
+@@ -7,6 +7,21 @@ import {
+   subscribeCinema,
+   type CinemaView,
+ } from '../cinema/bridge';
++import { SPEAKER_NAME, type ScriptSpeaker } from '../data/voiceLines';
++
++/**
++ * A speaker as the player knows him.
++ *
++ * The film's line carries the cast key the scene file used - `abqarino` - and
++ * that key printed straight into the box reads as a bug to anyone watching. The
++ * name the rest of the game shows for the same speaker comes from the one table
++ * the dialogue uses; an unknown key still shows as itself rather than nothing.
++ */
++function speakerName(key: string, language: Language): string {
++  const known = SPEAKER_NAME[key as ScriptSpeaker];
++  if (!known) return key;
++  return language === 'ar' ? known.ar : known.en;
++}
+ 
+ /**
+  * The film frame.
+@@ -111,7 +126,7 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
+         {view.line && (
+           <div className="max-w-[min(34rem,88vw)] px-4 py-2 rounded-lg bg-neutral-950/90 border border-white/15 text-center shadow-2xl">
+             <span className="text-xs sm:text-sm font-bold" style={{ color: view.line.color }}>
+-              {view.line.speaker}:{' '}
++              {speakerName(view.line.speaker, language)}:{' '}
+             </span>
+             <span className="text-sm sm:text-base text-white font-medium leading-relaxed">{view.line.text}</span>
+           </div>
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 84ca884..3ed0fb1 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -1238,14 +1238,18 @@ export class KtaGameEngine {
+    */
+   private warmBodyPrograms(model: LoadedModel): Promise<void> {
+     if (this.disposed) return Promise.resolve();
+-    const body = model.scene;
+-    const home = body.parent;
+-    body.position.set(0, -600, 0);
+-    this.scene.add(body);
+-    body.updateMatrixWorld(true);
++    // A throwaway copy, not the model's own scene. The scene is shared: a film's
++    // cast spawning while a warm-up is in flight builds its body from this very
++    // object, and a body cloned from one parked at y -600 stands 600 m under the
++    // street for the rest of its life - correctly positioned rig group, nothing
++    // in shot, nothing thrown, nothing logged. The copy shares geometry and
++    // materials, so it compiles the same programs the real body will draw with.
++    const probe = model.scene.clone(true);
++    probe.position.set(0, -600, 0);
++    this.scene.add(probe);
++    probe.updateMatrixWorld(true);
+     const done = () => {
+-      this.scene.remove(body);
+-      if (home) home.add(body);
++      this.scene.remove(probe);
+     };
+     const compile = this.renderer.compileAsync?.(this.scene, this.camera);
+     if (compile && typeof compile.then === 'function') return compile.then(done, done);
+diff --git a/src/game/voices.ts b/src/game/voices.ts
+index 7531b6d..759f7ab 100644
+--- a/src/game/voices.ts
++++ b/src/game/voices.ts
+@@ -94,7 +94,13 @@ export class VoicePlayer {
+       // Generous fallback only: a first load through the dev server can take a
+       // moment, and resolving early would throw away the real length.
+       window.setTimeout(() => settle(Number.isFinite(audio.duration) ? audio.duration : 0), 6000);
+-      void audio.play().catch(() => settle(0));
++      // A rejected play() is the autoplay policy, not a missing file: the
++      // element still loads, and the take's length is what the film needs to
++      // pace the line. Only a real load error, or the fallback above, means the
++      // take is not there. Treating a blocked autoplay as a missing take made
++      // every line in a film report itself missing on a page that had not been
++      // given a gesture yet.
++      void audio.play().catch(() => {});
+     });
+   }
+ 
