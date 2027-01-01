@@ -16,6 +16,23 @@ import { discardDialogue } from './dialogue/bridge';
 import { phoneSnapshot, phoneState, resetPhone, restorePhone } from './phone/messages';
 import { clearGameSave, loadGameSave, openingFilmSeen, writeGameSave } from './game/saveSystem';
 import { OPENING_FILM_SEEN_KEY, openingFilmFor } from './data/films/opening';
+import { captureRequested, installAudioCapture, type AudioCapture } from './cinema/captureAudio';
+
+/**
+ * Capture mode, installed at module load.
+ *
+ * A film is recorded from this game, and its sound has to come off the same
+ * clock as its picture. Installed here, before React mounts and before the
+ * voice player has made a single element, so every take in the session is
+ * capturable. Nothing happens without `?capture` in the URL: the flag is the
+ * whole of the switch, and the normal path is untouched.
+ */
+if (captureRequested()) {
+  const capture = installAudioCapture();
+  if (capture) {
+    (window as unknown as { __ktaCapture: AudioCapture }).__ktaCapture = capture;
+  }
+}
 
 /**
  * Who the world is built with before anyone has been picked.
