@@ -140,6 +140,8 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   // trap the steel material above already documents.
   const pressMat = new THREE.MeshStandardMaterial({ color: 0x3d4a57, roughness: 0.62, metalness: 0.12 });
   const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.95 });
+  const inkMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.15 });
+  const inkCols = [0x1c1f24, 0x1b3a5c, 0x6d1f26, 0x1f4a33, 0xb08a2e];
   const trimMat = new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.8 });
 
   // A collider in this city is a column from the ground up: it carries no base,
@@ -430,6 +432,39 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   for (const sx of [-1, 1]) {
     addWall(roomCX + sx * (roomDoor / 2 + 0.09), roomCZ + roomD / 2, 0.18, 0.5, roomHead, floorTop, trimMat, false);
   }
+  // The room is open to the hall now, so its walls are on show: a shelf of ink
+  // tins on the north wall, paper at the west, and the room's own plate.
+  for (let t = 0; t < 2; t += 1) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.34), trimMat);
+    shelf.position.set(roomCX - 1.4, floorTop + 1.35 + t * 0.62, roomCZ - roomD / 2 + 0.25);
+    group.add(shelf);
+    for (let k = 0; k < 7; k += 1) {
+      const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.24, 10), steelMat);
+      tin.position.set(roomCX - 2.5 + k * 0.34, floorTop + 1.5 + t * 0.62, roomCZ - roomD / 2 + 0.25);
+      group.add(tin);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.04, 10), inkMat(inkCols[(k + t) % inkCols.length]));
+      cap.position.set(roomCX - 2.5 + k * 0.34, floorTop + 1.63 + t * 0.62, roomCZ - roomD / 2 + 0.25);
+      group.add(cap);
+    }
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const pile = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.9), paperMat);
+    pile.position.set(roomCX - roomW / 2 + 0.9, floorTop + 0.25 + i * 0.52, roomCZ + 1.6 - i * 1.0);
+    group.add(pile);
+  }
+  const roomPlate = makeCanvasTexture(512, 128, (g, w, h) => {
+    g.fillStyle = '#1d2836';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2ecdc';
+    g.font = 'bold 64px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('قاعة الطباعة', w / 2, h / 2);
+  });
+  const roomPlateMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), new THREE.MeshBasicMaterial({ map: roomPlate }));
+  roomPlateMesh.position.set(roomCX + 1.6, floorTop + 2.5, roomCZ - roomD / 2 + 0.21);
+  group.add(roomPlateMesh);
+
   // A desk and a light in the room, so it is a room and not a box.
   const desk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 1.0), trimMat);
   desk.position.set(roomCX - 2.4, floorTop + 0.38, roomCZ - 2.2);
@@ -444,8 +479,6 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   // not. Paper comes in on pallets, ink in drums, the run comes off the press
   // and hangs on a rack to dry, and the counter by the door is where a job is
   // taken in and a cut is made.
-  const inkMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.15 });
-  const inkCols = [0x1c1f24, 0x1b3a5c, 0x6d1f26, 0x1f4a33, 0xb08a2e];
   // Ink drums along the south wall, lids colour-coded to the ink inside.
   for (let i = 0; i < 5; i += 1) {
     const dx = cx - 7.4 + i * 1.15;

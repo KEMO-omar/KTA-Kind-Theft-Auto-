@@ -2356,7 +2356,7 @@ export function createHeistBag(): THREE.Group {
   return g;
 }
 
-export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital' | 'market';
+export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital' | 'market' | 'printworks';
 
 // The police lobby is the one enterable interior whose walkable floor is not the
 // whole building: two partitions at x = +-5.4 box the hall in. The layout and the
@@ -2381,6 +2381,12 @@ export interface EnterableInteriorResult {
   name: { en: string; ar: string };
   roleTitle: { en: string; ar: string };
   isSafehouse?: boolean;
+  /**
+   * A building the player can be inside that is not a shop: the print works has
+   * no counter to walk up to, so entering it should set the indoor state without
+   * telling him to pick something at a counter.
+   */
+  noWelcome?: boolean;
   group: THREE.Group;
   wallColliders: Array<{ x: number; z: number; w: number; d: number; h: number; isHouse?: boolean }>;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };

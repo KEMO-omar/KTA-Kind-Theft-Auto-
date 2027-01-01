@@ -1514,6 +1514,25 @@ export class KtaGameEngine {
 
           const printWorks = buildPrintWorks(this.scene);
           this.city.buildings.push(...printWorks.colliders);
+          // Register it as an interior. Missions stand in this building and the
+          // player can walk every floor of it, so the engine has to know he is
+          // inside: interior music, the interior UI state and the indoor light
+          // cut all key off currentInterior, and with no record here the works
+          // read as outdoors with a roof over it.
+          this.city.interiors.push({
+            id: 'print-works',
+            kind: 'printworks',
+            name: { en: 'Print Works', ar: 'مطبعة النور' },
+            roleTitle: { en: 'Print works', ar: 'مطبعة' },
+            noWelcome: true,
+            group: printWorks.group,
+            wallColliders: [],
+            bounds: { minX: -135.4, maxX: -114.6, minZ: -38.4, maxZ: -17.6 },
+            ceilingY: 4.0,
+            interactPoint: { x: -125, z: -26 },
+            doorSpot: { x: -125, z: -17.3 },
+            options: [],
+          });
           this.city.rooftops.push(...printWorks.rooftops);
           this.printWorksSpots = printWorks.spots;
           console.info('[campaign] print works', printWorks.colliders.length, 'walls', printWorks.rooftops.length, 'surfaces');
@@ -8307,7 +8326,7 @@ export class KtaGameEngine {
     const quietInterior = Boolean(this.stealth);
     if (found && found.id !== this.announcedInteriorId) {
       this.announcedInteriorId = found.id;
-      if (quietInterior) {
+      if (quietInterior || found.noWelcome) {
         this.currentInterior = found;
       } else
       if (found.isSafehouse) {
