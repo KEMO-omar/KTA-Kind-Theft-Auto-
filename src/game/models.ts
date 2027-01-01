@@ -7,6 +7,7 @@ import { applyEdgeWear } from './materials';
 import { buildPolicePlan, buildPoliceRooms, fitOutPoliceLobby } from './interiors/police';
 import { fitOutCafe } from './interiors/cafe';
 import { fitOutMarket } from './interiors/market';
+import { fitOutRoom } from './interiors/rooms';
 
 /** Geometry detail multiplier: 1 on phones, 2 on strong devices ("high poly"). */
 let MODEL_DETAIL = 1;
@@ -2368,6 +2369,12 @@ export const POLICE_LOBBY_CLEAR_W = POLICE_PARTITION_X * 2 - POLICE_PARTITION_TH
 // Walkable gap kept between each end of a counter and whatever bounds the room.
 const COUNTER_END_GAP = 1.0;
 
+/**
+ * The hospital's suspended ceiling: a 5.6 m shell with a ward hung inside it.
+ * Exported so the room's fit-out and the camera agree on one number.
+ */
+export const KTA_HOSPITAL_CEILING_Y = 3.05;
+
 export interface EnterableInteriorResult {
   id: string;
   kind: InteriorKind;
@@ -2377,6 +2384,12 @@ export interface EnterableInteriorResult {
   group: THREE.Group;
   wallColliders: Array<{ x: number; z: number; w: number; d: number; h: number; isHouse?: boolean }>;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /**
+   * How high the room actually is inside, which is not the height of its walls:
+   * the hospital hangs a suspended ceiling under the shell, and the camera has
+   * to stay under it or it looks at the top of the slab.
+   */
+  ceilingY?: number;
   interactPoint: { x: number; z: number };
   doorSpot: { x: number; z: number };
   vendorRig?: CharacterRig;
@@ -2430,7 +2443,7 @@ export function createEnterableInteriorBuilding(cfg: {
   const baseY = 0.22;
   const isPolice = cfg.kind === 'police';
   const isHospital = cfg.kind === 'hospital';
-  const w = cfg.kind === 'house' ? 11.6 : isPolice ? 26.0 : isHospital ? 13.6 : 10.6;
+  const w = cfg.kind === 'house' ? 11.6 : isPolice ? 26.0 : isHospital ? 8.6 : 10.6;
   const d = cfg.kind === 'house' ? 9.6 : isPolice ? 22.0 : isHospital ? 11.2 : 8.8;
   const h = isPolice ? 6.2 : isHospital ? 5.6 : 4.6;
   const wallThick = 0.45;
@@ -2444,8 +2457,10 @@ export function createEnterableInteriorBuilding(cfg: {
 
   const wallMat = new THREE.MeshStandardMaterial({ color: cfg.wallColor, roughness: 0.75 });
   const innerWallMat = new THREE.MeshStandardMaterial({
-    color: cfg.kind === 'house' ? 0xf5efe6 : cfg.kind === 'hospital' ? 0xf8fafc : cfg.kind === 'police' ? 0xcfc4ad : 0xe2e8f0,
-    roughness: 0.8,
+    // The hospital's walls are neutral cool grey and rough: at 0.8 roughness a
+    // point light a few metres away put a hard white patch on them.
+    color: cfg.kind === 'house' ? 0xe4d9c8 : cfg.kind === 'hospital' ? 0xc4cdd4 : cfg.kind === 'police' ? 0xcfc4ad : 0xe2e8f0,
+    roughness: cfg.kind === 'hospital' ? 0.97 : 0.8,
   });
   const floorMat = new THREE.MeshStandardMaterial({ color: cfg.floorColor, roughness: 0.55 });
   const roofMat = new THREE.MeshStandardMaterial({
@@ -2574,6 +2589,20 @@ export function createEnterableInteriorBuilding(cfg: {
   const winR = winL.clone();
   winR.position.x = frontR.position.x;
   g.add(frontL, frontR, lintel, winL, winR);
+  // A glazed shopfront has a frame. Without mullions the two panes read as
+  // sheets of glowing paper pasted on the wall.
+  const mullionMat = new THREE.MeshStandardMaterial({ color: 0x2b2622, roughness: 0.55, metalness: 0.35 });
+  for (const wx of [frontL.position.x, frontR.position.x]) {
+    const paneW = frontSegW * 0.65;
+    for (const off of [-paneW / 2, 0, paneW / 2]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.9, 0.1), mullionMat);
+      bar.position.set(wx + off, 1.85, d / 2 + 0.06);
+      g.add(bar);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(paneW + 0.08, 0.06, 0.1), mullionMat);
+    rail.position.set(wx, 1.85, d / 2 + 0.06);
+    g.add(rail);
+  }
 
   // Storefront Illuminated Signboard ("يافطة المحل") + Awning
   const signTex = makeShopSignTexture(cfg.signTitleAr, cfg.signSubAr, cfg.bgHex, cfg.accentHex);
@@ -2635,6 +2664,9 @@ export function createEnterableInteriorBuilding(cfg: {
 
   let vendorRig: CharacterRig | undefined;
   let vendorBaseYaw: number | undefined;
+  // The counter as built, so a fit-out can line its dressing up with it. A
+  // house has no counter, and gets zeroes.
+  const counterAsBuilt = { w: 0, d: 1.15, z: -1.7, x: 0 };
   const wallColliders: Array<{ x: number; z: number; w: number; d: number; h: number; isHouse?: boolean }> = [];
 
   const pushLocalCollider = (lx: number, lz: number, cw: number, cd: number, ch = h) => {
@@ -2693,12 +2725,17 @@ export function createEnterableInteriorBuilding(cfg: {
     table.position.set(2.2, 0.34, -d / 2 + 2.8);
     const tvStand = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 0.5), darkMat);
     tvStand.position.set(w / 2 - 1.5, 0.42, 0.5);
+    // A television: a 55-inch panel on the wall over the stand, with a dark
+    // screen. It used to be a 2 m wide sheet of flat cyan that stood taller
+    // than the sofa and read as a bug in the room.
     const tvScreen = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 1.15, 2.0),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+      new THREE.BoxGeometry(0.06, 0.74, 1.3),
+      new THREE.MeshStandardMaterial({ color: 0x0b1220, emissive: 0x16303f, emissiveIntensity: 0.75, roughness: 0.32, metalness: 0.15 }),
     );
-    tvScreen.position.set(w / 2 - 1.4, 1.35, 0.5);
-    g.add(sofa, table, tvStand, tvScreen);
+    tvScreen.position.set(w / 2 - 1.44, 1.42, 0.5);
+    const tvBezel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.82, 1.38), darkMat);
+    tvBezel.position.set(w / 2 - 1.4, 1.42, 0.5);
+    g.add(sofa, table, tvStand, tvBezel, tvScreen);
     pushLocalCollider(2.2, -d / 2 + 1.3, 3.0, 1.0, 1.0);
 
     const stashCabinet = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.3, 0.75), darkMat);
@@ -2714,13 +2751,26 @@ export function createEnterableInteriorBuilding(cfg: {
     const counterW = cfg.counterWidth ?? (cfg.lobbyClearWidth === undefined
       ? w * 0.58
       : Math.min(w * 0.58, cfg.lobbyClearWidth - COUNTER_END_GAP * 2));
+    counterAsBuilt.w = counterW;
+    counterAsBuilt.z = cfg.counterZ ?? -1.7;
+    counterAsBuilt.x = cfg.counterX ?? 0;
     const counterD = 1.15;
     const counterX = cfg.counterX ?? 0;
     // The police counter stands 1.4 m off the lobby's back wall, at the concept's
     // depth; every other interior keeps the default it has always had.
     const counterZ = cfg.counterZ ?? -1.7;
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW, 1.08, counterD), innerWallMat);
+    // The counter body used to be the inner-wall material, which made every
+    // shop desk a white slab in a white room. A counter is wood or painted
+    // panel over a dark kick, and the accent top reads better against it.
+    const counterBodyMat = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.62, metalness: 0.04 });
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW, 1.08, counterD), counterBodyMat);
     counter.position.set(counterX, 0.66, counterZ);
+    const counterKick = new THREE.Mesh(
+      new THREE.BoxGeometry(counterW - 0.1, 0.16, counterD - 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x1c1712, roughness: 0.8 }),
+    );
+    counterKick.position.set(counterX, 0.2, counterZ);
+    g.add(counterKick);
     // The counter is the last red thing a ward corridor sees through its far
     // doorway; it takes the trim colour with the rest of the fit-out.
     const counterTop = new THREE.Mesh(
@@ -2744,7 +2794,7 @@ export function createEnterableInteriorBuilding(cfg: {
       const segW = (counterW - gateGap) / 2;
       [-1, 1].forEach((side) => {
         const cxLocal = counterX + side * (gateGap / 2 + segW / 2);
-        const seg = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.08, counterD), innerWallMat);
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.08, counterD), counterBodyMat);
         seg.position.set(cxLocal, 0.66, counterZ);
         const segTop = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.14, 0.1, counterD + 0.14), accentMat);
         segTop.position.set(cxLocal, 1.24, counterZ);
@@ -2878,6 +2928,19 @@ export function createEnterableInteriorBuilding(cfg: {
     }
   }
 
+  // The rooms that were still a shell with a counter in it. Each one gets the
+  // things a person would find in it: a kitchen, a waiting row, trays of food,
+  // a workbench, a server rack, and something on every wall.
+  if (cfg.kind === 'house' || cfg.kind === 'hospital' || cfg.kind === 'koshary' || cfg.kind === 'armory' || cfg.kind === 'tech') {
+    fitOutRoom(cfg.kind, {
+      group: g,
+      collider: pushLocalCollider,
+      dims: { w, d, h, wallThick },
+      counter: counterAsBuilt,
+      mats: { innerWall: innerWallMat, glass: glassMat, wood: woodMat, dark: darkMat, accent: accentMat },
+    });
+  }
+
   return {
     id: cfg.id,
     kind: cfg.kind,
@@ -2892,11 +2955,11 @@ export function createEnterableInteriorBuilding(cfg: {
       minZ: cfg.cz - d / 2 + 0.35,
       maxZ: cfg.cz + d / 2 - 0.35,
     },
+    ceilingY: isHospital ? KTA_HOSPITAL_CEILING_Y : h,
     interactPoint: {
       x: cfg.cx,
       z: cfg.cz + (interactLocalZ + 1.0) * dirZ,
-    },
-    doorSpot: {
+    },    doorSpot: {
       x: cfg.cx,
       z: cfg.cz + (d / 2 + 1.6) * dirZ,
     },

@@ -596,6 +596,13 @@ export class KtaGameEngine {
     decay: number;
   }> = [];
   private interiorLightPool: THREE.PointLight[] = [];
+  /** Time-of-day sun and sky strengths, before the indoor cut scales them. */
+  private baseSunIntensity = 2.9;
+  private baseHemiIntensity = 1.25;
+  /** The sky's image-based ambient, before the indoor cut scales it. */
+  private baseEnvIntensity = 1.2;
+  /** 0 outdoors, 1 fully indoors; damped so a doorway does not snap. */
+  private indoorMix = 0;
   private lampHeads: THREE.Vector3[] = [];
   private heroCharacter: CharacterInstance | null = null;
   /** Rigged bodies for NPCs, with the primitive rig as the far LOD. */
@@ -1834,10 +1841,18 @@ export class KtaGameEngine {
       // A spot and a point cannot share a pool slot, and a narrow cone is rare
       // here. Its reach and colour come across; the cone does not, which is the
       // one visible compromise of this change.
+      // An interior's lamps are children of the interior's group, which sits
+      // wherever the building does. Their own `position` is in that group's
+      // frame, so a room at (-84, 32) recorded its ceiling lights around the
+      // world origin and the pool put the light in an empty part of the map:
+      // every dressed room was lit by the sky alone and read as a pale box.
+      light.updateWorldMatrix(true, false);
+      const world = new THREE.Vector3();
+      light.getWorldPosition(world);
       adopted.push({
-        x: light.position.x,
-        y: light.position.y,
-        z: light.position.z,
+        x: world.x,
+        y: world.y,
+        z: world.z,
         color: light.color.getHex(),
         intensity: light.intensity,
         distance: point.distance ?? 0,
@@ -1870,9 +1885,21 @@ export class KtaGameEngine {
     if (!this.interiorLightPool.length) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
-    const ranked = this.interiorLightSpots
+    // Inside a room, only that room's lamps light it. Ranking the whole list by
+    // distance filled all eight slots with the nearest street and plaza lamps
+    // the moment he stepped through the door - they are a few metres away - and
+    // the room was lit from outside, over-exposed and flat, with its own
+    // fittings drowned.
+    const room = this.currentInterior;
+    const b = room?.bounds;
+    const candidates = b
+      ? this.interiorLightSpots.filter(
+          (spot) => spot.x > b.minX - 0.6 && spot.x < b.maxX + 0.6 && spot.z > b.minZ - 0.6 && spot.z < b.maxZ + 0.6,
+        )
+      : this.interiorLightSpots;
+    const ranked = candidates
       .map((spot) => ({ spot, d: Math.hypot(spot.x - px, spot.z - pz) }))
-      .sort((a, b) => a.d - b.d)
+      .sort((a, b2) => a.d - b2.d)
       .slice(0, this.interiorLightPool.length);
     for (let i = 0; i < this.interiorLightPool.length; i++) {
       const light = this.interiorLightPool[i];
@@ -2073,6 +2100,7 @@ export class KtaGameEngine {
       // The procedural sky is dimmer than a studio HDRI, so lift the ambient
       // contribution to keep surfaces readable instead of muddy.
       this.scene.environmentIntensity = mode === 'night' ? 0.86 : mode === 'day' ? 1.05 : 1.2;
+      this.baseEnvIntensity = this.scene.environmentIntensity;
     }
 
     const wu = this.city?.waterUniforms;
@@ -2127,6 +2155,33 @@ export class KtaGameEngine {
       v.rig.headlights.emissiveIntensity = mode === 'day' ? 0.2 : mode === 'sunset' ? 1.0 : 1.8;
       v.rig.taillights.emissiveIntensity = mode === 'day' ? 0.4 : 1.5;
     });
+
+    // The sky lights the street. Indoors it should be what leaks in through the
+    // doorway, not the light that defines the room. These are the strengths the
+    // time of day just set, kept so the indoor cut can scale them without
+    // throwing away the hour.
+    this.baseSunIntensity = this.sunLight.intensity;
+    this.baseHemiIntensity = this.hemiLight.intensity;
+    this.baseEnvIntensity = this.scene.environmentIntensity ?? this.baseEnvIntensity;
+    this.applyIndoorLightMix(this.indoorMix);
+  }
+
+  /**
+   * Take the sky down inside a room so its own fittings light it.
+   *
+   * Without this a room is lit by the same even sky as the street: no falloff,
+   * no pools, no shadow, and a white room clips to near-white however much
+   * furniture stands in it. The cut is a mix so the change happens over the
+   * doorway rather than at the threshold.
+   */
+  private applyIndoorLightMix(mix: number): void {
+    if (!this.sunLight || !this.hemiLight) return;
+    this.sunLight.intensity = this.baseSunIntensity * (1 - 0.86 * mix);
+    this.hemiLight.intensity = this.baseHemiIntensity * (1 - 0.7 * mix);
+    // The sky's image-based ambient is most of what a PBR surface sees, so
+    // cutting the sun and the sky light alone left the room as bright as the
+    // street. This is the one that actually takes the top off a white wall.
+    this.scene.environmentIntensity = this.baseEnvIntensity * (1 - 0.72 * mix);
   }
 
   private setGrade(g: {
@@ -8032,6 +8087,12 @@ export class KtaGameEngine {
       // The six pooled street lights follow the player on the same clock as the
       // LODs: 0.12 s is far below the distance at which a lamp moving is visible.
       this.updateStreetLightPool();
+      // The interior lamps are pooled the same way, and this is the only place
+      // that moves them. It used to run once, when the new city finished
+      // building, so every room kept the light it had from wherever the player
+      // stood at that moment: the pool sat at intensity 0 in every interior he
+      // walked into, and a room full of furniture read as a pale showroom.
+      this.updateInteriorLightPool();
     }
 
     this.autoSaveTimer += dt;
@@ -8227,6 +8288,20 @@ export class KtaGameEngine {
       this.announcedInteriorId = null;
     }
     this.currentInterior = found;
+
+    // Keep the interior lamps on the player. This runs from the interior tick
+    // rather than the LOD tick because the LOD pass is not guaranteed to run
+    // while a room is on screen, and a room whose lamps never get a pool slot
+    // is lit by the sky alone - which is what made a dressed room still read as
+    // a pale box.
+    this.updateInteriorLightPool();
+
+    // Indoors the room's own fittings do the lighting; outside the sky does.
+    const indoorTarget = this.currentInterior ? 1 : 0;
+    if (Math.abs(this.indoorMix - indoorTarget) > 0.002) {
+      this.indoorMix = THREE.MathUtils.damp(this.indoorMix, indoorTarget, 5, dt);
+      this.applyIndoorLightMix(this.indoorMix);
+    }
 
     // Animate shop vendor NPCs gently facing player when nearby
     const elapsed = this.clock.elapsedTime;
@@ -10228,7 +10303,11 @@ export class KtaGameEngine {
       const b = this.currentInterior.bounds;
       desiredX = THREE.MathUtils.clamp(desiredX, b.minX + 0.55, b.maxX - 0.55);
       desiredZ = THREE.MathUtils.clamp(desiredZ, b.minZ + 0.55, b.maxZ - 0.55);
-      desiredY = THREE.MathUtils.clamp(desiredY, 1.3, 4.05);
+      // ...and under the room's own ceiling, not the shell's. The hospital
+      // hangs a suspended ceiling at 3.05 m inside a 5.6 m shell, so the old
+      // 4.05 m limit put the camera above the slab looking at its back.
+      const roomCeiling = this.currentInterior.ceilingY ?? 4.6;
+      desiredY = THREE.MathUtils.clamp(desiredY, 1.3, Math.min(4.05, roomCeiling - 0.45));
     }
     // Camera collision. If a building sits between the player's head and where
     // the camera wants to be, bring the camera in to just short of it, so it

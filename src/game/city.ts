@@ -2410,7 +2410,6 @@ export async function buildCityWorld(
                 wallColor: 0xe7d8c5,
                 floorColor: 0x926239,
                 logoSlot: textures.brandAssets.logoA,
-                interiorPosterSlot: textures.brandAssets.sisiPortrait,
                 pool,
                 options: [
                   {
@@ -2531,7 +2530,6 @@ export async function buildCityWorld(
             wallColor: 0x334155,
             floorColor: 0x78350f,
             logoSlot: textures.brandAssets.logoE,
-            interiorPosterSlot: textures.brandAssets.fbBanner1,
             pool,
             options: [
               {
@@ -2612,7 +2610,6 @@ export async function buildCityWorld(
             wallColor: 0xfef3c7,
             floorColor: 0xd6d3d1,
             logoSlot: textures.brandAssets.logoA,
-            interiorPosterSlot: textures.brandAssets.eidBanner,
             pool,
             options: [
               {
@@ -2720,7 +2717,6 @@ export async function buildCityWorld(
             wallColor: 0x334155,
             floorColor: 0x1e293b,
             logoSlot: textures.brandAssets.logoA,
-            interiorPosterSlot: textures.brandAssets.fbBanner2,
             pool,
             options: [
               {
@@ -2756,7 +2752,6 @@ export async function buildCityWorld(
             wallColor: 0xb7ad9e,
             floorColor: 0x3a3630,
             logoSlot: textures.brandAssets.logoE,
-            interiorPosterSlot: textures.brandAssets.amazonPoster,
             pool,
             options: [
               {
@@ -2815,11 +2810,13 @@ export async function buildCityWorld(
             accentColor: 0xef4444,
             accentHex: '#f87171',
             trimColor: 0x9aa7ae,
+            // Reception at the entrance and the ward behind it. The counter
+            // used to sit in the middle of the room, which split it in two.
+            counterZ: 2.4,
             bgHex: '#0f172a',
             wallColor: 0xf8fafc,
             floorColor: 0xe2e8f0,
             logoSlot: textures.brandAssets.logoE,
-            interiorPosterSlot: textures.brandAssets.sisiPortrait,
             pool,
             options: [
               {
@@ -2893,7 +2890,6 @@ export async function buildCityWorld(
             wallColor: 0x8f8b83,
             floorColor: 0x2b2620,
             logoSlot: textures.brandAssets.logoA,
-            interiorPosterSlot: textures.brandAssets.sisiPortrait,
             pool,
             options: [
               {
