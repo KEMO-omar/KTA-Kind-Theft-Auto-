@@ -57,6 +57,7 @@ import {
 } from './models';
 import { applyGlbBuildings } from './glbBuildingTable';
 import { POLICE_COUNTER } from './interiors/police';
+import { buildStreetFaces } from './streetFaces';
 
 /**
  * Mission 11's climb: the service lift door on the Palm Tower's west face, the
@@ -3538,6 +3539,50 @@ export async function buildCityWorld(
       mesh.receiveShadow = true;
       scene.add(mesh);
     }
+  }
+
+  // --------------------------------------------------------- bare street faces
+  // Two walls stand on the old town's streets with nothing at all on them, and
+  // neither belongs to a builder that dresses a frontage: the old town's
+  // shopfront strip runs on block edges, and both of these walls stand in front
+  // of those edges rather than on them.
+  //
+  //   - The block-87 mission hall (plan section 10) is a closed 86 by 26 m shell
+  //     of 12 m cream walls dropped on the grid. Its west face is what closes
+  //     the street a player drives east along at z 56, so from that street it is
+  //     a blank 12 m wall where a row of shops should be.
+  //   - The plan blocks north of the hospital block run a 56 m south wall along
+  //     the lane at z 48 with no door, window or band on it.
+  //
+  // The faces are given as lines, in world metres, and dressed in the same
+  // language the block strip already uses: same 6.6 m module, same plinth and
+  // glass, the same painted signs and awning paints. Awnings are off on both:
+  // the street in front of each is a carriageway or a 3 m lane, with no
+  // pavement for one to hang over.
+  {
+    // The street in front of the shell's west wall: a pavement and a kerb, so
+    // the frontage stands on a street rather than on the district's lawn. The
+    // wall itself renders (proved from the follow camera), so no skin is needed.
+    const paveMat = new THREE.MeshStandardMaterial({ color: 0xb9b3a4, roughness: 0.94 });
+    const kerbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.9 });
+    {
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.24, 26), paveMat);
+      walk.position.set(-53.4, 0.08, 52.5);
+      walk.receiveShadow = true;
+      scene.add(walk);
+      const kerb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 26), kerbMat);
+      kerb.position.set(-55.6, 0.1, 52.5);
+      kerb.receiveShadow = true;
+      scene.add(kerb);
+    }
+
+    const faces = buildStreetFaces([
+      // Block 87's west wall: outer face at x -51, running the shell's 26 m.
+      { x: -51.0, z: 52.5, length: 26, height: 12, yaw: -Math.PI / 2, seed: 1101, awnings: true },
+      // The plan blocks' south wall along the lane: z 52.6, 56.3 m long.
+      { x: -93.5, z: 49.3, length: 56.3, height: 12, yaw: Math.PI, seed: 1103, awnings: false },
+    ]);
+    scene.add(faces.group);
   }
 
   // Beach palms & outer perimeter forest using LOD
