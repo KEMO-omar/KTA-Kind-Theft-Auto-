@@ -9433,8 +9433,13 @@ export class KtaGameEngine {
         } else {
           v.speed *= 0.85;
           if (v.deployedCops < 2) {
-            const activeCops = this.peds.filter((p) => p.isPolice && !p.dead).length;
-            if (activeCops < 14) {
+            // The cap belongs to the officers hunting him on foot, not to every
+            // police ped in the city. It counted the ten officers standing at the
+            // precinct as well, and the city already holds fifteen police peds
+            // before a pursuit begins, so the gate was shut at every wanted level:
+            // cruisers pulled up seventeen metres away and nobody ever got out.
+            const huntingCops = this.peds.filter((p) => p.isPolice && !p.dead && !p.stationed).length;
+            if (huntingCops < 14) {
               v.deployedCops += 1;
               const side = v.deployedCops === 1 ? 2.4 : -2.4;
               this.spawnSingleNpc(300 + v.deployedCops, {
