@@ -1,0 +1,59 @@
+name: apply-aimchip
+
+# One-shot: applies every patch at the root of this branch, in filename order,
+# onto the CURRENT main and pushes the result to main as a single commit.
+# Plain git diff, so git apply rather than git am.
+
+on:
+  push:
+    branches: [aimchip]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patches onto current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no .patch file at the root of this branch" >&2
+            exit 1
+          fi
+          mkdir -p /tmp/patches
+          for f in "${files[@]}"; do cp "$f" /tmp/patches/; done
+          git fetch origin main
+          echo "main is at $(git rev-parse origin/main)"
+          git checkout -B build origin/main
+          for f in /tmp/patches/*.patch; do
+            echo "--- check: $f ---"
+            git apply --check --verbose "$f"
+            echo "--- applying: $f ---"
+            git apply "$f"
+          done
+          find . -name '*.orig' -delete
+          find . -name '*.rej' -delete
+
+      - name: Commit the result to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "KTA publish"
+          git config user.email "publish@users.noreply.github.com"
+          git add -A
+          echo "--- files in the commit ---"
+          git status --porcelain
+          git commit -m "HUD: a target name stays out of the pills and the thumb zones"
+          git log --oneline -2
+          git diff --stat HEAD~1 HEAD
+          git push origin HEAD:main
