@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Volume2, VolumeX, Globe, ChevronRight, Shield, Zap, Sparkles, PlayCircle } from 'lucide-react';
-import { CHARACTERS, SELECTABLE_CHARACTERS, INTRO_BACKDROP_URL, INTRO_BACKDROP_DESKTOP_URL } from '../data/characters';
+import { CHARACTERS, SELECTABLE_CHARACTERS, INTRO_KEY_ART_URL } from '../data/characters';
 import { STRINGS } from '../data/i18n';
 import { CharacterProfile, Language, SavedGameState } from '../types/game';
 import { soundEngine } from '../game/audio';
@@ -41,7 +41,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   // select-screen backdrop and the card portraits; the portraits stay, because the cards are
   // the characters and the portrait renders replace them when they land. The other two uses
   // are backed by a real render of the city until the art pass arrives.
-  const slides = [{ image: INTRO_BACKDROP_URL, caption: t.presents }];
+  const slides = [{ image: INTRO_KEY_ART_URL, caption: t.presents }];
 
   const savedHero = savedGame
     ? CHARACTERS.find((c) => c.id === savedGame.characterId) ?? CHARACTERS[0]
@@ -77,120 +77,96 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
     return (
       <div
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="relative w-full h-full bg-neutral-950 text-white overflow-hidden flex flex-col justify-between"
+        className="relative w-full h-full bg-neutral-950 text-white overflow-hidden"
       >
-        {/* Ken Burns Artwork Backdrop */}
-        {slides.map((s, idx) => (
-          <div
-            key={s.image}
-            className={`absolute inset-0 transition-opacity duration-1000 ${
-              idx === slideIndex ? 'opacity-100' : 'opacity-0 pointer-events-none'
-            }`}
-          >
-            <img
-              src={s.image}
-              alt={s.caption}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-center animate-ken-burns md:hidden"
-            />
-            <img
-              src={INTRO_BACKDROP_DESKTOP_URL}
-              alt={s.caption}
-              referrerPolicy="no-referrer"
-              className="hidden w-full h-full object-cover object-center animate-ken-burns md:block"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/55 to-neutral-950/60" />
-          </div>
-        ))}
+        {/* The key art is the screen. Its wordmark is painted into the left third of
+            the picture, so everything this screen adds sits on the right and along the
+            bottom edge and the left third is left alone. In portrait the picture is
+            fitted rather than cropped, because a cover crop of a 1.78:1 picture in a
+            0.46:1 frame throws the title away entirely. */}
+        <img
+          src={INTRO_KEY_ART_URL}
+          alt={slides[slideIndex].caption}
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center portrait:object-contain portrait:object-top"
+        />
 
-        {/* Top Bar: Studio Credit + Language & Audio */}
-        <header className="relative z-10 flex items-center justify-end px-4 py-2.5 sm:px-6 sm:py-5 md:px-10">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onLanguageChange(language === 'en' ? 'ar' : 'en')}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-neutral-900/90 hover:bg-neutral-800 border border-white/15 rounded-lg transition-colors whitespace-nowrap"
-            >
-              <Globe className="w-3.5 h-3.5 text-amber-400" />
-              <span>{language === 'en' ? 'عربي' : 'English'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={toggleMute}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-neutral-900/90 hover:bg-neutral-800 border border-white/15 rounded-lg transition-colors whitespace-nowrap"
-            >
-              {muted ? <VolumeX className="w-3.5 h-3.5 text-neutral-400" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
-              <span>{muted ? t.soundOff : t.soundOn}</span>
-            </button>
-          </div>
+        {/* Scrims, both held to the right side so the title keeps its contrast. */}
+        <div className="absolute inset-y-0 right-0 w-[62%] bg-gradient-to-l from-neutral-950/90 via-neutral-950/35 to-transparent" />
+        <div className="absolute right-0 bottom-0 w-[62%] h-[52%] bg-gradient-to-t from-neutral-950/85 to-transparent" />
+
+        {/* Top Right: Language & Audio */}
+        <header dir="ltr" className="absolute top-0 right-0 z-10 flex items-center gap-3 px-4 py-2.5 sm:px-6 sm:py-4">
+          <button
+            type="button"
+            onClick={() => onLanguageChange(language === 'en' ? 'ar' : 'en')}
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-neutral-900/90 hover:bg-neutral-800 border border-white/15 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Globe className="w-3.5 h-3.5 text-amber-400" />
+            <span>{language === 'en' ? 'عربي' : 'English'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-neutral-900/90 hover:bg-neutral-800 border border-white/15 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {muted ? <VolumeX className="w-3.5 h-3.5 text-neutral-400" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
+            <span>{muted ? t.soundOff : t.soundOn}</span>
+          </button>
         </header>
 
-        {/* Center Hero Logo & CTA */}
-        <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-2 text-center sm:px-6 sm:py-0 max-w-3xl mx-auto">
-          <div className="animate-logo-reveal mb-2 shrink-0 sm:mb-5">
-            <img
-              src={`${import.meta.env.BASE_URL}logo.png`}
-              alt="Kind Theft Auto"
-              className="mx-auto h-[22vh] max-h-[240px] w-auto [@media(min-height:640px)]:h-[32vh] [@media(min-height:640px)]:w-80 [@media(min-height:860px)]:w-96 drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]"
-            />
+        {/* Bottom Edge: credit on the picture's left, the CTA stack on its right */}
+        <div dir="ltr" className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 px-4 pb-3 sm:px-6 sm:pb-5">
+          <div dir={isRtl ? 'rtl' : 'ltr'} className="shrink-0 text-[10px] sm:text-xs text-neutral-400">
+            {slides[slideIndex].caption}
           </div>
-          <p className="text-[12px] leading-snug [@media(min-height:560px)]:text-base [@media(min-height:720px)]:text-lg text-neutral-200 font-medium max-w-xl mb-2 [@media(min-height:560px)]:mb-4 [@media(min-height:720px)]:mb-8 text-balance">
-            {t.tagline}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3.5">
-            {savedGame && savedHero && (
+          <div className="flex min-w-0 flex-col items-end gap-1.5 sm:gap-2.5">
+            <p
+              dir={isRtl ? 'rtl' : 'ltr'}
+              className="text-end text-[11px] leading-snug [@media(min-height:560px)]:text-[13px] text-neutral-200 font-medium max-w-[30rem] text-balance drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+            >
+              {t.tagline}
+            </p>
+            <div dir={isRtl ? 'rtl' : 'ltr'} className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+              {savedGame && savedHero && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    onContinueSave();
+                  }}
+                  dir={isRtl ? 'rtl' : 'ltr'}
+                  className="flex items-center gap-2 px-3 py-2 [@media(min-height:560px)]:gap-2.5 [@media(min-height:560px)]:px-6 [@media(min-height:560px)]:py-3.5 bg-teal-500 hover:bg-teal-400 text-neutral-950 font-display text-[13px] [@media(min-height:560px)]:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
+                >
+                  <PlayCircle className="w-5 h-5" />
+                  <span>
+                    {t.continueSaved} ({savedHero.name[language]} · {t.savedInfoPrefix} {savedGame.level})
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleEnterSelect}
+                dir={isRtl ? 'rtl' : 'ltr'}
+                className="flex items-center gap-2 px-4 py-2 [@media(min-height:560px)]:gap-2.5 [@media(min-height:560px)]:px-7 [@media(min-height:560px)]:py-3.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display text-[13px] [@media(min-height:560px)]:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
+              >
+                <span>{t.enterCity}</span>
+                <ChevronRight className={`w-5 h-5 ${isRtl ? 'rotate-180' : ''}`} />
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   soundEngine.unlock();
-                  onContinueSave();
+                  onStartGame(selectedChar);
                 }}
-                className="flex items-center gap-2 px-3 py-2 [@media(min-height:560px)]:gap-2.5 [@media(min-height:560px)]:px-6 [@media(min-height:560px)]:py-3.5 bg-teal-500 hover:bg-teal-400 text-neutral-950 font-display text-[13px] [@media(min-height:560px)]:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
+                dir={isRtl ? 'rtl' : 'ltr'}
+                className="px-3 py-2 [@media(min-height:560px)]:px-6 [@media(min-height:560px)]:py-3.5 bg-neutral-900/90 hover:bg-neutral-800 text-white border border-white/20 text-[12px] [@media(min-height:560px)]:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
-                <PlayCircle className="w-5 h-5" />
-                <span>
-                  {t.continueSaved} ({savedHero.name[language]} · {t.savedInfoPrefix} {savedGame.level})
-                </span>
+                {t.skipIntro}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={handleEnterSelect}
-              className="flex items-center gap-2 px-4 py-2 [@media(min-height:560px)]:gap-2.5 [@media(min-height:560px)]:px-7 [@media(min-height:560px)]:py-3.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-display text-[13px] [@media(min-height:560px)]:text-lg tracking-wide font-bold rounded-lg transition-colors shadow-lg cursor-pointer whitespace-nowrap"
-            >
-              <span>{t.enterCity}</span>
-              <ChevronRight className={`w-5 h-5 ${isRtl ? 'rotate-180' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.unlock();
-                onStartGame(selectedChar);
-              }}
-              className="px-3 py-2 [@media(min-height:560px)]:px-6 [@media(min-height:560px)]:py-3.5 bg-neutral-900/90 hover:bg-neutral-800 text-white border border-white/20 text-[12px] [@media(min-height:560px)]:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {t.skipIntro}
-            </button>
+            </div>
           </div>
-        </main>
-
-        {/* Bottom Slide Caption & Progress Dots */}
-        <footer className="relative z-10 flex shrink-0 items-center justify-between px-4 py-2 sm:px-6 sm:py-5 md:px-10 text-[11px] sm:text-xs text-neutral-300">
-          <span>{slides[slideIndex].caption}</span>
-          <div className="flex items-center gap-2">
-            {slides.length > 1 && slides.map((s, idx) => (
-              <button
-                key={s.image}
-                type="button"
-                aria-label={`Slide ${idx + 1}`}
-                onClick={() => setSlideIndex(idx)}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  idx === slideIndex ? 'w-8 bg-amber-400' : 'w-2.5 bg-white/30 hover:bg-white/50'
-                }`}
-              />
-            ))}
-          </div>
-        </footer>
+        </div>
       </div>
     );
   }
@@ -203,16 +179,10 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
       {/* Subtle atmospheric backdrop */}
       <div className="fixed inset-0 pointer-events-none">
         <img
-          src={INTRO_BACKDROP_URL}
-          alt="Sunhaven Bay"
+          src={INTRO_KEY_ART_URL}
+          alt="Kind Theft Auto"
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover opacity-75 md:hidden"
-        />
-        <img
-          src={INTRO_BACKDROP_DESKTOP_URL}
-          alt="Sunhaven Bay"
-          referrerPolicy="no-referrer"
-          className="hidden w-full h-full object-cover opacity-75 md:block"
+          className="w-full h-full object-cover object-center opacity-60"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-neutral-950/75 via-neutral-950/60 to-neutral-950/95" />
       </div>

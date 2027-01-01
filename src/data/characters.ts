@@ -1,22 +1,11 @@
 import { CharacterProfile } from '../types/game';
-import introCityPhoneImg from '../assets/images/kta_intro_city_phone.jpg';
-import introCityDeskImg from '../assets/images/kta_intro_city_desk.jpg';
+import keyArtImg from '../assets/images/kta_key_art.jpg';
 import kimoPortraitImg from '../assets/images/kta_char_kimo_1795031533338.jpg';
 import aseelaPortraitImg from '../assets/images/kta_char_nour_1795031534468.jpg';
 import abqarinoPortraitImg from '../assets/images/kta_char_abqarino_1795035899450.jpg';
 import tarekPortraitImg from '../assets/images/kta_char_tarek_1795031534961.jpg';
 
-/**
- * Interim start-screen art.
- *
- * The screen used to be backed by painted poster art. Until the art pass replaces it, it is
- * backed by a real render of the game city, captured from the opening film's own camera: play
- * the film, seek past the bridge shot, hide the single cinematic overlay node (the canvas keeps
- * rendering underneath it) and grab the frame at the aspect this screen is laid out at. Two
- * captures, one per breakpoint, so neither has to crop or upscale the other's frame.
- */
-export const INTRO_BACKDROP_URL = introCityPhoneImg;        // 844x390  (2.16:1, phone)
-export const INTRO_BACKDROP_DESKTOP_URL = introCityDeskImg; // 1280x800 (1.60:1, desktop)
+export const INTRO_KEY_ART_URL = keyArtImg;                // 1344x756 (1.78:1, key art)
 
 export const CHARACTERS: CharacterProfile[] = [
   {
