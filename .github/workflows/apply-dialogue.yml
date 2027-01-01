@@ -1,0 +1,54 @@
+name: apply-dialogue
+
+# One-shot: applies every patch at the root of this branch, in filename order,
+# onto the CURRENT main and pushes the result to main.
+# Uses git am so a format-patch keeps its own commit message and authorship.
+
+on:
+  push:
+    branches: [dialogue]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the patches onto current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no .patch file at the root of this branch" >&2
+            exit 1
+          fi
+          mkdir -p /tmp/patches
+          for f in "${files[@]}"; do cp "$f" /tmp/patches/; done
+          git fetch origin main
+          echo "main is at $(git rev-parse origin/main)"
+          git checkout -B build origin/main
+          git config user.name "KTA publish"
+          git config user.email "publish@users.noreply.github.com"
+          for f in /tmp/patches/*.patch; do
+            echo "--- applying: $f ---"
+            git am --3way --keep-cr "$f"
+          done
+          find . -name '*.orig' -delete
+          find . -name '*.rej' -delete
+
+      - name: Push the result to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "--- files in the commit ---"
+          git log --oneline -3
+          git diff --stat origin/main HEAD
+          git push origin HEAD:main
