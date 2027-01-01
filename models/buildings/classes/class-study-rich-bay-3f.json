@@ -1,0 +1,138 @@
+{
+  "name": "class-study-rich-bay-3f",
+  "version": "1.0.0",
+  "kind": "building",
+  "set": "corniche-class-set",
+  "style": "kta-corniche-lowpoly",
+  "class": "rich",
+  "variant": "bay",
+  "glb": "class-study-rich-bay-3f.glb",
+  "units": "metres",
+  "scale": 1.0,
+  "up": "+Y",
+  "front": "+Z",
+  "delivery": "corniche class set, three facade classes at two heights",
+  "dimensions": {
+    "width": 12.6,
+    "depth": 10.628,
+    "height": 13.41,
+    "note": "measured bounding box of the full-detail mesh, in metres",
+    "wallHeight": 10.65,
+    "roofLevel": 10.1,
+    "parapetTop": 10.65,
+    "heightNote": "walking roof level 10.10 m, top of parapet 10.65 m, 13.41 m including roof props",
+    "floors": 3,
+    "projections": {
+      "front": 1.327,
+      "rear": 0.3,
+      "left": 0.3,
+      "right": 0.3,
+      "note": "how far the mesh reaches past the wall line: bay, balcony, cornice, awnings"
+    }
+  },
+  "footprint": {
+    "type": "rectangle",
+    "points": [
+      [
+        -6.0,
+        -4.5
+      ],
+      [
+        6.0,
+        -4.5
+      ],
+      [
+        6.0,
+        4.5
+      ],
+      [
+        -6.0,
+        4.5
+      ]
+    ],
+    "area": 108.0
+  },
+  "lod": {
+    "lod0": {
+      "node": "lod0-full",
+      "triangles": 3214,
+      "minDistance": 0.0,
+      "maxDistance": 45.0,
+      "detail": "full"
+    },
+    "lod1": {
+      "node": "lod1-medium",
+      "triangles": 542,
+      "minDistance": 45.0,
+      "maxDistance": 150.0,
+      "detail": "simplified"
+    },
+    "lod2": {
+      "node": "lod2-far",
+      "triangles": 12,
+      "minDistance": 150.0,
+      "maxDistance": null,
+      "detail": "wall-colour box",
+      "footprint": [
+        12.0,
+        9.0
+      ],
+      "height": 10.65
+    }
+  },
+  "colliders": [
+    {
+      "id": "mass",
+      "x": 0.0,
+      "z": 0.0,
+      "w": 12.0,
+      "d": 9.0,
+      "h": 10.65,
+      "y": 0.0
+    },
+    {
+      "id": "bay",
+      "x": 0.0,
+      "z": 4.85,
+      "w": 3.2,
+      "d": 0.7,
+      "h": 10.65,
+      "y": 0.0
+    }
+  ],
+  "counts": {
+    "lod0-full": 3214,
+    "shopglass_front_01": 2,
+    "shopglass_front_02": 2,
+    "window_front_l1_01": 2,
+    "window_front_l1_02": 2,
+    "window_front_l2_01": 2,
+    "window_front_l2_02": 2,
+    "window_left_l1_01": 2,
+    "window_left_l1_02": 2,
+    "window_left_l2_01": 2,
+    "window_left_l2_02": 2,
+    "window_left_l0_01": 2,
+    "window_right_l1_01": 2,
+    "window_right_l1_02": 2,
+    "window_right_l2_01": 2,
+    "window_right_l2_02": 2,
+    "window_right_l0_01": 2,
+    "window_back_l1_01": 2,
+    "window_back_l1_02": 2,
+    "window_back_l1_03": 2,
+    "window_back_l2_01": 2,
+    "window_back_l2_02": 2,
+    "window_back_l2_03": 2,
+    "window_back_l0_01": 2,
+    "window_back_l0_02": 2,
+    "window_stair_01": 2,
+    "window_stair_02": 2,
+    "window_front_l1_03": 2,
+    "window_front_l2_03": 2,
+    "sign-shop": 4,
+    "sign-blade": 4,
+    "lod1-medium": 542,
+    "lod2-far": 12
+  }
+}

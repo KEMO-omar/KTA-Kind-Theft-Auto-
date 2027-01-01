@@ -1,0 +1,347 @@
+{
+ "buildId": "Cd0Hmlgo",
+ "seq": 624,
+ "stable": true,
+ "files": [
+  {
+   "p": "/ads/advertElhadMomtaz.jpg",
+   "s": 191184,
+   "h": "d119ad7c08a6e6305dd987a1060adfe2cd36d5112e9aae337484fdf6f77b218d"
+  },
+  {
+   "p": "/ads/advertGeely.jpg",
+   "s": 174329,
+   "h": "f05d550991868630d625139d2cab6fe952f99ee66f527a3bbe2991f5de85266e"
+  },
+  {
+   "p": "/ads/advertMelhama.jpg",
+   "s": 192048,
+   "h": "d2896102379470ef9d4bb39eaff4a51a9bebc86d97f1a53ca92127f3156b486c"
+  },
+  {
+   "p": "/ads/advertObour.jpg",
+   "s": 163537,
+   "h": "bb06b5601c9e74420d2063629e64607d4b759c6f8b658efd2fce5aa6babbe151"
+  },
+  {
+   "p": "/ads/alarabiyaAd.jpg",
+   "s": 52447,
+   "h": "b87d683e93124fc76b9a1fd99afa49dbaf30f00328b255010395ec79d300c6bf"
+  },
+  {
+   "p": "/ads/amazonPoster.jpg",
+   "s": 36967,
+   "h": "4a90d61a398b36b5aec53cb5c0923905d781057022c5a22e2c2f5242e7bb2a0e"
+  },
+  {
+   "p": "/ads/aseelaMenu.jpg",
+   "s": 195933,
+   "h": "1b7bf9371a47873f3398c92ba2f7f7a36340b3d90ecd3d343f66f13523f4b75c"
+  },
+  {
+   "p": "/ads/bannerSquare.jpg",
+   "s": 64104,
+   "h": "2a8d882be13459a220a848084717577c079b458058bc044405d50770db85692b"
+  },
+  {
+   "p": "/ads/eidBanner.png",
+   "s": 288868,
+   "h": "33ef53ed74683cd04f4d35c29882212a52907b7d84c4c0e6c8b8f6b2ef388b33"
+  },
+  {
+   "p": "/ads/fbBanner1.jpg",
+   "s": 49761,
+   "h": "4e08f5b58df999146e82be29d5589095c197f2278543f7ea88278c0d5fceab73"
+  },
+  {
+   "p": "/ads/fbBanner2.jpg",
+   "s": 79039,
+   "h": "30f4af90ce9f3102c9ac6b4bb8ca8dfcba026a68b03324e91d89cd326581255b"
+  },
+  {
+   "p": "/ads/festiveBanner.jpg",
+   "s": 20452,
+   "h": "0491df0858e049d7fc527a6c928a39b0157a2b7c8a8cc9f2ef3c46839e8553e6"
+  },
+  {
+   "p": "/ads/gayyarMenu.jpg",
+   "s": 191428,
+   "h": "7947a82968294c34dae59415bb3a88fd237a2894c533540fec0a5dd70b1251fc"
+  },
+  {
+   "p": "/ads/logoA.png",
+   "s": 200044,
+   "h": "88bfef2ebd38982211789a507384fe2047c432c39b67cdfdbc13a8e7bfc53171"
+  },
+  {
+   "p": "/ads/logoE.png",
+   "s": 295638,
+   "h": "5aa4540b0a4eb2d27e0170100ff1389310343cec234d1463a67430dea1e26206"
+  },
+  {
+   "p": "/ads/ogBanner.jpg",
+   "s": 32702,
+   "h": "d6103a18629670a5ebe4a88c08f5f2851fc85b233cf28d88fdc7de3228035f6b"
+  },
+  {
+   "p": "/ads/portraitBarai.jpg",
+   "s": 11756,
+   "h": "94ce0c28da9255715f1bcb8d372b8395b4a70881f85e4519232ad483db4ab756"
+  },
+  {
+   "p": "/ads/portraitPharmacy.jpg",
+   "s": 22204,
+   "h": "d001e33964501046f8d19384df278d6de5c08a037e910c24ddf05dd43baa8892"
+  },
+  {
+   "p": "/ads/portraitRefai.jpg",
+   "s": 24241,
+   "h": "bce12d4f9d549e19290a4b820178282351c9909200323955372d3e2ce9e4d864"
+  },
+  {
+   "p": "/ads/portraitTamer.jpg",
+   "s": 27413,
+   "h": "09830173bf6d3c95391a9acc7229902afde7fca194b210bca2e9d9ab90e10165"
+  },
+  {
+   "p": "/ads/poster1.jpg",
+   "s": 62676,
+   "h": "1c3d0c3636a12ee5ce9c5ae7fd387ade7b57e33e7a2b3b726508c4cbe8f9227a"
+  },
+  {
+   "p": "/ads/poster2.jpg",
+   "s": 49412,
+   "h": "da6680265999cb34e97547403af30ad2d43253a18cd38d89f37e4e8a30ad36b2"
+  },
+  {
+   "p": "/ads/rowadAd.jpg",
+   "s": 29914,
+   "h": "a5b463cb40281edefaefa8e14b820ded5aa420d39fcad6727eb195d9acee9045"
+  },
+  {
+   "p": "/ads/signAbqarino.jpg",
+   "s": 103071,
+   "h": "88c6e6ca3dada833771aaf705d9545d934d9ad0b39bad79975511a654a1f46f7"
+  },
+  {
+   "p": "/ads/signAseelaCafe.jpg",
+   "s": 121892,
+   "h": "f6944ee420fc69289e291c9cca8cf4932e6e0800f5cfd8f84fd008d42c9e8015"
+  },
+  {
+   "p": "/ads/signAttar.jpg",
+   "s": 116171,
+   "h": "f8404676b5608728034faf336c57c4c0495a570eddd8f6d96b53d4410e1ceaba"
+  },
+  {
+   "p": "/ads/signBarai.jpg",
+   "s": 67514,
+   "h": "ffd439c4ab4095ade9380e86e190152b01cc0b8fca9e72ae5775b9f083184edc"
+  },
+  {
+   "p": "/ads/signKoshary.jpg",
+   "s": 112339,
+   "h": "773e53a460c0ed052309eae066d0dcabc12035cb68fe0ef54eb870e55537a19a"
+  },
+  {
+   "p": "/ads/signPharmacy.jpg",
+   "s": 132771,
+   "h": "3133f2a6dc7f5b19ec0ce39583f8727d978bcc420ad6a4c73609c136e1ec45e3"
+  },
+  {
+   "p": "/ads/signRefai.jpg",
+   "s": 126008,
+   "h": "d418ca89814e238a7cc7c1f64c63c91612612d99ed9cdb010ecaf6312d73d46a"
+  },
+  {
+   "p": "/ads/signTamer.jpg",
+   "s": 147499,
+   "h": "1511d85424f99c91efed92fedc55352c280d6a87a3958575fab454511fb995e9"
+  },
+  {
+   "p": "/ads/sisiPortrait.jpg",
+   "s": 105047,
+   "h": "e715b651084bd4d1327075d76435a11066865b9178b5e7cef6c1f69d41c30722"
+  },
+  {
+   "p": "/assets/index-Cd0Hmlgo.js",
+   "s": 1695904,
+   "h": "3acea6a5098b57d199ad45e43bbd0fbab2d4cd8f7259f7d41868ebc2893f2dae"
+  },
+  {
+   "p": "/assets/index-D6uVlp6j.css",
+   "s": 75816,
+   "h": "e9498aa4261555b3eac18690fc85692a50e78b101399882c4808556b76ccfa92"
+  },
+  {
+   "p": "/assets/kta_char_abqarino_card-De4X0VDZ.jpg",
+   "s": 163685,
+   "h": "626b3a8bcfbf8fc72d7fb1ebe2b14af12cff4cf931a0d6e48e4c05ec63866eab"
+  },
+  {
+   "p": "/assets/kta_char_kimo_card-BEDfqr3F.jpg",
+   "s": 157075,
+   "h": "6e6efd44de473344b89a6b7aa02a2470ba0b4a6d5dc8ec1e201d14664e2f3bcf"
+  },
+  {
+   "p": "/assets/kta_char_nour_1795031534468-qfpWU4PK.jpg",
+   "s": 1157045,
+   "h": "9a1e36a9c12444cf8b00e4af5825cf638347f6ceea3833c8a25fdd6e60884be0"
+  },
+  {
+   "p": "/assets/kta_char_tarek_1795031534961-DIzd6tdh.jpg",
+   "s": 973069,
+   "h": "d3b5c4de7426e6e449c3d617dfb92ab3774e406ffb94ec182e96fb4c120483c0"
+  },
+  {
+   "p": "/assets/kta_face_abqarino-Pp5wEdJs.jpg",
+   "s": 16210,
+   "h": "2428eb7b8ddcf6e586d7c3a638117a5907340324b199c0545191910c72dddc80"
+  },
+  {
+   "p": "/assets/kta_face_kimo-LdCIAE6P.jpg",
+   "s": 16638,
+   "h": "fc8f7ee308cbd5b26a97489d9d07f55daa71fd60149160a0bdb22f5c0afcf7a3"
+  },
+  {
+   "p": "/assets/kta_key_art-CAnyYG62.jpg",
+   "s": 176283,
+   "h": "fc2ea5d182bf3948c13b64f1779a92d4dd42e10b3cda21df4733be50c4f22897"
+  },
+  {
+   "p": "/index.html",
+   "s": 8705,
+   "h": "d86ee695d0ef66e37fb9649102c855638aa9da81eb4d01005b2371199943d244"
+  },
+  {
+   "p": "/logo.png",
+   "s": 174353,
+   "h": "33b3ae03d53feb3274702f5213237ec9cc1a6f7793f6deb1b89ba74b641a8c4a"
+  },
+  {
+   "p": "/tex/CREDITS.txt",
+   "s": 3401,
+   "h": "04683cfac3f6fd6baa95e272f884a0808ad461a0f242dba3f7b34417a6d51722"
+  },
+  {
+   "p": "/tex/MANIFEST.csv",
+   "s": 23528,
+   "h": "ee1de362d1f432adf3a5cfa9427baeee7034520f53848fedb789f2a37957594a"
+  },
+  {
+   "p": "/tex/README.md",
+   "s": 664,
+   "h": "534e8c564507a284e0b904febe001be0d83dc4d981961695e0f446f8c9ec413e"
+  },
+  {
+   "p": "/tex/asphalt/asphalt-01-diffuse.jpg",
+   "s": 212357,
+   "h": "bbc89c7cef324a74d8f46300d6ad0995c9f75215b3a83278634a0edb2f0142f6"
+  },
+  {
+   "p": "/tex/asphalt/asphalt-01-normal.jpg",
+   "s": 105480,
+   "h": "db496fa501b7a220f40048f41aee2a7f809eff86ddc78edb081ccdbef2172050"
+  },
+  {
+   "p": "/tex/asphalt/asphalt-01-roughness.jpg",
+   "s": 5951,
+   "h": "7eb492a84659aef2dcd6f4975df3a3edb64acadaef050028dd83a7949a7b2d58"
+  },
+  {
+   "p": "/tex/asphalt/asphalt-road-damaged-diffuse.jpg",
+   "s": 237624,
+   "h": "08b7d487d82801022739f22152ecae5afe4915baa79881c555ad9b4bde1bf6b6"
+  },
+  {
+   "p": "/tex/asphalt/asphalt-road-damaged-normal.jpg",
+   "s": 73934,
+   "h": "716979581986806a705686fbb4371a91dc5b083cebbdde638e963eac1380a0b2"
+  },
+  {
+   "p": "/tex/asphalt/asphalt-road-damaged-roughness.jpg",
+   "s": 39910,
+   "h": "72f785a2c2e9814cc396c039919e21b48ee9b240ad22cca4af2cfe51d1f92b84"
+  },
+  {
+   "p": "/tex/pavement/concrete-pavement-diffuse.jpg",
+   "s": 299605,
+   "h": "0c2dff02e56880761936e07fa9c9514ad1fd1a959d94c6fd8adfbd5fa832a664"
+  },
+  {
+   "p": "/tex/pavement/concrete-pavement-normal.jpg",
+   "s": 79239,
+   "h": "d86a98fbb86ef42427afd8393da16415425b8226182e5c42ab2db83695223e6f"
+  },
+  {
+   "p": "/tex/pavement/concrete-pavement-roughness.jpg",
+   "s": 15757,
+   "h": "2cb81ba076fb526281519a70da337b278988e2c6f75da80a7f78a3a3174ad15d"
+  },
+  {
+   "p": "/tex/police-emblem.png",
+   "s": 315937,
+   "h": "34ffb80194765735eb349d3f61646263b383dd6ac1d68269f1186e4f0aad461c"
+  },
+  {
+   "p": "/tex/walls/brick-pavers-grey-diffuse.jpg",
+   "s": 243441,
+   "h": "388318f1416fb16124f244f9aafd9c274d2ec900ed2d2b42be29a0326532c8d2"
+  },
+  {
+   "p": "/tex/walls/brick-pavers-grey-normal.jpg",
+   "s": 89494,
+   "h": "fe392e6a90c5b2b731d636ae94cd75a539ba9c958507af5b1a368dd6a216bac9"
+  },
+  {
+   "p": "/tex/walls/brick-pavers-grey-roughness.jpg",
+   "s": 5622,
+   "h": "8af6f8dec25452a9bd7faf3ec0e4f51e1b0d6d984097261c07a3fecd372e2420"
+  },
+  {
+   "p": "/tex/walls/brick-wall-aged-diffuse.jpg",
+   "s": 306902,
+   "h": "0fd29b540527212ed2f282ffa04cbd71ec4390e6552a3ee31f617a8a60cfbe3f"
+  },
+  {
+   "p": "/tex/walls/brick-wall-aged-normal.jpg",
+   "s": 138939,
+   "h": "83d2e81362bfae3e4690533d2e77ccb190e1dde5e8ccead42abad816c55212b3"
+  },
+  {
+   "p": "/tex/walls/brick-wall-aged-roughness.jpg",
+   "s": 40295,
+   "h": "c4205a73241a1fb3811cd3c509e9b26707e49d69568fda820e98bb429b01b29f"
+  },
+  {
+   "p": "/tex/walls/brick-wall-red-diffuse.jpg",
+   "s": 254808,
+   "h": "35df274561e3fdb2dce1fb0a5297764c76954466c110d5fcb068cf9ba2415355"
+  },
+  {
+   "p": "/tex/walls/brick-wall-red-normal.jpg",
+   "s": 107096,
+   "h": "56753df00972976981b5615abad19c737c0ca29dfc37e2924e31e2b4478bee0e"
+  },
+  {
+   "p": "/tex/walls/brick-wall-red-roughness.jpg",
+   "s": 31990,
+   "h": "6097f7729318b9ad393ddd7c74d1cf687e93c3635e89f37e798b39f93332a937"
+  },
+  {
+   "p": "/tex/walls/stone-floor-diffuse.jpg",
+   "s": 296937,
+   "h": "00fd46b8254644a223373b37a29a650222f3361a38db49efdd8e4be022910234"
+  },
+  {
+   "p": "/tex/walls/stone-floor-normal.jpg",
+   "s": 102339,
+   "h": "39f07fd44350d1bae52d2666f564ceb54f2a476d52f5d7d60d72dd60a999e4ea"
+  },
+  {
+   "p": "/tex/walls/stone-floor-roughness.jpg",
+   "s": 24186,
+   "h": "55187fdd1c963d3090fcdb5a6fe130ecca45f3736807c310a8e40a77fda29ea6"
+  }
+ ]
+}
