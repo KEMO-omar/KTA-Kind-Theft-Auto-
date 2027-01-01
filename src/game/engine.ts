@@ -9928,6 +9928,17 @@ export class KtaGameEngine {
 
   private damagePlayer(amt: number) {
     if (this.isWasted || amt <= 0 || this.activeCheats.has('godmode')) return;
+    // A film owns the screen, and so does the end of the campaign. Damage that
+    // lands on those frames kills him under the credits: the death state
+    // survives the film, and the death card is what he gets instead of the city
+    // when the ending is dismissed.
+    //
+    // The guard is the state and nothing else, so it lets go by itself: `film`
+    // is cleared by the film's own finished event whether it played through or
+    // was skipped, and `campaignEndingActive` is cleared by the card's own
+    // dismissal (and by a save load). Nothing has to remember to re-arm it, and
+    // there is no window where he stays invulnerable after the ending.
+    if (this.film || this.campaignEndingActive) return;
     this.damageFlashTimer = 0.36;
     this.heroCharacter?.setPose('hit');
     this.triggerCameraShake(0.22, 0.18);
