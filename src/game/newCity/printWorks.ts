@@ -254,6 +254,70 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
     group.add(stack);
   }
 
+  // --- the hall under the mezzanine ---------------------------------------
+  // The ground floor was the darkest box in the city: a 20.8 m shell with one
+  // lamp at roof level and nothing on its walls. Work lamps hang over the floor
+  // now, the press has its own light, and the walls carry the works' own output
+  // pinned up the way a shop floor always has it: sheets off the last run, the
+  // job board, and a colour strip off the press.
+  const shadeMat = new THREE.MeshStandardMaterial({ color: 0x3c4148, roughness: 0.6, metalness: 0.2 });
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffe9b8, emissive: 0xffd489, emissiveIntensity: 1.4, roughness: 0.4 });
+  const hangLamp = (lx: number, lz: number, intensity: number) => {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8), shadeMat);
+    stem.position.set(lx, floorTop + 3.55, lz);
+    group.add(stem);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.34, 16, 1, true), shadeMat);
+    shade.position.set(lx, floorTop + 3.12, lz);
+    shade.rotation.x = Math.PI;
+    group.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbMat);
+    bulb.position.set(lx, floorTop + 3.02, lz);
+    group.add(bulb);
+    const light = new THREE.PointLight(0xffe0b0, intensity, 12, 1.9);
+    light.position.set(lx, floorTop + 2.95, lz);
+    group.add(light);
+  };
+  hangLamp(cx - 3.5, cz + 5.5, 26);
+  hangLamp(cx + 4.0, cz + 3.0, 24);
+  hangLamp(cx + 3.5, cz - 3.5, 24);
+  hangLamp(cx - 6.0, cz + 0.5, 22);
+  // The press gets a warm lamp of its own, so the machine is the lit thing.
+  const pressLamp = new THREE.PointLight(0xffdca0, 20, 8.5, 1.9);
+  pressLamp.position.set(pressX, floorTop + 2.9, pressZ + 1.2);
+  group.add(pressLamp);
+
+  // Sheets off the last run, pinned along the east wall over the paper stacks.
+  const sheetCols = [0xf2ecdc, 0xe8d9b8, 0xd9e2ea, 0xefe0d6, 0xe6e0d2, 0xdce8dc];
+  const sheetMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 });
+  for (let i = 0; i < 6; i += 1) {
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.6), sheetMat(sheetCols[i % sheetCols.length]));
+    sh.position.set(cx + inner / 2 - 0.02, floorTop + 2.05, cz - 1.0 + i * 1.35);
+    sh.rotation.y = -Math.PI / 2;
+    group.add(sh);
+    // A band of ink across each sheet, so they read as printed and not blank.
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.34), sheetMat([0x2f3439, 0x6b4a2f, 0x24405a][i % 3]));
+    band.position.set(cx + inner / 2 - 0.03, floorTop + 1.62, cz - 1.0 + i * 1.35);
+    band.rotation.y = -Math.PI / 2;
+    group.add(band);
+  }
+
+  // The job board by the press room door: a dark frame, paper jobs on it.
+  const boardW = 2.6;
+  const boardZ = cz + 3.2;
+  const boardX = cx - inner / 2 + 0.02;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, boardW), trimMat);
+  board.position.set(boardX, floorTop + 2.1, boardZ);
+  group.add(board);
+  const corkFace = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, boardW - 0.15), new THREE.MeshStandardMaterial({ color: 0x9d7a4f, roughness: 0.95 }));
+  corkFace.position.set(boardX + 0.05, floorTop + 2.1, boardZ);
+  group.add(corkFace);
+  for (let i = 0; i < 5; i += 1) {
+    const job = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.5), sheetMat(0xf4f0e2));
+    job.position.set(boardX + 0.08, floorTop + 2.1, boardZ - 1.0 + i * 0.5);
+    job.rotation.y = Math.PI / 2;
+    group.add(job);
+  }
+
   // The room behind the press: north-west corner, its own door on its south
   // side so the press stands between it and the hall.
   const roomW = 9;

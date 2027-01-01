@@ -30,6 +30,8 @@ export interface CafeFitOutCtx {
 }
 
 const BRASS = 0xb99247;
+/** The café's own ceiling height: the shell is 4.6 m, which is a hall. */
+const CEILING_Y = 3.15;
 const TILE = 0.6;
 
 /** The menu board over the counter: a chalkboard with a coffee list. */
@@ -103,10 +105,13 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
   const cw = ctx.counter.w;
   const cz = ctx.counter.z;
   const cd = ctx.counter.d;
-  const frontZ = d / 2;
-  const backZ = -d / 2 + wallThick / 2;
-  const leftX = -w / 2 + wallThick / 2;
-  const rightX = w / 2 - wallThick / 2;
+  const frontZ = d / 2 - wallThick;
+  // The shell's wall boxes are centred on the wall line, so the face a player
+  // can see is half a wall thickness further in. Everything that hangs on a
+  // wall has to start from that face, or it is buried in the plaster.
+  const backZ = -d / 2 + wallThick;
+  const leftX = -w / 2 + wallThick;
+  const rightX = w / 2 - wallThick;
   const top = 1.29; // counter top surface
 
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.62 });
@@ -117,6 +122,15 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
   const cream = new THREE.MeshStandardMaterial({ color: 0xe9dfc9, roughness: 0.8 });
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe6ef, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.35 });
   const glow = new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffe2ab, emissiveIntensity: 1.1, roughness: 0.5 });
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0xe9e1d2,
+    roughness: 0.96,
+    // A little self-lit: under the indoor cut a ceiling lit only by the lamps
+    // becomes the darkest surface in the room.
+    emissive: 0x2c2822,
+    emissiveIntensity: 0.55,
+  });
+  const ceilTrim = new THREE.MeshStandardMaterial({ color: 0xc6b9a2, roughness: 0.9 });
 
   // --- Floor -------------------------------------------------------------
   const tileTex = makeCafeTileTexture();
@@ -131,6 +145,18 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
   floor.position.set(0, 0.145, 0);
   ctx.group.add(floor);
 
+  // --- Plaster, not the street's slate ------------------------------------
+  // The shell is painted the same dark slate inside and out. A café is plaster:
+  // the walls get a lining, in the warm cream the room is meant to be.
+  const plaster = new THREE.MeshStandardMaterial({ color: 0xe6dbc6, roughness: 0.96 });
+  b.box(plaster, w - 0.1, CEILING_Y, 0.02, 0, CEILING_Y / 2, backZ + 0.01);
+  b.box(plaster, 0.02, CEILING_Y, d - 0.1, leftX + 0.01, CEILING_Y / 2, 0);
+  b.box(plaster, 0.02, CEILING_Y, d - 0.1, rightX - 0.01, CEILING_Y / 2, 0);
+  const doorHalfW = 2.0;
+  const frontSegW = (w - doorHalfW * 2) / 2;
+  b.box(plaster, frontSegW, CEILING_Y, 0.02, -w / 2 + frontSegW / 2, CEILING_Y / 2, frontZ - 0.01);
+  b.box(plaster, frontSegW, CEILING_Y, 0.02, w / 2 - frontSegW / 2, CEILING_Y / 2, frontZ - 0.01);
+
   // --- Back bar behind the counter ---------------------------------------
   b.box(wood, cw + 0.5, 1.9, 0.42, cx, 1.1, backZ + 0.25);
   for (let s = 0; s < 3; s += 1) {
@@ -144,9 +170,9 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
 
   // --- Menu board ---------------------------------------------------------
   const menu = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), new THREE.MeshBasicMaterial({ map: makeMenuTexture() }));
-  menu.position.set(cx, h - 0.72, backZ + 0.46);
+  menu.position.set(cx, 2.86, backZ + 0.46);
   ctx.group.add(menu);
-  b.box(wood, 3.36, 1.14, 0.05, cx, h - 0.72, backZ + 0.43);
+  b.box(wood, 3.36, 1.14, 0.05, cx, 2.86, backZ + 0.43);
 
   // --- Espresso machine, grinder and pastry case on the counter ----------
   b.box(steel, 0.92, 0.5, 0.5, cx - 1.5, top + 0.25, cz - 0.05);
@@ -200,17 +226,54 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
   // --- Pendant lamps over the bar ----------------------------------------
   for (let l = 0; l < 3; l += 1) {
     const lx2 = cx - 1.6 + l * 1.6;
-    b.cyl(dark, 0.012, 0.012, 0.85, 6, lx2, h - 0.45, cz + 0.5);
-    b.cone(brass, 0.24, 0.26, 14, lx2, h - 0.9, cz + 0.5);
-    b.sphere(glow, 0.09, 12, lx2, h - 1.0, cz + 0.5);
+    b.cyl(dark, 0.012, 0.012, 0.6, 6, lx2, CEILING_Y - 0.3, cz + 0.5);
+    b.cone(brass, 0.24, 0.26, 14, lx2, CEILING_Y - 0.72, cz + 0.5);
+    b.sphere(glow, 0.09, 12, lx2, CEILING_Y - 0.82, cz + 0.5);
   }
-  const barLight = new THREE.PointLight(0xffd9a0, 22, 9, 2);
-  barLight.position.set(cx, h - 1.1, cz + 0.4);
+  const barLight = new THREE.PointLight(0xffd9a0, 16, 8.5, 2);
+  barLight.position.set(cx, CEILING_Y - 0.95, cz + 0.4);
   ctx.group.add(barLight);
+
+  // --- A wooden dado round the walls -------------------------------------
+  // The walls are plaster to the ceiling, which leaves one tall flat surface
+  // with nothing to stop the eye. A café has a dado: the wall gets a base.
+  const dadoH = 1.02;
+  const dado = new THREE.MeshStandardMaterial({ color: 0x6b4526, roughness: 0.75 });
+  const dadoCap = new THREE.MeshStandardMaterial({ color: 0x4a2f19, roughness: 0.6 });
+  b.box(dado, w - 0.2, dadoH, 0.05, 0, dadoH / 2 + 0.14, backZ + 0.03);
+  b.box(dado, 0.05, dadoH, d - 0.2, leftX + 0.03, dadoH / 2 + 0.14, 0);
+  b.box(dado, 0.05, dadoH, d - 0.2, rightX - 0.03, dadoH / 2 + 0.14, 0);
+  b.box(dadoCap, w - 0.2, 0.06, 0.08, 0, dadoH + 0.17, backZ + 0.04);
+  b.box(dadoCap, 0.08, 0.06, d - 0.2, leftX + 0.04, dadoH + 0.17, 0);
+  b.box(dadoCap, 0.08, 0.06, d - 0.2, rightX - 0.04, dadoH + 0.17, 0);
+
+  // --- The till, a stack of cups and the cold cabinet ---------------------
+  b.box(dark, 0.36, 0.2, 0.32, cx + cw / 2 - 0.55, top + 0.1, cz + 0.1);
+  b.box(glow, 0.22, 0.14, 0.02, cx + cw / 2 - 0.55, top + 0.16, cz + 0.27);
+  for (let cup = 0; cup < 5; cup += 1) {
+    b.cyl(cream, 0.055, 0.045, 0.08, 10, cx + 0.55, top + 0.04 + cup * 0.075, cz + 0.18);
+  }
+  // The cold cabinet: a glass door with bottles behind it.
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      const bottle = [0x2f6b3a, 0xb3382f, 0xd9a733][(row + col) % 3];
+      b.cyl(new THREE.MeshStandardMaterial({ color: bottle, roughness: 0.45 }), 0.045, 0.045, 0.2, 8, rightX - 0.42, 0.62 + row * 0.34, backZ + 0.5 + col * 0.12);
+    }
+  }
+
+  // --- A bench under the front window, a bin and a mat --------------------
+  b.box(wood, 1.8, 0.08, 0.44, w * 0.28, 0.46, frontZ - 0.42);
+  b.box(cane, 1.8, 0.42, 0.06, w * 0.28, 0.7, frontZ - 0.2);
+  for (const ox of [-0.8, 0.8]) {
+    b.box(steel, 0.05, 0.44, 0.4, w * 0.28 + ox, 0.24, frontZ - 0.42);
+  }
+  ctx.collider(w * 0.28, frontZ - 0.42, 1.9, 0.55, 0.9);
+  b.cyl(dark, 0.18, 0.15, 0.5, 12, rightX - 0.45, 0.4, frontZ - 0.5);
+  b.box(dark, 1.5, 0.02, 0.9, 0, 0.16, frontZ - 0.9);
 
   // --- Corniche mural on the left wall -----------------------------------
   const mural = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.25), new THREE.MeshBasicMaterial({ map: makeMuralTexture() }));
-  mural.position.set(leftX + 0.03, 2.0, 1.4);
+  mural.position.set(leftX + 0.04, 1.95, 1.4);
   mural.rotation.y = Math.PI / 2;
   ctx.group.add(mural);
 
@@ -227,21 +290,36 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
     ctx.collider(px, pz, 0.5, 0.5, 0.9);
   }
 
+  // --- A ceiling the room can sit under ----------------------------------
+  // The shell is 4.6 m tall: above a café's tables that is a lot of empty air
+  // and a wall the eye climbs. A boarded ceiling at 3.15 with beams over it
+  // brings the room down to a café's height.
+  b.box(ceilingMat, w - 0.5, 0.1, d - 0.5, 0, CEILING_Y, 0);
+  for (let bx2 = -w / 2 + 2.2; bx2 < w / 2 - 0.4; bx2 += 2.4) {
+    b.box(wood, 0.14, 0.16, d - 0.5, bx2, CEILING_Y - 0.13, 0);
+  }
+  b.box(ceilTrim, w - 0.45, 0.16, 0.2, 0, CEILING_Y - 0.1, backZ + 0.12);
+  b.box(ceilTrim, w - 0.45, 0.16, 0.2, 0, CEILING_Y - 0.1, frontZ - 0.12);
+  b.box(ceilTrim, 0.2, 0.16, d - 0.45, leftX + 0.12, CEILING_Y - 0.1, 0);
+  b.box(ceilTrim, 0.2, 0.16, d - 0.45, rightX - 0.12, CEILING_Y - 0.1, 0);
+
   // --- Ceiling fan and light ---------------------------------------------
-  b.cyl(dark, 0.06, 0.06, 0.3, 8, 0, h - 0.15, 1.2);
+  b.cyl(dark, 0.06, 0.06, 0.26, 8, 0, CEILING_Y - 0.2, 1.2);
   for (let bl = 0; bl < 3; bl += 1) {
     const ang = (bl / 3) * Math.PI * 2;
-    b.box(wood, 0.9, 0.03, 0.18, Math.cos(ang) * 0.45, h - 0.32, 1.2 + Math.sin(ang) * 0.45);
+    b.box(wood, 0.9, 0.03, 0.18, Math.cos(ang) * 0.45, CEILING_Y - 0.36, 1.2 + Math.sin(ang) * 0.45);
   }
-  const roomLight = new THREE.PointLight(0xfff0d0, 26, 12, 2);
-  roomLight.position.set(0, h - 0.7, 1.6);
+  // One warm pool over the tables, and two sconces on the side walls, instead
+  // of one light washing the whole room from the middle of the ceiling.
+  const roomLight = new THREE.PointLight(0xfff0d0, 15, 9, 2);
+  roomLight.position.set(0, CEILING_Y - 0.7, 1.9);
   ctx.group.add(roomLight);
-  for (const [lx3, lz3] of [[-w / 2 + 1.6, frontZ - 1.6], [w / 2 - 1.6, frontZ - 1.6]] as Array<[number, number]>) {
-    b.cyl(dark, 0.22, 0.26, 0.06, 14, lx3, h - 0.08, lz3);
-    b.sphere(glow, 0.13, 12, lx3, h - 0.2, lz3);
-    const pl2 = new THREE.PointLight(0xffe9c4, 16, 9, 2);
-    pl2.position.set(lx3, h - 0.4, lz3);
-    ctx.group.add(pl2);
+  for (const [lx3, lz3, sx3] of [[leftX + 0.16, 1.2, 1], [rightX - 0.16, 1.2, -1]] as Array<[number, number, number]>) {
+    b.box(brass, 0.12, 0.26, 0.34, lx3, 2.1, lz3);
+    b.box(glow, 0.04, 0.18, 0.24, lx3 + sx3 * 0.07, 2.1, lz3);
+    const sconce = new THREE.PointLight(0xffdca8, 7, 6, 2);
+    sconce.position.set(lx3 + sx3 * 0.25, 2.1, lz3);
+    ctx.group.add(sconce);
   }
 
   b.flush(ctx.group);

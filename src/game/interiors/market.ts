@@ -66,13 +66,19 @@ function makePriceTexture(label: string): THREE.CanvasTexture {
   });
 }
 
+/** The market's own ceiling: the shell is 4.6 m, which is a barn. */
+const CEILING_Y = 3.15;
+
 export function fitOutMarket(ctx: MarketFitOutCtx): void {
   const b = new FitOutBatch();
   const { w, d, h, wallThick } = ctx.dims;
   const frontZ = d / 2;
-  const backZ = -d / 2 + wallThick / 2;
-  const leftX = -w / 2 + wallThick / 2;
-  const rightX = w / 2 - wallThick / 2;
+  // The shell's wall boxes are centred on the wall line, so the face a player
+  // can see is half a wall thickness further in. Everything that hangs on a
+  // wall has to start from that face, or it is buried in the plaster.
+  const backZ = -d / 2 + wallThick;
+  const leftX = -w / 2 + wallThick;
+  const rightX = w / 2 - wallThick;
   const cx = ctx.counter.x;
   const cz = ctx.counter.z;
   const cw = ctx.counter.w;
@@ -104,6 +110,35 @@ export function fitOutMarket(ctx: MarketFitOutCtx): void {
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0.145, 0);
   ctx.group.add(floor);
+
+  // --- Tiled walls and a ceiling at shop height ---------------------------
+  // The shell is painted the street's olive inside and out, and its ceiling is
+  // 4.6 m up: a barn with a counter in it. A grocer's is white tile to shoulder
+  // height, paint above, and a boarded ceiling with strip lights in it.
+  const tileMat = new THREE.MeshStandardMaterial({ color: 0xe9edee, roughness: 0.55 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: 0xe4dcc8, roughness: 0.95 });
+  const tileTop = 2.0;
+  const liner = (len: number, x: number, z: number, ry: number) => {
+    b.box(tileMat, len, tileTop, 0.03, x, tileTop / 2 + 0.14, z, ry);
+    b.box(paintMat, len, CEILING_Y - tileTop, 0.03, x, tileTop + (CEILING_Y - tileTop) / 2 + 0.14, z, ry);
+  };
+  liner(w - 0.1, 0, backZ + 0.02, 0);
+  liner(d - 0.1, leftX + 0.02, 0, Math.PI / 2);
+  liner(d - 0.1, rightX - 0.02, 0, Math.PI / 2);
+  const doorHalfW = 2.0;
+  const frontSegW = (w - doorHalfW * 2) / 2;
+  liner(frontSegW, -w / 2 + frontSegW / 2, frontZ - 0.02, 0);
+  liner(frontSegW, w / 2 - frontSegW / 2, frontZ - 0.02, 0);
+  // The ceiling, with a shadow gap at the wall.
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: 0xece7da,
+    roughness: 0.95,
+    emissive: 0x2a2822,
+    emissiveIntensity: 0.5,
+  });
+  b.box(ceilingMat, w - 0.3, 0.1, d - 0.3, 0, CEILING_Y, 0);
+  b.box(new THREE.MeshStandardMaterial({ color: 0xc9c1ae, roughness: 0.9 }), w - 0.25, 0.14, 0.16, 0, CEILING_Y - 0.1, backZ + 0.1);
+  b.box(new THREE.MeshStandardMaterial({ color: 0xc9c1ae, roughness: 0.9 }), w - 0.25, 0.14, 0.16, 0, CEILING_Y - 0.1, frontZ - 0.1);
 
   // --- Wall of goods behind the counter ----------------------------------
   const wallW = Math.min(cw + 1.6, w - 1.0);
@@ -231,15 +266,15 @@ export function fitOutMarket(ctx: MarketFitOutCtx): void {
 
   // --- Strip lights down the middle -------------------------------------
   for (const lz of [-2.6, 0.5, 3.2]) {
-    b.box(glow, 2.6, 0.08, 0.26, 0.2, h - 0.16, lz);
-    b.box(steel, 2.7, 0.06, 0.32, 0.2, h - 0.09, lz);
-    const pl = new THREE.PointLight(0xfff0cf, 22, 13, 2);
-    pl.position.set(0.2, h - 0.5, lz);
+    b.box(glow, 2.6, 0.08, 0.26, 0.2, CEILING_Y - 0.16, lz);
+    b.box(steel, 2.7, 0.06, 0.32, 0.2, CEILING_Y - 0.09, lz);
+    const pl = new THREE.PointLight(0xfff0cf, 13, 8, 2);
+    pl.position.set(0.2, CEILING_Y - 0.45, lz);
     ctx.group.add(pl);
   }
   // A cool light over the cold cases, so the steel and the bottles read.
-  const coldLight = new THREE.PointLight(0xdbeafe, 14, 9, 2);
-  coldLight.position.set(leftX + 1.2, h - 0.9, 0.6);
+  const coldLight = new THREE.PointLight(0xdbeafe, 9, 6, 2);
+  coldLight.position.set(leftX + 1.2, CEILING_Y - 0.7, 0.6);
   ctx.group.add(coldLight);
 
   // --- A wall clock and a hand-written "عروض" card -----------------------
@@ -247,7 +282,7 @@ export function fitOutMarket(ctx: MarketFitOutCtx): void {
   b.cyl(cream, 0.16, 0.16, 0.02, 16, rightX - 1.4, 2.7, backZ + 0.07, { x: Math.PI / 2 });
   const offerTex = makePriceTexture('عرض');
   const offer = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.35), new THREE.MeshBasicMaterial({ map: offerTex }));
-  offer.position.set(leftX + 1.9, 2.9, backZ + 0.06);
+  offer.position.set(leftX + 1.9, 2.55, backZ + 0.04);
   ctx.group.add(offer);
 
   // A mat inside the door, and a stack of delivery crates by the entrance.

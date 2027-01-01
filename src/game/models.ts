@@ -2955,7 +2955,9 @@ export function createEnterableInteriorBuilding(cfg: {
       minZ: cfg.cz - d / 2 + 0.35,
       maxZ: cfg.cz + d / 2 - 0.35,
     },
-    ceilingY: isHospital ? KTA_HOSPITAL_CEILING_Y : h,
+    // Rooms that hang a ceiling under the shell report it, so the camera stays
+    // under it instead of looking at the back of the slab.
+    ceilingY: isHospital ? KTA_HOSPITAL_CEILING_Y : cfg.kind === 'cafe' || cfg.kind === 'market' ? 3.15 : h,
     interactPoint: {
       x: cfg.cx,
       z: cfg.cz + (interactLocalZ + 1.0) * dirZ,

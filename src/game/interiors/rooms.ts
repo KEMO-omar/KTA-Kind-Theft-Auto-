@@ -152,10 +152,13 @@ function makeChartTexture(): THREE.CanvasTexture {
 export function fitOutRoom(kind: RoomKind, ctx: RoomFitOutCtx): void {
   const b = new FitOutBatch();
   const { w, d, h, wallThick } = ctx.dims;
-  const frontZ = d / 2;
-  const backZ = -d / 2 + wallThick / 2;
-  const leftX = -w / 2 + wallThick / 2;
-  const rightX = w / 2 - wallThick / 2;
+  const frontZ = d / 2 - wallThick;
+  // The shell's wall boxes are centred on the wall line, so the face a player
+  // can see is half a wall thickness further in. Everything that hangs on a
+  // wall has to start from that face, or it is buried in the plaster.
+  const backZ = -d / 2 + wallThick;
+  const leftX = -w / 2 + wallThick;
+  const rightX = w / 2 - wallThick;
   const cw = ctx.counter.w;
   const cz = ctx.counter.z;
   const cx = ctx.counter.x;

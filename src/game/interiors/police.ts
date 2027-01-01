@@ -87,7 +87,7 @@ export function buildPolicePlan(ctx: PoliceFitOutCtx): void {
   const T = POLICE_PLAN.wall;
 
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xd3cfc7, roughness: 0.94 });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xe8e6e1, roughness: 0.97 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.97 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.42, metalness: 0.65 });
   const floorMat = new THREE.MeshStandardMaterial({ color: 0x5f5546, roughness: 0.26, metalness: 0.2 });
   const darkSteel = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.45, metalness: 0.6 });
@@ -600,6 +600,39 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   poster.rotation.y = Math.PI / 2;
   ctx.group.add(poster);
 
+  // Notice board: a cork board with real paper on it, between the cabinets and
+  // the cooler. The left wall was the emptiest run in the room and a station
+  // lobby always has one.
+  const corkMat = new THREE.MeshStandardMaterial({ color: 0xa8845a, roughness: 0.95 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.6 });
+  const boardZ = 6.55;
+  const boardW = 1.95;
+  const boardH = 1.08;
+  const boardY = 2.12;
+  b.box(frameMat, 0.05, boardH + 0.08, boardW + 0.08, lx + 0.03, boardY, boardZ);
+  b.box(corkMat, 0.03, boardH, boardW, lx + 0.06, boardY, boardZ);
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.9 });
+  const notices: Array<[number, number, number, number]> = [
+    [-0.62, 0.26, 0.34, 0.46], [-0.18, 0.3, 0.28, 0.36], [0.24, 0.27, 0.3, 0.44], [0.64, 0.3, 0.26, 0.34],
+    [-0.48, -0.2, 0.4, 0.3], [0.06, -0.22, 0.34, 0.28], [0.52, -0.2, 0.32, 0.32],
+  ];
+  for (const [dz, dy, w, h] of notices) {
+    b.box(paperMat, 0.012, h, w, lx + 0.08, boardY + dy, boardZ + dz);
+    // A pin at the top corner of each sheet.
+    b.box(brassMat, 0.016, 0.03, 0.03, lx + 0.09, boardY + dy + h / 2 - 0.04, boardZ + dz - w / 2 + 0.05);
+  }
+  // The header plate over the board.
+  const boardSign = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.24), new THREE.MeshBasicMaterial({ map: makePlateTexture('إعلانات') }));
+  boardSign.position.set(lx + 0.09, boardY + boardH / 2 + 0.26, boardZ);
+  boardSign.rotation.y = Math.PI / 2;
+  ctx.group.add(boardSign);
+
+  // Floor guide line from the door to the counter, worn navy.
+  const guide = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 4.6), new THREE.MeshStandardMaterial({ color: 0x22304a, roughness: 0.9 }));
+  guide.rotation.x = -Math.PI / 2;
+  guide.position.set(0, 0.142, frontZ - 3.0);
+  ctx.group.add(guide);
+
   // Three-seat waiting bench.
   const benchZ = 8.4;
   b.box(darkSteel, 0.5, 0.06, 2.6, lx + 0.45, 0.42, benchZ);
@@ -660,6 +693,24 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   plant(lx + 0.42, 9.9, 1.0);
   plant(L.x1 - POLICE_PLAN.wall / 2 - 0.42, 9.6, 1.0);
 
+  // Right wall: the duty roster and the service charter, so the side the duty
+  // desk faces is not a blank white run.
+  const rx = L.x1 - POLICE_PLAN.wall / 2;
+  b.box(frameMat, 0.05, 1.0, 1.5, rx - 0.03, 2.05, 6.6);
+  b.box(whiteMat, 0.03, 0.9, 1.4, rx - 0.06, 2.05, 6.6);
+  for (let rr = 0; rr < 5; rr += 1) {
+    b.box(paperMat, 0.012, 0.11, 1.2, rx - 0.08, 2.36 - rr * 0.16, 6.6);
+  }
+  const rosterSign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.24), new THREE.MeshBasicMaterial({ map: makePlateTexture('جدول الخدمة') }));
+  rosterSign.position.set(rx - 0.09, 2.66, 6.6);
+  rosterSign.rotation.y = -Math.PI / 2;
+  ctx.group.add(rosterSign);
+  // Two framed certificates over the duty desk.
+  for (const [fz, fw, fh] of [[4.5, 0.62, 0.78], [5.35, 0.5, 0.62]] as Array<[number, number, number]>) {
+    b.box(frameMat, 0.04, fh, fw, rx - 0.02, 2.3, fz);
+    b.box(paperMat, 0.02, fh - 0.1, fw - 0.1, rx - 0.05, 2.3, fz);
+  }
+
   // --- Queue rail ---------------------------------------------------------
   const railPts: Array<[number, number]> = [[-1.5, 8.9], [-1.9, 7.4], [-2.3, 5.9]];
   for (const [px, pz] of railPts) {
@@ -681,9 +732,20 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   }
 
   // --- Ceiling ------------------------------------------------------------
+  // The slab was the brightest surface in the room because seven lamps sat 30 cm
+  // under a white ceiling. The tiles are a warm grey and seam every 0.6 m, and
+  // the light comes from recessed troughs so the fittings glow, not the whole
+  // plane.
+  const seamMat = new THREE.MeshStandardMaterial({ color: 0x9b968d, roughness: 0.95 });
+  const ceilY = L.h - 0.04;
+  for (let sx = L.x0 + 0.6; sx < L.x1 - 0.3; sx += 0.6) b.box(seamMat, 0.014, 0.012, L.z1 - L.z0 - 0.1, sx, ceilY, (L.z0 + L.z1) / 2);
+  for (let sz2 = L.z0 + 0.6; sz2 < L.z1 - 0.3; sz2 += 0.6) b.box(seamMat, L.x1 - L.x0 - 0.1, 0.012, 0.014, (L.x0 + L.x1) / 2, ceilY, sz2);
   for (const sz of [3.2, 6.4, 9.4]) {
-    b.box(stripMat, 5.4, 0.06, 0.26, -0.4, L.h - 0.05, sz);
-    b.box(darkSteel, 5.5, 0.05, 0.34, -0.4, L.h - 0.02, sz);
+    // A recessed trough with the strip sitting up inside it.
+    b.box(darkSteel, 5.66, 0.1, 0.42, -0.4, L.h - 0.05, sz);
+    b.box(ceilMat, 5.4, 0.04, 0.26, -0.4, L.h - 0.09, sz);
+    b.box(stripMat, 5.32, 0.05, 0.2, -0.4, L.h - 0.11, sz);
+    b.box(darkSteel, 5.5, 0.05, 0.3, -0.4, L.h - 0.02, sz);
   }
   for (const dx of [-4.2, 2.6]) {
     for (const dz of [3.0, 5.6, 8.2]) b.cyl(whiteMat, 0.11, 0.11, 0.04, 12, dx, L.h - 0.03, dz);
@@ -712,14 +774,21 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
   ctx.group.add(matRing);
 
   // --- Light --------------------------------------------------------------
+  // Hanging 0.28 m under the fittings lit the ceiling more than the room. They
+  // sit down at head height for a tall room (3.3 m) with a short range, so the
+  // floor and the counter pool instead of the whole room washing out.
   for (const [px, pz, intensity] of [
-    [-3.4, 8.6, 30], [2.6, 8.8, 26], [-0.4, 9.0, 24],
-    [-3.2, 5.2, 26], [2.4, 5.4, 24], [-0.4, 4.2, 26], [0.2, 2.6, 20],
+    [-3.4, 8.6, 15], [2.6, 8.8, 13], [-0.4, 9.0, 12],
+    [-3.2, 5.2, 14], [2.4, 5.4, 12], [-0.4, 4.2, 13], [0.2, 2.6, 10],
   ] as Array<[number, number, number]>) {
-    const pl = new THREE.PointLight(0xffe8c4, intensity, 11, 2);
-    pl.position.set(px, L.h - 0.28, pz);
+    const pl = new THREE.PointLight(0xffe8c4, intensity, 7.2, 2);
+    pl.position.set(px, L.h - 0.55, pz);
     ctx.group.add(pl);
   }
+  // A wash down the navy wall so the emblem reads from the door.
+  const wallWash = new THREE.PointLight(0xfff0d8, 9, 6.5, 2);
+  wallWash.position.set(0.15, L.h - 0.6, backZ + 1.5);
+  ctx.group.add(wallWash);
 
   b.flush(ctx.group);
 }
