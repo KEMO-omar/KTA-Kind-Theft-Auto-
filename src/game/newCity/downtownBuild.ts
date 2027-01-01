@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { DOWNTOWN, downtownPlots, downtownStreets, downtownLamps } from './downtown';
 import { buildFacadeSpill } from './facadeLight';
 import { batchStaticDistrict } from './batching';
-import { buildStreetLife } from './streetLife';
 import { loadBuildingManifest, placeGlbBuilding, type GlbCollider } from '../glbBuildings';
 
 /**
@@ -212,21 +211,9 @@ export async function buildDowntown(options: {
   // people and become part of the wall. One call, the same one the Corniche
   // makes; it is built along local +X, so the group is turned to run up the
   // north-south street.
-  const lifeStreetX = DOWNTOWN.northSouth[1];
-  const life = buildStreetLife({
-    fromX: DOWNTOWN.z0 + 6,
-    toX: DOWNTOWN.z1 - 6,
-    promenadeNearZ: 3.4,
-    promenadeFarZ: 6.0,
-    buildingPavementZ: -3.4,
-    groundY: 0.2,
-    lampX: lampSpots.filter((spot) => Math.abs(spot.x - lifeStreetX) < 8).map((spot) => spot.z),
-    count: 44,
-    seed: 7331,
-  });
-  life.group.rotation.y = -Math.PI / 2;
-  life.group.position.set(lifeStreetX, 0, 0);
-  options.scene.add(life.group);
+  // The instanced stand-in crowd (buildStreetLife) that used to stand here is
+  // gone: static box people from the old asset set, no collider, walk-through.
+  // The engine's pedestrians are the street's people now.
 
   options.scene.add(group);
   return { group, buildings: plots.length, lamps: lampSpots.length, pointLights: lights.length, spills: spill.patches, batch };

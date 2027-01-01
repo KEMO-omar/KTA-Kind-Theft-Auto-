@@ -3083,6 +3083,22 @@ export async function buildCityWorld(
           genMesh.castShadow = true;
           genMesh.receiveShadow = true;
           scene.add(genMesh);
+          // The mesh is solid, so the collider has to be registered before this
+          // returns. It used to return here without one, and the generated
+          // buildings - every downtown high-rise among them - were the only
+          // buildings in the city a player could walk straight through: the
+          // box primitives they replaced were collided in the old path below,
+          // and that path never ran for them. The extents are the geometry's
+          // own (bays and storeys rounded up), not the layout slot's, so the
+          // wall he is stopped by is the wall he can see.
+          addBuilding({
+            x: bx + b.dx,
+            z: bz + b.dz,
+            w: built.width,
+            d: built.depth,
+            h: built.height,
+            roofY: 0.2 + built.height + 0.6,
+          });
           return;
         }
         // District height: the same layout built in the residential streets comes

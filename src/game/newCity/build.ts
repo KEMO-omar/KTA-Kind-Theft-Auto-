@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { buildCornicheStrip } from './corniche';
 import { buildStreetFurniture } from './streetProps';
 import { buildFacadeSpill } from './facadeLight';
-import { buildStreetLife } from './streetLife';
 import { buildParkedCars, type ParkedCarPlacement } from './parkedCars';
 import { cornicheSlots, cornicheTerminusSlots, CORNICHE } from './layout';
 import { loadBuildingManifest, placeGlbBuilding, prefetchGlbBuilding, type GlbCollider } from '../glbBuildings';
@@ -301,16 +300,13 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
   const parkedPlacements: ParkedCarPlacement[] = [];
 
   if (options.life !== false) {
-    group.add(buildStreetLife({
-      fromX: CORNICHE.fromX + 40,
-      toX: CORNICHE.toX - 40,
-      promenadeNearZ: 9.5,
-      promenadeFarZ: 17.0,
-      buildingPavementZ: -8.6,
-      groundY: 0.2,
-      count: 34,
-    }).group);
-
+    // The crowd here used to be buildStreetLife(): 34 instanced box people,
+    // static and with no collider. That is the old game's model set standing in
+    // the new district, and Kareem reported it as exactly that - the characters
+    // from the old build, frozen, with Kimo walking through them. The street is
+    // populated now by the engine's own pedestrians (the skinned GLB rigs that
+    // walk, are tracked, and are solid), so the stand-ins are gone rather than
+    // deleted: the pavement still has people on it.
     try {
       // The kerbside cars are placements, not a group: the engine builds each
       // one as a vehicle from the delivered sedan body, so a car that can be

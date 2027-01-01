@@ -48,6 +48,14 @@ const MISSION_AUTOSAVE_SECONDS = 10;
 const NEW_CITY_ORIGIN = { x: -260, z: 0 };
 const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
 
+/**
+ * Where a new run starts: the east pavement of the district Corniche, half a
+ * block from the junction. Written once because the player, the buddy who
+ * stands beside him and anything else placed relative to the spawn all read it.
+ */
+const SPAWN_X = -254.0;
+const SPAWN_Z = 28;
+
 
 /**
  * [new-city] Aseela's café on the Corniche, and the spot chapter 1 sends the
@@ -593,9 +601,9 @@ export class KtaGameEngine {
     if (this.staticMerge) setStaticMergeEnabled(this.staticMerge, enabled);
   }
 
-  private playerX = -254.0;
+  private playerX = SPAWN_X;
   private playerY = 0.2;
-  private playerZ = 28;
+  private playerZ = SPAWN_Z;
   private playerVx = 0;
   private playerVy = 0;
   private liftPromptKey = 0;
@@ -2255,8 +2263,13 @@ export class KtaGameEngine {
     // two leads never look like generic bodies.
     const buddyLook = buddyIsAbqarino ? CHARACTER_LOOKS.abqarino : CHARACTER_LOOKS.kimo;
     this.attachNpcModel(rig, buddyLook.modelId, buddyLook.height, undefined, buddyLook);
-    const bx = -22;
-    const bz = -46;
+    // Beside the player, where the opening line says he is: "your mate
+    // Abqarino is standing next to you". He used to stand at the old town's
+    // -22, -46, which is 240 m from the Corniche spawn the player now starts
+    // on, so the line pointed at nobody and the spawn frame had him alone.
+    // Derived from the spawn itself, so moving the spawn moves the buddy.
+    const bx = SPAWN_X + 1.7;
+    const bz = SPAWN_Z + 1.4;
     rig.group.position.set(bx, 0, bz);
     this.scene.add(rig.group);
 
@@ -2626,6 +2639,37 @@ export class KtaGameEngine {
     }
   }
 
+  /**
+   * Walking into a person stops you, the same way a car does.
+   *
+   * The walker resolved buildings and vehicles and nothing else, so every
+   * pedestrian in the city was a ghost: the player walked through the people on
+   * the pavement, which is exactly what he reported. Peds have no velocity of
+   * their own worth pushing back on, so the player is moved out of the body and
+   * keeps only the part of his motion that runs along it.
+   */
+  private resolvePlayerAgainstPeds() {
+    const radius = 0.45 * Math.max(0.7, this.currentPlayerScale);
+    const minDist = 0.42 + radius;
+    for (const p of this.peds) {
+      if (p.dead) continue;
+      if (Math.abs(p.y - this.playerY) > 2.0) continue;
+      const dx = this.playerX - p.x;
+      const dz = this.playerZ - p.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist >= minDist) continue;
+      const nx = dist > 0.001 ? dx / dist : 1;
+      const nz = dist > 0.001 ? dz / dist : 0;
+      this.playerX = p.x + nx * minDist;
+      this.playerZ = p.z + nz * minDist;
+      const into = this.playerVx * nx + this.playerVz * nz;
+      if (into < 0) {
+        this.playerVx -= into * nx;
+        this.playerVz -= into * nz;
+      }
+    }
+  }
+
   private spawnSingleNpc(
     idx: number,
     options?: {
@@ -2852,6 +2896,14 @@ export class KtaGameEngine {
       [20, -10], [36, -2], [12, -18], [44, -12], [25, 6], [34, 12],
       // along the Corniche kerb, both directions from the spawn corner
       [100, -200], [108, -160], [100, -120], [108, -60], [100, 40], [108, 90], [100, 140], [108, 200],
+      // The pavement he walks on, both ways from the spawn corner. These stand
+      // where the old instanced crowd stood: that crowd was static, had no
+      // collider and belonged to the pre-rebuild art, so it is gone - and the
+      // street keeps its people because they are these, walking.
+      [-60, -6], [-40, -9], [-20, -4], [0, -8], [8, -11], [52, -6], [64, -9], [76, -4],
+      [88, -7], [120, -5], [140, -9], [160, -6],
+      // and the promenade on the water side
+      [-30, 12], [0, 14], [40, 11], [70, 15], [110, 12], [150, 14],
     ];
     cornichePeds.forEach(([px, pz], idx) => {
       const world = NEW_CITY_TO_WORLD(px, pz);
@@ -8199,6 +8251,7 @@ export class KtaGameEngine {
       this.playerX = col.x;
       this.playerZ = col.z;
       this.resolvePlayerAgainstVehicles();
+      this.resolvePlayerAgainstPeds();
 
       this.walkPhase += dt * Math.max(5.5, actualSpeed * 1.28);
       this.heroCharacter?.update(dt, actualSpeed);
