@@ -1,4 +1,5 @@
 import type { FilmDefinition } from '../../cinema/timeline';
+import { CAMPAIGN_END_FILM_ID } from '../campaign';
 import { MISSION_09_NAME_IN_FILE_FILM } from './mission09NameInFile';
 import { filmFromScene, type SceneFile } from './sceneFormat';
 
@@ -71,6 +72,23 @@ export function filmDefinitionForMission(
         (film.character === undefined || film.character === characterId),
     ) ?? null
   );
+}
+
+/**
+ * The film that closes the campaign, if one has been delivered.
+ *
+ * Not a mission: nothing in the mission table carries this id, and nothing may
+ * start it from a ring. It plays from exactly one place - the end of the
+ * campaign, after the last line of mission 12 and before the campaign-complete
+ * card - and it is found by id like the opening, so dropping
+ * `campaign-end.json` into `scenes/` wires it and nothing else has to change.
+ *
+ * It takes the same chapter and character filters as a mission film: a cut that
+ * names a chapter or a route plays for that one, and one that names neither
+ * plays for whoever finished the story.
+ */
+export function campaignEndFilm(storyChapter?: number, characterId?: string): FilmDefinition | null {
+  return filmDefinitionForMission(CAMPAIGN_END_FILM_ID, storyChapter, characterId);
 }
 
 /** Every mission that has a film wired, for the report and for the checks. */

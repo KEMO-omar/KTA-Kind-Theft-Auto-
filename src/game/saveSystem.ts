@@ -1,4 +1,5 @@
 import { CharacterId, SavedGameState } from '../types/game';
+import { campaignIsComplete } from '../data/campaign';
 
 const SAVE_STORAGE_KEY = 'kta_cairo_bay_save_v1';
 
@@ -42,6 +43,15 @@ export function loadGameSave(): SavedGameState | null {
     const safeCharId: CharacterId = validIds.includes(charId as CharacterId) ? (charId as CharacterId) : 'kimo';
 
     const respect = Math.max(0, Number(parsed.respect) || 100);
+    const completedMissionIds = Array.isArray(parsed.completedMissionIds) ? parsed.completedMissionIds : [];
+    // A save written before the end of the campaign existed has neither flag.
+    // Its twelve mission ids are the evidence: the campaign is complete and the
+    // ending has never been shown, so it plays once on the next launch instead
+    // of never. Nothing is rewritten here - the flags are stored the first time
+    // the ending actually ends.
+    const campaignComplete =
+      typeof parsed.campaignComplete === 'boolean' ? parsed.campaignComplete : campaignIsComplete(completedMissionIds);
+    const campaignEndingShown = parsed.campaignEndingShown === true;
     return {
       version: 1,
       characterId: safeCharId,
@@ -54,7 +64,9 @@ export function loadGameSave(): SavedGameState | null {
       radioStation: parsed.radioStation ?? 'cairo',
       timeOfDay: parsed.timeOfDay ?? 'sunset',
       storyChapter: Math.max(1, Math.min(3, Number(parsed.storyChapter) || 1)),
-      completedMissionIds: Array.isArray(parsed.completedMissionIds) ? parsed.completedMissionIds : [],
+      completedMissionIds,
+      campaignComplete,
+      campaignEndingShown,
       playerX: typeof parsed.playerX === 'number' ? parsed.playerX : -28,
       playerZ: typeof parsed.playerZ === 'number' ? parsed.playerZ : -48,
       activeMissionId: typeof parsed.activeMissionId === 'string' ? parsed.activeMissionId : null,

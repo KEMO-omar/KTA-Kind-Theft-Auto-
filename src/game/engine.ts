@@ -197,6 +197,7 @@ import {
 import {
   currentDialogue,
   dialogueIsMounted,
+  dialogueIsOpen,
   discardDialogue,
   openDialogue,
   type DialogueResult,
@@ -205,7 +206,13 @@ import { deliverMissionOrder } from '../phone/messages';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
-import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, filmDefinitionForMission } from '../data/films';
+import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, campaignEndFilm, filmDefinitionForMission } from '../data/films';
+import {
+  CAMPAIGN_FINAL_MISSION_ID,
+  CAMPAIGN_MISSION_TOTAL,
+  campaignIsComplete,
+  campaignMissionsDone,
+} from '../data/campaign';
 import { legacyStoryRingVisible } from '../data/legacyStoryRing';
 import { OPENING_FILM_ID, OPENING_FILM_SEEN_KEY, openingFilmFor } from '../data/films/opening';
 import { PRELUDE_CAFE } from '../data/preludeCafe';
@@ -735,6 +742,21 @@ export class KtaGameEngine {
 
   private storyChapter = 1;
   private completedMissionIds: string[] = [];
+  /**
+   * The end of the campaign.
+   *
+   * `campaignComplete` and `campaignEndingShown` are the save: the first says
+   * all twelve missions are done, the second says the ending has been seen and
+   * must never run again. `pending` and `active` are this run's memory of the
+   * sequence - waiting to play, and on screen right now - and are never saved:
+   * a game closed in the middle of the ending comes back owing the ending.
+   */
+  private campaignComplete = false;
+  private campaignEndingShown = false;
+  private campaignEndingPending = false;
+  private campaignEndingActive = false;
+  /** The ending is on its card, not on the film that may come before it. */
+  private campaignEndingOnCard = false;
   /** The mission id the last autosave was written for, so a start saves once. */
   private lastAutoSavedMissionId: string | null = null;
   /** Seconds since the last periodic save while a mission runs. */
@@ -3019,6 +3041,8 @@ export class KtaGameEngine {
       timeOfDay: this.timeOfDay,
       storyChapter: this.storyChapter,
       completedMissionIds: [...this.completedMissionIds],
+      campaignComplete: this.campaignComplete,
+      campaignEndingShown: this.campaignEndingShown,
       playerX: Math.round(this.getPlayerPosX() * 10) / 10,
       playerZ: Math.round(this.getPlayerPosZ() * 10) / 10,
       stats: { ...this.stats },
@@ -3042,6 +3066,14 @@ export class KtaGameEngine {
     this.storyChapter = save.storyChapter;
     this.completedMissionIds = [...save.completedMissionIds];
     this.stats = { ...save.stats };
+    // A load is not a continuation of a sequence: whatever was on screen is
+    // gone with the world it was drawn over, and the ending is owed again only
+    // if the save says it has never been seen.
+    this.campaignEndingActive = false;
+    this.campaignEndingOnCard = false;
+    this.campaignEndingShown = save.campaignEndingShown === true;
+    this.campaignComplete = save.campaignComplete === true || campaignIsComplete(this.completedMissionIds);
+    this.campaignEndingPending = this.campaignComplete && !this.campaignEndingShown;
     this.applyTimeOfDay(save.timeOfDay);
 
     // Restore cheat toggles that were on at save time. Unknown ids and the
@@ -3375,6 +3407,9 @@ export class KtaGameEngine {
     window.setTimeout(() => {
       if (this.disposed) return;
       if (!this.paused || this.pauseReason !== 'scene') return;
+      // The campaign-complete card is a scene that draws no dialogue. It owns
+      // its pause until the player dismisses it.
+      if (this.campaignEndingActive) return;
       if (currentDialogue()) return;
       console.warn('[pause] scene pause with no dialogue drawn - unpausing');
       this.applyPaused(false, null);
@@ -6805,8 +6840,8 @@ export class KtaGameEngine {
     this.showBanner(
       alreadyDone
         ? this.language === 'ar'
-          ? 'عاش يا بطل! المهمة تمت (اتاخدت قبل كده)'
-          : 'Mission Passed! (reward already collected)'
+          ? 'عاش يا بطل! دي إعادة للمهمة · بدون مكافأة'
+          : 'Replay done! No reward the second time'
         : reward > 0
           ? this.language === 'ar'
             ? `عاش يا بطل! المهمة تمت +$${reward}`
@@ -6857,6 +6892,115 @@ export class KtaGameEngine {
 
     this.activeMission = null;
     this.clearMissionMarkers();
+    // The campaign's last line has just been said, or one of its twelve is done.
+    // Judge the campaign from the missions themselves, not from this call: the
+    // ending belongs to the whole story, and it must never be handed out for
+    // finishing a side mission that happens to be the twelfth of something.
+    this.settleCampaignCompletion(missionId);
+    this.triggerAutoSave();
+    this.emitHud();
+  }
+
+  /**
+   * The campaign, judged from the missions that are actually done.
+   *
+   * Called at the end of every mission. All twelve is the only thing that makes
+   * a campaign complete; the last mission of the chain is the only thing that
+   * hands over to the ending from inside a mission. A save that finished the
+   * story some other way - an older build, a repaired chain - is caught by the
+   * pending check in `update()`, which runs on a still world instead of in the
+   * middle of a mission's own teardown.
+   */
+  private settleCampaignCompletion(finishedMissionId: string) {
+    if (!campaignIsComplete(this.completedMissionIds)) return;
+    this.campaignComplete = true;
+    if (finishedMissionId !== CAMPAIGN_FINAL_MISSION_ID) return;
+    if (this.campaignEndingShown) return;
+    this.campaignEndingPending = true;
+  }
+
+  /**
+   * Start the end of the campaign, if one is owed and the world is still.
+   *
+   * "Still" is the whole condition: no mission, no film, no dialogue, no menu.
+   * That is what lets the same code path serve the natural finish - the frame
+   * after the last hospital line - and a launch that opens on a save which
+   * finished the story before the ending existed.
+   */
+  private startCampaignEndingIfPending() {
+    if (!this.campaignEndingPending || this.campaignEndingActive) return;
+    if (this.activeMission || this.film || this.paused || dialogueIsOpen()) return;
+    this.startCampaignEnding();
+  }
+
+  /**
+   * The ending: the campaign-end film once, then the card.
+   *
+   * The film is optional and comes from the other side. When it is there it
+   * plays first, and the card is what its finished event does - watched through
+   * or skipped, exactly once. When it is not, the card goes up straight away,
+   * which is why the end state can ship before the film does.
+   */
+  private startCampaignEnding() {
+    this.campaignEndingPending = false;
+    this.campaignEndingActive = true;
+    this.campaignEndingOnCard = false;
+    this.emitHud();
+    if (this.playCampaignEndingFilm()) return;
+    this.showCampaignEndCard();
+  }
+
+  /** The campaign-end film, if one has been delivered. */
+  private playCampaignEndingFilm(): boolean {
+    const definition = campaignEndFilm(this.storyChapter, this.character.id);
+    if (!definition) return false;
+    try {
+      const stage = this.castFilm(definition, { showHero: false });
+      const started = this.beginFilm(definition, stage, { showHero: false }, () => this.showCampaignEndCard());
+      if (!started) return false;
+      console.log('[campaign] ending film started', JSON.stringify({ filmId: definition.id }));
+      return true;
+    } catch (err) {
+      // A film that cannot be built is not a story without an ending: the card
+      // takes the screen on its own, the way it does when no film exists.
+      console.warn('[campaign] the ending film could not start; the card goes up without it', err);
+      return false;
+    }
+  }
+
+  /** The card: the story is over, and the player is told so once. */
+  private showCampaignEndCard() {
+    if (this.campaignEndingShown) {
+      this.campaignEndingActive = false;
+      this.campaignEndingOnCard = false;
+      this.emitHud();
+      return;
+    }
+    this.campaignEndingActive = true;
+    this.campaignEndingOnCard = true;
+    // The world holds still under the card, and the scene pause is the one that
+    // knows to let go if nothing draws. The watchdog is told the card is a
+    // drawing scene, or it would unpause the world 1.2 s in.
+    this.setScenePaused(true);
+    this.emitHud();
+  }
+
+  /**
+   * "Back to the street": the card goes, and the ending is never owed again.
+   *
+   * Idempotent on purpose. A second tap, a double event or a dismissal that
+   * races the button must not write the save twice or take the pause off a menu
+   * that has opened on top.
+   */
+  public finishCampaignEnding() {
+    if (!this.campaignEndingActive) return;
+    this.campaignEndingActive = false;
+    this.campaignEndingOnCard = false;
+    this.campaignEndingPending = false;
+    this.campaignEndingShown = true;
+    this.campaignComplete = true;
+    if (this.pauseReason === 'scene') this.setScenePaused(false);
+    this.cameraSnap = true;
     this.triggerAutoSave();
     this.emitHud();
   }
@@ -7470,6 +7614,10 @@ export class KtaGameEngine {
   }
 
   private update(dt: number) {
+    // The end of the campaign waits for a still world, then takes it: the frame
+    // after the last hospital line, or the first frame after a load that owes
+    // the ending.
+    this.startCampaignEndingIfPending();
     if (perfOn) perfBegin('deferredBuild');
     this.flushDeferredIfNear();
     if (perfOn) perfEnd('deferredBuild');
@@ -9221,7 +9369,8 @@ export class KtaGameEngine {
 
     const pulse = 1 + Math.sin(this.clock.elapsedTime * 3.5) * 0.08;
     this.city.missionSpots.forEach((m) => {
-      m.ringMesh.visible = !this.activeMission && missionIsUnlocked(m.id, this.completedMissionIds);
+      m.ringMesh.visible =
+        !this.activeMission && !this.campaignEndingActive && missionIsUnlocked(m.id, this.completedMissionIds);
       m.ringMesh.scale.set(pulse, pulse, 1);
     });
 
@@ -9707,6 +9856,7 @@ export class KtaGameEngine {
     restaurantPrompt: HudSnapshot['nearbyRestaurantPrompt'],
     missionPrompt: HudSnapshot['availableMissionPrompt'],
   ): HudSnapshot['interact'] {
+    if (this.campaignEndingActive) return null;
     if (this.drivenVehicle) return null;
     if (this.liftZone() !== 0) {
       return { kind: 'lift', label: { en: 'Service lift', ar: 'المصعد' } };
@@ -9721,6 +9871,12 @@ export class KtaGameEngine {
       return { kind: 'food', label: { en: 'Eat', ar: 'كل' } };
     }
     if (missionPrompt && !this.activeMission) {
+      // A ring he has finished offers the replay it actually is. "Start
+      // mission" on a finished mission is the game telling him the story is
+      // still waiting when it is not.
+      if (missionPrompt.isReplay) {
+        return { kind: 'replay', label: { en: 'Replay mission', ar: 'أعد المهمة' } };
+      }
       return { kind: 'mission', label: { en: 'Start mission', ar: 'ابدأ المهمة' } };
     }
     return null;
@@ -9803,7 +9959,7 @@ export class KtaGameEngine {
     // looking, so the arrow turns with the view instead of pointing at a
     // compass direction.
     let nextSpot: HudSnapshot['nextSpot'] = null;
-    if (!this.activeMission && this.city) {
+    if (!this.activeMission && !this.campaignEndingActive && this.city) {
       // A finished mission keeps its ring so it can be replayed, but it must not
       // own the arrow once there is something new to do. After the café
       // conversation the prelude's ring is still the nearest one, so the arrow
@@ -9836,7 +9992,7 @@ export class KtaGameEngine {
     }
 
     let availableMissionPrompt: HudSnapshot['availableMissionPrompt'] = null;
-    if (!this.activeMission) {
+    if (!this.activeMission && !this.campaignEndingActive) {
       // Same rule as the arrow: a mission he has not played wins over one he
       // has. When the only ring in reach is finished, the card says where the
       // next mission is, because standing there reading "already done" is the
@@ -9876,6 +10032,13 @@ export class KtaGameEngine {
               en: `Done. Next: ${next.m.title.en}, ${metres} m away`,
               ar: `خلصت دي. الجاية: ${next.m.title.ar} · على بعد ${metres} م`,
             };
+          } else if (this.campaignComplete) {
+            // The last ring of a finished campaign. There is no next mission,
+            // and the card must not read like the start of one.
+            hint = {
+              en: 'The campaign is complete. This is a replay.',
+              ar: 'الحملة خلصت. دي إعادة للمهمة.',
+            };
           }
         }
         availableMissionPrompt = {
@@ -9883,6 +10046,9 @@ export class KtaGameEngine {
           reward: shown.reward,
           isStory: spot.isStory,
           isCoop: spot.isCoop,
+          // Only a ring he has finished can offer a replay. A new mission is a
+          // mission, and calling it one would be a lie in the other direction.
+          ...(fresh ? {} : { isReplay: true }),
           ...(hint ? { hint } : {}),
         };
       }
@@ -9941,6 +10107,9 @@ export class KtaGameEngine {
       blips.push({ x: t.x, z: t.z, type: 'target' });
     }
 
+    // The card owns the screen: the map behind it has nothing to point at.
+    if (this.campaignEndingActive) blips.length = 0;
+
     const interactNow = this.currentInteract(interiorPrompt, nearbyRestaurantPrompt, availableMissionPrompt);
     if (interactNow) {
       this.lastInteract = interactNow;
@@ -9993,6 +10162,12 @@ export class KtaGameEngine {
       buildingsForMap: this.city.buildings,
       isWasted: this.isWasted,
       cinematic: this.film !== null,
+      campaignEnding: this.campaignEndingOnCard
+        ? {
+            missionsDone: campaignMissionsDone(this.completedMissionIds),
+            missionsTotal: CAMPAIGN_MISSION_TOTAL,
+          }
+        : null,
       stats: { ...this.stats },
     });
   }

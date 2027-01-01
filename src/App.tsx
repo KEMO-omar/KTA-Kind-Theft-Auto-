@@ -8,6 +8,7 @@ import { CheatModal } from './components/CheatModal';
 import { DialogueOverlay } from './components/DialogueOverlay';
 import { GamePhone } from './components/GamePhone';
 import { CinematicOverlay } from './components/CinematicOverlay';
+import { CampaignEndCard } from './components/CampaignEndCard';
 import { LoadingScreen } from './components/LoadingScreen';
 import { RotateOverlay } from './components/RotateOverlay';
 import { KtaGameEngine, type BuildProgress } from './game/engine';
@@ -396,6 +397,12 @@ export function App() {
           onLoadSave={handleLoadSave}
           onClearSave={handleClearSave}
         />
+      )}
+
+      {/* The end of the campaign. It sits above everything else - the world is
+          held still under it, and the one thing on it is the way back. */}
+      {phase === 'play' && hud && hud.campaignEnding && (
+        <CampaignEndCard hud={hud} language={language} onFinish={() => engineRef.current?.finishCampaignEnding()} />
       )}
 
       {phase === 'play' && cheatsOpen && hud && (

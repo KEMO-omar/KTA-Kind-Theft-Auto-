@@ -154,9 +154,16 @@ export interface HudSnapshot {
     isStory?: boolean;
     isCoop?: boolean;
     /**
+     * A ring he has already finished. The card says so and offers a replay
+     * instead of pretending the mission is still waiting to be started: a
+     * "Start mission" on the last ring of the campaign is the game telling him
+     * the story is not over when it is.
+     */
+    isReplay?: boolean;
+    /**
      * A second line for the card when the ring in reach is one he has already
      * played: where the next unplayed mission is. Absent when the mission the
-     * card offers is a new one.
+     * card offers is a new one, and absent when there is no next one at all.
      */
     hint?: { en: string; ar: string };
   } | null;
@@ -167,7 +174,7 @@ export interface HudSnapshot {
    * nothing. Held for a moment after the target goes, so it does not flicker
    * as the player walks past a door.
    */
-  interact: { kind: 'lift' | 'shop' | 'food' | 'mission' | 'file'; label: { en: string; ar: string } } | null;
+  interact: { kind: 'lift' | 'shop' | 'food' | 'mission' | 'replay' | 'file'; label: { en: string; ar: string } } | null;
   nearbyVehiclePrompt: string | null;
   insideBuildingName: { en: string; ar: string } | null;
   interiorPrompt: InteriorInteractPrompt | null;
@@ -200,6 +207,11 @@ export interface HudSnapshot {
   isWasted: boolean;
   /** True while a mission film is on screen: the game HUD steps out of it. */
   cinematic: boolean;
+  /**
+   * The end of the campaign, while its card is on screen. Null the rest of the
+   * time. The card is the only thing the player can act on while it is up.
+   */
+  campaignEnding: { missionsDone: number; missionsTotal: number } | null;
   stats: {
     missionsDone: number;
     carsDriven: number;
@@ -236,5 +248,19 @@ export interface SavedGameState {
   activeMissionCheckpointsDone?: number;
   /** The phone: its threads and the messages in them, so a reload keeps them. */
   phone?: PhoneSnapshot;
+  /**
+   * The campaign is finished: all twelve missions are done.
+   *
+   * Absent on a save written before the end existed. The loader works it out
+   * from `completedMissionIds` in that case, so a player who finished the story
+   * on an older build still gets the ending once.
+   */
+  campaignComplete?: boolean;
+  /**
+   * The end card has been shown - played through, or dismissed - and must never
+   * repeat. Written when it ends, not when it starts: a game closed in the
+   * middle of the ending shows it again, which is the point.
+   */
+  campaignEndingShown?: boolean;
   savedAt: number;
 }

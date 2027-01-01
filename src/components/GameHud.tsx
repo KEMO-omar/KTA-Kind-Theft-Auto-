@@ -152,8 +152,9 @@ export const GameHud: React.FC<GameHudProps> = ({
     return { x: aimScreenX, y: below, above: false };
   })();
 
-  // A film owns the screen: no health bar, no stick, no mission prompt.
-  if (hud.cinematic) return null;
+  // A film owns the screen, and so does the end of the campaign: no health bar,
+  // no stick, no mission prompt competing with either.
+  if (hud.cinematic || hud.campaignEnding) return null;
 
 
   // The weapon switcher, in one place so the phone and the computer cannot drift
@@ -428,16 +429,27 @@ export const GameHud: React.FC<GameHudProps> = ({
                           : 'text-teal-300'
                     }`}
                   >
+                    {hud.availableMissionPrompt.isReplay ? `${language === 'ar' ? 'إعادة' : 'Replay'} · ` : ''}
                     {hud.availableMissionPrompt.title[language]}
-                    {hud.availableMissionPrompt.reward > 0 ? ` · +$${hud.availableMissionPrompt.reward}` : ''}
+                    {hud.availableMissionPrompt.reward > 0 && !hud.availableMissionPrompt.isReplay
+                      ? ` · +$${hud.availableMissionPrompt.reward}`
+                      : ''}
                   </div>
                   <div className="text-[11px] text-neutral-200">
                     {/* A mission that pays puts "· +$900" at the end of the
                         title, which separated the two lines. One that pays
                         nothing left the title running straight into this hint,
                         so the separator is supplied here instead. */}
-                    {hud.availableMissionPrompt.reward > 0 ? null : <span className="text-neutral-500">· </span>}
-                    {showTouch ? t.startMissionHintTouch : t.startMissionHint}
+                    {hud.availableMissionPrompt.reward > 0 && !hud.availableMissionPrompt.isReplay ? null : (
+                      <span className="text-neutral-500">· </span>
+                    )}
+                    {hud.availableMissionPrompt.isReplay
+                      ? showTouch
+                        ? t.replayMissionHintTouch
+                        : t.replayMissionHint
+                      : showTouch
+                        ? t.startMissionHintTouch
+                        : t.startMissionHint}
                   </div>
                   {hud.availableMissionPrompt.hint && (
                     <div className="text-[11px] text-amber-300/90 mt-0.5">

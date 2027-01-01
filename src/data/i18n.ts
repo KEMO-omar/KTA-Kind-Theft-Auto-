@@ -22,6 +22,9 @@ export const STRINGS: Record<Language, {
   enterVehicleHint: string;
   exitVehicleHint: string;
   startMissionHint: string;
+  /** The same line on a ring whose mission is already done: it is a replay. */
+  replayMissionHint: string;
+  replayMissionHintTouch: string;
   buyFoodHint: string;
   /* The touch set says what to tap; the desktop set above says what to press.
      Each is complete on its own and neither is a stripped version of the other. */
@@ -112,6 +115,8 @@ export const STRINGS: Record<Language, {
     enterVehicleHint: 'دوس F عشان تركب',
     exitVehicleHint: 'F: انزل · Space: درفت · C: زاوية الكاميرا',
     startMissionHint: 'دوس E أو المس هنا عشان تبدأ',
+    replayMissionHint: 'دوس E أو المس هنا عشان تعيدها',
+    replayMissionHintTouch: 'المس عشان تعيدها',
     buyFoodHint: 'دوس E أو ادخل جوا المحل',
     startMissionHintTouch: 'المس عشان تبدأ',
     buyFoodHintTouch: 'المس عشان تشتري',
@@ -248,6 +253,8 @@ export const STRINGS: Record<Language, {
     enterVehicleHint: 'F to drive',
     exitVehicleHint: 'F: Exit · Space: Drift · C: Camera Angle',
     startMissionHint: 'Press E or Tap to Start',
+    replayMissionHint: 'Press E or Tap to Replay',
+    replayMissionHintTouch: 'Tap to Replay',
     buyFoodHint: 'Press E or Walk Inside',
     startMissionHintTouch: 'Tap to Start',
     buyFoodHintTouch: 'Tap to Buy',
