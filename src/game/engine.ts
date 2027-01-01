@@ -251,13 +251,14 @@ import {
   openDialogue,
   type DialogueResult,
 } from '../dialogue/bridge';
-import { deliverMissionOrder } from '../phone/messages';
+import { deliverMissionOrder, deliverPlanNote } from '../phone/messages';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
 import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
 import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, campaignEndFilm, filmDefinitionForMission } from '../data/films';
 import {
   CAMPAIGN_FINAL_MISSION_ID,
+  CAMPAIGN_MISSION_IDS,
   CAMPAIGN_MISSION_TOTAL,
   campaignIsComplete,
   campaignMissionsDone,
@@ -460,6 +461,25 @@ export interface BuildProgress {
   /** 0-1 through the whole build. */
   overall: number;
 }
+
+/**
+ * The two words the objective counter prints, per kind of thing counted.
+ *
+ * Kareem's own shape: «ملف 0/1 … العصابة 3/0». A label is a noun, never the
+ * mission's sentence - the sentence is on the phone, and a sentence over the
+ * play area is the clutter he asked to be rid of. A mission that counts
+ * something these do not name passes its own `counterLabel`.
+ */
+const COUNTER = {
+  file: { ar: 'ملف', en: 'File' },
+  gang: { ar: 'العصابة', en: 'Gang' },
+  places: { ar: 'المواقع', en: 'Places' },
+  place: { ar: 'المكان', en: 'Place' },
+  hack: { ar: 'الهاك', en: 'Hack' },
+  points: { ar: 'نقاط', en: 'Points' },
+  jumps: { ar: 'نطات', en: 'Jumps' },
+  exit: { ar: 'الخروج', en: 'Exit' },
+} as const;
 
 export class KtaGameEngine {
   private container: HTMLElement;
@@ -6084,6 +6104,7 @@ export class KtaGameEngine {
       this.activeMission.objective = fight.objective;
       this.activeMission.progress = 0;
       this.activeMission.total = 1;
+      this.activeMission.counterLabel = fight.counterLabel ?? COUNTER.hack;
       this.activeMission.timeLeft = fight.hold.seconds;
       const banner = fight.startBanner;
       if (banner) this.sendMissionLine(banner);
@@ -6097,6 +6118,7 @@ export class KtaGameEngine {
       this.activeMission.objective = fight.objective;
       this.activeMission.progress = 0;
       this.activeMission.total = 1;
+      this.activeMission.counterLabel = fight.counterLabel ?? COUNTER.place;
       this.activeMission.timeLeft = fight.timeLimit ?? 0;
       const banner = fight.startBanner;
       if (banner) this.sendMissionLine(banner);
@@ -6122,6 +6144,7 @@ export class KtaGameEngine {
     this.activeMission.objective = fight.objective;
     this.activeMission.progress = 0;
     this.activeMission.total = fight.hostiles.count;
+    this.activeMission.counterLabel = fight.counterLabel ?? COUNTER.gang;
     this.activeMission.timeLeft = fight.timeLimit ?? 0;
     const banner = fight.startBanner;
     if (banner) this.sendMissionLine(banner);
@@ -6147,6 +6170,8 @@ export class KtaGameEngine {
     const witnesses = fight.witnesses ?? [];
     const points = [...checkpoints, ...(fight.reach ? [fight.reach] : [])];
     this.activeMission.total = points.length + witnesses.length;
+    this.activeMission.counterLabel =
+      fight.counterLabel ?? (witnesses.length && !points.length ? COUNTER.place : COUNTER.places);
 
     if (points.length) this.spawnMissionCheckpoints(points, 0x0ea5e9);
 
@@ -6404,6 +6429,7 @@ export class KtaGameEngine {
       objective: MISSION_09.objective.steal,
       progress: 0,
       total: 1,
+      counterLabel: COUNTER.file,
       timeLeft: 0,
       rewardCash: 1600,
     };
@@ -6491,6 +6517,11 @@ export class KtaGameEngine {
     if (this.activeMission) {
       this.activeMission.objective = MISSION_09.objective.escape;
       this.activeMission.timeLeft = Math.ceil(this.stealthClock);
+      // The file is in his hand; what is left is the door. The counter says so
+      // instead of sitting at 1/1 over a mission that is not finished.
+      this.activeMission.progress = 0;
+      this.activeMission.total = 1;
+      this.activeMission.counterLabel = COUNTER.exit;
     }
     this.clearMission09Car();
     this.spawnMission09Car();
@@ -6668,6 +6699,7 @@ export class KtaGameEngine {
           objective: { en: `Drive to ${partnerName}'s Corniche Café`, ar: `روح عند ${partnerName} في كافيه الكورنيش` },
           progress: 0,
           total: 1,
+          counterLabel: COUNTER.place,
           timeLeft: 90,
           rewardCash: 900,
         };
@@ -6703,6 +6735,7 @@ export class KtaGameEngine {
           objective: { en: 'Defeat the 5 rival gang ambushers!', ar: 'خلّص على الـ 5 بلطجية اللي محاصرين الكافيه!' },
           progress: 0,
           total: 5,
+          counterLabel: COUNTER.gang,
           timeLeft: 95,
           rewardCash: 1400,
         };
@@ -6817,6 +6850,7 @@ export class KtaGameEngine {
         // One objective, not one per line: the counter is what the player does,
         // never how many lines the scene has.
         total: 1,
+        counterLabel: COUNTER.file,
         timeLeft: 0,
         rewardCash: 1600,
       };
@@ -6858,6 +6892,7 @@ export class KtaGameEngine {
         },
         progress: 0,
         total: 6,
+        counterLabel: COUNTER.gang,
         timeLeft: 110,
         rewardCash: 1850,
       };
@@ -6888,6 +6923,7 @@ export class KtaGameEngine {
         objective: { en: 'Reach all 3 golden checkpoints', ar: 'عدي على الـ 3 نقاط الذهبية قبل الوقت ما يخلص' },
         progress: 0,
         total: 3,
+        counterLabel: COUNTER.points,
         timeLeft: 80,
         rewardCash: 850,
       };
@@ -6914,6 +6950,7 @@ export class KtaGameEngine {
         objective: { en: 'Take out 5 armed gang troublemakers', ar: 'خلّص على 5 من العصابة المسلحة' },
         progress: 0,
         total: 5,
+        counterLabel: COUNTER.gang,
         timeLeft: 85,
         rewardCash: 1100,
       };
@@ -6931,6 +6968,7 @@ export class KtaGameEngine {
         objective: { en: 'Land 2 vehicle ramp jumps', ar: 'نط بمركبة مرتين من على الرامب' },
         progress: 0,
         total: 2,
+        counterLabel: COUNTER.jumps,
         timeLeft: 85,
         rewardCash: 950,
       };
@@ -6965,6 +7003,41 @@ export class KtaGameEngine {
     this.missionTargets = [];
   }
 
+  /**
+   * The mission the game wants him to do next, and how far it is.
+   *
+   * One answer for the three places that need it: the arrow the HUD turns, the
+   * marker the map highlights, and the note the phone gets when a mission ends.
+   * A finished ring is never "next" - replaying is a choice he can make, not
+   * the thing the game is asking for.
+   */
+  private nextMissionSpot(): { spot: MissionSpot; distance: number } | null {
+    if (!this.city) return null;
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const distanceTo = (m: MissionSpot) => Math.hypot(m.x - px, m.z - pz);
+
+    // The story first: the twelve are a chain, and "what do I do next" after a
+    // mission is the next link in it - not whichever side job happens to be
+    // nearer. A player following the campaign is never sent to a stunt show.
+    for (const id of CAMPAIGN_MISSION_IDS) {
+      if (!missionIsUnlocked(id, this.completedMissionIds)) continue;
+      if (this.completedMissionIds.includes(id)) continue;
+      const spot = this.city.missionSpots.find((m) => m.id === id);
+      if (spot) return { spot, distance: distanceTo(spot) };
+    }
+
+    // No story link left: the nearest ring he has not played.
+    let best: { spot: MissionSpot; distance: number } | null = null;
+    for (const m of this.city.missionSpots) {
+      if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+      if (this.completedMissionIds.includes(m.id)) continue;
+      const distance = distanceTo(m);
+      if (!best || distance < best.distance) best = { spot: m, distance };
+    }
+    return best;
+  }
+
   private completeMission() {
     if (!this.activeMission) return;
     this.activeCampaign = null;
@@ -6979,6 +7052,7 @@ export class KtaGameEngine {
     const wasStory = Boolean(this.activeMission.isStory);
     const wasCoop = Boolean(this.activeMission.isCoop);
     const missionId = this.activeMission.id;
+    const missionTitle = this.activeMission.title;
     const reward = Math.round(this.activeMission.rewardCash * this.character.stats.cashBonus);
     // A mission pays once. Replaying one is allowed - the player may want the
     // scene again - but it does not pay the reward a second time.
@@ -7042,6 +7116,29 @@ export class KtaGameEngine {
         '#06b6d4',
         4.6,
       );
+    }
+
+    // What to do next, on the phone: the one place a mission speaks now. It is
+    // unread on purpose, so the phone's own badge is what tells him something
+    // arrived - and nothing about it is drawn over the play area.
+    const nextUp = this.nextMissionSpot();
+    const finishedTitle = this.language === 'ar' ? missionTitle.ar : missionTitle.en;
+    if (nextUp) {
+      const metres = Math.round(nextUp.distance);
+      deliverPlanNote({
+        text: {
+          ar: `خلصت «${finishedTitle}». الجاية: «${nextUp.spot.title.ar}» · على بعد ${metres} م`,
+          en: `Done with “${finishedTitle}”. Next: “${nextUp.spot.title.en}”, ${metres} m away`,
+        },
+        where: { x: nextUp.spot.x, z: nextUp.spot.z },
+      });
+    } else if (this.campaignComplete) {
+      deliverPlanNote({
+        text: {
+          ar: `خلصت «${finishedTitle}». مفيش مهمة جاية: الحملة كلها خلصت.`,
+          en: `Done with “${finishedTitle}”. Nothing after it: the campaign is finished.`,
+        },
+      });
     }
 
     this.activeMission = null;
@@ -10352,17 +10449,22 @@ export class KtaGameEngine {
       // finished ring is used only when there is nothing new at all.
       let best: { m: MissionSpot; d: number } | null = null;
       let bestDone: { m: MissionSpot; d: number } | null = null;
-      for (const m of this.city.missionSpots) {
-        if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
-        const d = Math.hypot(m.x - px, m.z - pz);
-        const finished = this.completedMissionIds.includes(m.id);
-        const target = finished ? bestDone : best;
-        if (!target || d < target.d) {
-          if (finished) bestDone = { m, d };
-          else best = { m, d };
+      const nextUp = this.nextMissionSpot();
+      if (nextUp) {
+        best = { m: nextUp.spot, d: nextUp.distance };
+      } else {
+        for (const m of this.city.missionSpots) {
+          if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+          const d = Math.hypot(m.x - px, m.z - pz);
+          const finished = this.completedMissionIds.includes(m.id);
+          const target = finished ? bestDone : best;
+          if (!target || d < target.d) {
+            if (finished) bestDone = { m, d };
+            else best = { m, d };
+          }
         }
+        best = best ?? bestDone;
       }
-      best = best ?? bestDone;
       if (best) {
         let bearing = Math.atan2(best.m.x - px, best.m.z - pz) - (this.cameraOrbitYaw + Math.PI);
         while (bearing > Math.PI) bearing -= Math.PI * 2;
@@ -10371,6 +10473,8 @@ export class KtaGameEngine {
           title: this.language === 'ar' ? best.m.title.ar : best.m.title.en,
           distance: best.d,
           bearing,
+          x: best.m.x,
+          z: best.m.z,
         };
       }
     }
@@ -10486,6 +10590,10 @@ export class KtaGameEngine {
       this.city.missionSpots.forEach((m) =>
         blips.push({ x: m.x, z: m.z, type: m.isStory ? 'story' : m.isCoop ? 'coop' : 'mission' }),
       );
+      // The next one is marked on top of the rest: on a map with every ring on
+      // it, the ring the game is asking for is the only one that has to be
+      // findable at a glance.
+      if (nextSpot) blips.push({ x: nextSpot.x, z: nextSpot.z, type: 'next' });
     } else if (this.missionTargets[this.missionCheckpointsDone]) {
       const t = this.missionTargets[this.missionCheckpointsDone];
       blips.push({ x: t.x, z: t.z, type: 'target' });

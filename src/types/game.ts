@@ -72,6 +72,16 @@ export interface MissionInfo {
   objective: { en: string; ar: string };
   progress: number;
   total: number;
+  /**
+   * What the counter at the top of the screen calls the thing it counts:
+   * «ملف» for the one file mission 9 wants, «العصابة» for a crew to take down.
+   *
+   * The objective is a sentence and a sentence does not fit over the play area;
+   * this is the two words of it that do. Absent means the mission counts
+   * something with no name worth printing, and the counter shows the numbers
+   * alone rather than inventing a word for them.
+   */
+  counterLabel?: { en: string; ar: string };
   timeLeft: number;
   rewardCash: number;
   isStory?: boolean;
@@ -114,7 +124,15 @@ export interface MinimapBlip {
     | 'shop'
     | 'policeStation'
     | 'hospital'
-    | 'heli';
+    | 'heli'
+    /**
+     * The mission the game wants him to do next, while nothing is running.
+     *
+     * Its own type, not just another mission dot: on a map with a dozen rings
+     * on it, the one the game is asking for has to be the one he can find
+     * without reading every label.
+     */
+    | 'next';
 }
 
 export interface DialogueSubtitle {
@@ -184,7 +202,7 @@ export interface HudSnapshot {
    * ring on the road is invisible from the spawn point - a 2.5 m decal at 17 m
    * lands in the top strip of a phone screen - so the HUD says where it is.
    */
-  nextSpot: { title: string; distance: number; bearing: number } | null;
+  nextSpot: { title: string; distance: number; bearing: number; x: number; z: number } | null;
   aimTargetName: string | null;
   aimTargetScreen: { x: number; y: number } | null;
   /**

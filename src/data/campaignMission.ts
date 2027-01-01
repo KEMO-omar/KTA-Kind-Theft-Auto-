@@ -39,6 +39,12 @@ export interface CampaignGameplay {
   /** Shown as the objective once the scene ends. */
   objective: { en: string; ar: string };
   /**
+   * The noun the objective counter prints over the play area, when the stage
+   * counts something the engine's own defaults do not name well: «ملف» for a
+   * folder, «العصابة» for a crew, «المواقع» for a run of places.
+   */
+  counterLabel?: { en: string; ar: string };
+  /**
    * Armed hostiles to take down, placed around a point in the world.
    *
    * `y` is the height they stand at: a roof fight has to spawn on the deck, not
@@ -192,6 +198,10 @@ export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[
     objective: mission.objective,
     progress: 0,
     total: 1,
+    // A scene is one thing to get through, and the counter at the top of the
+    // screen says so until the mission's own gameplay replaces it with what it
+    // actually counts.
+    counterLabel: { en: 'Goal', ar: 'الهدف' },
     timeLeft: mission.timeLeft,
     rewardCash: mission.rewardCash,
   };

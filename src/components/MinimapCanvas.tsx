@@ -8,6 +8,12 @@ interface MinimapCanvasProps {
   size?: number;
   range?: number;
   fullMap?: boolean;
+  /**
+   * Draw the map as a map: places, not traffic. The pause map asks for it in
+   * both views - a car that will have moved by the time the menu closes is not
+   * a landmark.
+   */
+  declutter?: boolean;
 }
 
 export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
@@ -15,6 +21,7 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
   size = 148,
   range = 92,
   fullMap = false,
+  declutter = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -79,23 +86,6 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
     ctx.fillStyle = '#1f4d32';
     ctx.fillRect(parkTL.x, parkTL.y, 40 * scale, 40 * scale);
 
-    // Expanded 7x7 City Road Grid
-    ctx.fillStyle = '#475569';
-    ROAD_CENTERS.forEach((rc) => {
-      const pH = toScreen(-174, rc - 6);
-      ctx.fillRect(pH.x, pH.y, 348 * scale, 12 * scale);
-      const pV = toScreen(rc - 6, -174);
-      ctx.fillRect(pV.x, pV.y, 12 * scale, 348 * scale);
-    });
-
-    // Palm Island Road Network
-    const islRoadV = toScreen(258, -117);
-    ctx.fillRect(islRoadV.x, islRoadV.y, 12 * scale, 234 * scale);
-    [-56, 56].forEach((bz) => {
-      const islLink = toScreen(246, bz - 6);
-      ctx.fillRect(islLink.x, islLink.y, 46 * scale, 12 * scale);
-    });
-
     // Bridges & Elevated City Overpasses
     BRIDGE_MAP_RECTS.forEach((br) => {
       const tl = toScreen(br.x - br.w / 2, br.z - br.d / 2);
@@ -106,46 +96,72 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
       ctx.strokeRect(tl.x, tl.y, br.w * scale, br.d * scale);
     });
 
+    // The city's shape, not its furniture. At the pause map's scale a 10 m
+    // building is six pixels, and painting every one of them a different brown
+    // is what turned the map into a wall of blocks: one tone for the blocks,
+    // one for the safehouses, and anything too small to read is left out.
     hud.buildingsForMap.forEach((b) => {
+      const wpx = b.w * scale;
+      const dpx = b.d * scale;
+      if (fullMap && Math.max(wpx, dpx) < 5) return;
       const tl = toScreen(b.x - b.w / 2, b.z - b.d / 2);
-      ctx.fillStyle = b.isHouse ? '#785a40' : '#0f172a';
-      ctx.fillRect(tl.x, tl.y, b.w * scale, b.d * scale);
+      ctx.fillStyle = b.isHouse ? '#0f766e' : fullMap ? '#111827' : '#0f172a';
+      ctx.fillRect(tl.x, tl.y, wpx, dpx);
     });
 
-    hud.blips.forEach((blip) => {
+    // On the world map the street traffic is noise: forty dots for cars that
+    // will be somewhere else by the time he closes the menu. What a map is for
+    // is where things are, so the map keeps places and drops the traffic.
+    // People and cars are not landmarks: twenty of them on one street are one
+    // crowd, not twenty dots. They are grouped into a count, and the group is
+    // red when there is someone in it who matters (police, gang).
+    const moving = new Set(['vehicle', 'police', 'hostile', 'tank', 'heli', 'buddy', 'pickup']);
+    const clusters: Array<{ x: number; y: number; count: number; danger: boolean }> = [];
+    const clusterRadius = fullMap ? 9 : 11;
+
+    const drawBlip = (blip: (typeof hud.blips)[number]) => {
       const p = toScreen(blip.x, blip.z);
       if (p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) return;
 
-      if (blip.type === 'heli') {
-        const s = fullMap ? 7 : 5.6;
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 1.6;
+      // The mission the game is asking for: a gold ring with a diamond in it,
+      // drawn larger than anything else and always on top of the rest.
+      if (blip.type === 'next') {
+        const r = fullMap ? 9 : 8;
         ctx.beginPath();
-        ctx.moveTo(p.x - s, p.y - s);
-        ctx.lineTo(p.x + s, p.y + s);
-        ctx.moveTo(p.x + s, p.y - s);
-        ctx.lineTo(p.x - s, p.y + s);
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.fillStyle = '#ef4444';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, fullMap ? 3.5 : 2.8, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, r + 3.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        const d = fullMap ? 3.4 : 3;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - d);
+        ctx.lineTo(p.x + d, p.y);
+        ctx.lineTo(p.x, p.y + d);
+        ctx.lineTo(p.x - d, p.y);
+        ctx.closePath();
         ctx.fill();
         return;
       }
 
       if (blip.type === 'house') {
-        const s = fullMap ? 8.5 : 6.4;
+        const s2 = fullMap ? 7.5 : 6.4;
         ctx.fillStyle = '#14b8a6';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y - s * 0.75);
-        ctx.lineTo(p.x + s * 0.65, p.y - s * 0.05);
-        ctx.lineTo(p.x + s * 0.45, p.y - s * 0.05);
-        ctx.lineTo(p.x + s * 0.45, p.y + s * 0.6);
-        ctx.lineTo(p.x - s * 0.45, p.y + s * 0.6);
-        ctx.lineTo(p.x - s * 0.45, p.y - s * 0.05);
-        ctx.lineTo(p.x - s * 0.65, p.y - s * 0.05);
+        ctx.moveTo(p.x, p.y - s2 * 0.75);
+        ctx.lineTo(p.x + s2 * 0.65, p.y - s2 * 0.05);
+        ctx.lineTo(p.x + s2 * 0.45, p.y - s2 * 0.05);
+        ctx.lineTo(p.x + s2 * 0.45, p.y + s2 * 0.6);
+        ctx.lineTo(p.x - s2 * 0.45, p.y + s2 * 0.6);
+        ctx.lineTo(p.x - s2 * 0.45, p.y - s2 * 0.05);
+        ctx.lineTo(p.x - s2 * 0.65, p.y - s2 * 0.05);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -153,114 +169,141 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
       }
 
       if (blip.type === 'shop') {
-        const s = fullMap ? 7 : 5.4;
+        const s2 = fullMap ? 6.5 : 5.4;
         ctx.fillStyle = '#a855f7';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.1;
-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.lineWidth = 1;
+        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
         return;
       }
 
       if (blip.type === 'policeStation') {
-        const s = fullMap ? 9.5 : 7.4;
+        const s2 = fullMap ? 8.5 : 7.4;
         ctx.fillStyle = '#1d4ed8';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.3;
-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
         ctx.fillStyle = '#ef4444';
-        ctx.fillRect(p.x - s * 0.36, p.y - s * 0.34, s * 0.36, s * 0.22);
+        ctx.fillRect(p.x - s2 * 0.36, p.y - s2 * 0.34, s2 * 0.36, s2 * 0.22);
         ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(p.x, p.y - s * 0.34, s * 0.36, s * 0.22);
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(p.x - s * 0.16, p.y + s * 0.02, s * 0.32, s * 0.28);
+        ctx.fillRect(p.x, p.y - s2 * 0.34, s2 * 0.36, s2 * 0.22);
         return;
       }
 
       if (blip.type === 'hospital') {
-        const s = fullMap ? 9.5 : 7.4;
+        const s2 = fullMap ? 8.5 : 7.4;
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#dc2626';
-        ctx.lineWidth = 1.3;
-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(p.x - s * 0.12, p.y - s * 0.34, s * 0.24, s * 0.68);
-        ctx.fillRect(p.x - s * 0.34, p.y - s * 0.12, s * 0.68, s * 0.24);
-        return;
-      }
-
-      if (blip.type === 'tank') {
-        const s = fullMap ? 8.5 : 6.6;
-        ctx.fillStyle = '#84cc16';
-        ctx.strokeStyle = '#09090b';
         ctx.lineWidth = 1.2;
-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
-        ctx.fillStyle = '#bef264';
-        ctx.fillRect(p.x - 1, p.y - s * 0.72, 2, s * 0.52);
+        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(p.x - s2 * 0.12, p.y - s2 * 0.34, s2 * 0.24, s2 * 0.68);
+        ctx.fillRect(p.x - s2 * 0.34, p.y - s2 * 0.12, s2 * 0.68, s2 * 0.24);
         return;
       }
 
       if (blip.type === 'food') {
-        const s = fullMap ? 6.5 : 5;
+        const s2 = fullMap ? 6 : 5;
         ctx.fillStyle = '#22c55e';
         ctx.strokeStyle = '#052e16';
         ctx.lineWidth = 1;
-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
         return;
       }
 
-      ctx.beginPath();
-      if (blip.type === 'story') {
-        const r = fullMap ? 6.2 : 4.8;
-        ctx.fillStyle = '#ec4899';
+      // Missions: a diamond for a job, a circle for the story, a circle for a
+      // co-op run. Three shapes, not three shades of the same dot.
+      if (blip.type === 'story' || blip.type === 'coop') {
+        const r = fullMap ? 5 : 4.6;
+        ctx.fillStyle = blip.type === 'story' ? '#ec4899' : '#14b8a6';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.2;
+        ctx.beginPath();
         ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         return;
-      } else if (blip.type === 'coop') {
-        const r = fullMap ? 6.2 : 4.8;
-        ctx.fillStyle = '#14b8a6';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.3;
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        return;
-      } else if (blip.type === 'buddy') {
-        const r = fullMap ? 5.6 : 4.4;
-        ctx.fillStyle = '#06b6d4';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.2;
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        return;
-      } else if (blip.type === 'police') {
-        ctx.fillStyle = '#ef4444';
-        ctx.arc(p.x, p.y, fullMap ? 4.5 : 3.6, 0, Math.PI * 2);
-      } else if (blip.type === 'hostile') {
-        ctx.fillStyle = '#fb7185';
-        ctx.arc(p.x, p.y, fullMap ? 3.5 : 2.8, 0, Math.PI * 2);
-      } else if (blip.type === 'mission' || blip.type === 'target') {
-        ctx.fillStyle = blip.type === 'target' ? '#38bdf8' : '#f59e0b';
-        ctx.arc(p.x, p.y, fullMap ? 5.8 : 4.4, 0, Math.PI * 2);
-      } else if (blip.type === 'pickup') {
-        ctx.fillStyle = '#4ade80';
-        ctx.arc(p.x, p.y, fullMap ? 3.2 : 2.5, 0, Math.PI * 2);
-      } else {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.arc(p.x, p.y, fullMap ? 2.4 : 2.0, 0, Math.PI * 2);
       }
+      if (blip.type === 'mission' || blip.type === 'target') {
+        const d = fullMap ? 4.4 : 4;
+        ctx.fillStyle = blip.type === 'target' ? '#38bdf8' : '#f59e0b';
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - d);
+        ctx.lineTo(p.x + d, p.y);
+        ctx.lineTo(p.x, p.y + d);
+        ctx.lineTo(p.x - d, p.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        return;
+      }
+
+      // Anything else is a small neutral dot.
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, fullMap ? 2 : 1.8, 0, Math.PI * 2);
       ctx.fill();
+    };
+
+    hud.blips.forEach((blip) => {
+      if (blip.type === 'next') return; // drawn last, over everything
+      if (!moving.has(blip.type)) {
+        drawBlip(blip);
+        return;
+      }
+      const p = toScreen(blip.x, blip.z);
+      if (p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) return;
+      const found = clusters.find((c) => Math.hypot(c.x - p.x, c.y - p.y) <= clusterRadius);
+      const danger = blip.type === 'police' || blip.type === 'hostile';
+      if (found) {
+        found.x = (found.x * found.count + p.x) / (found.count + 1);
+        found.y = (found.y * found.count + p.y) / (found.count + 1);
+        found.count += 1;
+        found.danger = found.danger || danger;
+      } else {
+        clusters.push({ x: p.x, y: p.y, count: 1, danger });
+      }
     });
 
+    // One marker per crowd, with its count in it.
+    clusters.forEach((c) => {
+      const r = Math.min(fullMap ? 8 : 7, 3 + Math.sqrt(c.count) * 1.6);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = c.danger ? '#dc2626' : '#94a3b8';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(9, 9, 11, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if (c.count > 1) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${fullMap ? 7 : 7.5}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(c.count), c.x, c.y + 0.5);
+      }
+    });
+
+    // The next mission is drawn last of all: it has to be findable.
+    const nextBlip = hud.blips.find((b) => b.type === 'next');
+    if (nextBlip) drawBlip(nextBlip);
+
     const playerPos = toScreen(hud.playerX, hud.playerZ);
+    // His own position, ringed: on the world map the arrow is 12 px in a 300 px
+    // square, and "where am I" is the first question a map has to answer.
+    if (fullMap) {
+      ctx.beginPath();
+      ctx.arc(playerPos.x, playerPos.y, 10, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
     ctx.save();
     ctx.translate(playerPos.x, playerPos.y);
     ctx.rotate(-hud.playerYaw + Math.PI);

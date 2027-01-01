@@ -147,8 +147,15 @@ export const GameHud: React.FC<GameHudProps> = ({
       below + 0.05 > box.top &&
       below < box.bottom;
     if (overPlayer && box) return { x: aimScreenX, y: box.top - 0.012, above: true };
-    // Near the top of the screen there is no room below either.
-    if (aimScreenY < 0.16) return { x: aimScreenX, y: aimScreenY - 0.012, above: true };
+    // The objective counter hangs at the top of the screen, dead centre. A
+    // target named up there used to print its chip straight through it, so a
+    // target in that band is named below the reticle instead.
+    const underCounter = Math.abs(aimScreenX - 0.5) < 0.13 && aimScreenY < 0.12;
+    if (underCounter) return { x: aimScreenX, y: aimScreenY + 0.05, above: false };
+    // A target high in the frame used to be named *above* its own reticle,
+    // which put the chip over the top edge of the screen, half of it gone. A
+    // name is only worth printing where it can be read whole, so a target near
+    // the top is named below the reticle instead.
     return { x: aimScreenX, y: below, above: false };
   })();
 
@@ -244,6 +251,77 @@ export const GameHud: React.FC<GameHudProps> = ({
             stick. Small and legible in the corner beats full size in the way. */}
         <MinimapCanvas hud={hud} size={showTouch ? (shortScreen ? 60 : 88) : 132} range={88} />
       </div>
+
+      {/* The objective counter: what this mission wants, and how far along he
+          is - «ملف 0/1», «العصابة 1/3» - at the very top of the screen, in the
+          middle. His own ask, and the only thing that lives over the play area:
+          two words and two numbers, small enough to read at a glance and small
+          enough to forget. The mission's orders are on the phone, not here. */}
+      {hud.activeMission && !hud.isWasted && (
+        <div
+          data-objective-counter={hud.activeMission.id}
+          className="pointer-events-none absolute left-1/2 top-[max(2px,env(safe-area-inset-top))] z-20 -translate-x-1/2 flex flex-col items-center"
+        >
+          <div className="flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-neutral-950/85 px-2.5 py-[3px] shadow-lg">
+            {hud.activeMission.counterLabel && (
+              <span className="font-arabic text-[10px] font-bold leading-none text-amber-300">
+                {hud.activeMission.counterLabel[language]}
+              </span>
+            )}
+            <span
+              data-objective-count={`${hud.activeMission.progress}/${hud.activeMission.total}`}
+              dir="ltr"
+              className="font-hud text-[12px] font-bold leading-none tabular-nums text-white"
+            >
+              {hud.activeMission.progress}
+              <span className="text-neutral-500">/</span>
+              {hud.activeMission.total}
+            </span>
+          </div>
+          {/* A hairline of progress under the numbers: the same reading, seen
+              without reading. Two pixels, the width of the pill. */}
+          <div className="h-[2px] w-[72px] overflow-hidden rounded-b bg-neutral-900/70">
+            <div
+              className="h-full bg-amber-400 transition-[width] duration-200"
+              style={{
+                width: `${
+                  hud.activeMission.total > 0
+                    ? Math.max(0, Math.min(100, (hud.activeMission.progress / hud.activeMission.total) * 100))
+                    : 0
+                }%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Where the next mission is, while nothing is running. A finished
+          mission used to leave him with nothing to read and nothing to walk to.
+          One line, under the counter's place, with the bearing as an arrow: it
+          goes away the moment he is at the ring and the card can speak for
+          itself. */}
+      {!hud.activeMission && !hud.campaignEnding && hud.nextSpot && !hud.availableMissionPrompt && (
+        <div
+          data-next-mission={hud.nextSpot.title}
+          className="pointer-events-none absolute left-1/2 top-[max(4px,env(safe-area-inset-top))] z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-neutral-950/85 px-2.5 py-[3px] shadow-lg"
+        >
+          <span
+            className="grid h-3.5 w-3.5 shrink-0 place-items-center"
+            style={{ transform: `rotate(${hud.nextSpot.bearing}rad)` }}
+            aria-hidden
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" className="text-teal-300">
+              <path d="M6 1.2 L9.6 10.2 L6 8.1 L2.4 10.2 Z" fill="currentColor" />
+            </svg>
+          </span>
+          <span className="font-arabic text-[10px] font-semibold leading-none text-teal-200">
+            {isRtl ? 'الجاية:' : 'Next:'} {hud.nextSpot.title}
+          </span>
+          <span className="font-hud text-[10px] font-bold leading-none tabular-nums text-white/80">
+            {Math.round(hud.nextSpot.distance)} {isRtl ? 'م' : 'm'}
+          </span>
+        </div>
+      )}
 
       {hud.damageFlash > 0 && (
         <div
@@ -604,8 +682,8 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div
             className="absolute -translate-x-1/2 -translate-y-1/2"
             style={{
-              left: `${(hud.aimTargetScreen?.x ?? 0.5) * 100}%`,
-              top: `${(hud.aimTargetScreen?.y ?? 0.5) * 100}%`,
+              left: `${Math.min(0.96, Math.max(0.04, hud.aimTargetScreen?.x ?? 0.5)) * 100}%`,
+              top: `${Math.min(0.95, Math.max(0.06, hud.aimTargetScreen?.y ?? 0.5)) * 100}%`,
               transition: 'left 70ms linear, top 70ms linear',
             }}
           >

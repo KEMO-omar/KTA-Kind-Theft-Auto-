@@ -79,6 +79,13 @@ export interface PhoneState {
   open: boolean;
   screen: PhoneScreen;
   threadId: string | null;
+  /**
+   * The phone came up on its own because a scene started. When the scene ends
+   * it goes away again: a phone left standing over the play area after the
+   * conversation is over is the clutter Kareem asked to stop, and closing it by
+   * hand every mission is not his job.
+   */
+  openedForScene: boolean;
   /** Bumped on every change so React can tell one snapshot from the next. */
   rev: number;
 }
@@ -105,6 +112,7 @@ let state: PhoneState = {
   open: false,
   screen: 'home',
   threadId: null,
+  openedForScene: false,
   rev: 0,
 };
 
@@ -150,6 +158,46 @@ export function missionThreadId(missionId: string): string {
 /** The thread a mission's orders go to, kept apart from its conversation. */
 export function ordersThreadId(missionId: string): string {
   return `orders:${missionId}`;
+}
+
+/**
+ * The thread the game's own "go here next" notes land in.
+ *
+ * One thread for the whole run, not one per mission: the note is a direction,
+ * and the last direction is the one that matters. It is unread when it arrives,
+ * so the phone's badge is what says there is something to read, and nothing
+ * about it is ever drawn over the play area.
+ */
+export function planThreadId(): string {
+  return 'plan';
+}
+
+const PLAN: LocalizedText = { ar: 'الخطة', en: 'The plan' };
+
+/** Where to go next, on the phone, after a mission ends. */
+export function deliverPlanNote(input: { text: LocalizedText; where?: { x: number; z: number } }): void {
+  const threadId = planThreadId();
+  ensureThread({
+    id: threadId,
+    title: PLAN,
+    subtitle: { ar: 'آخر مهمة خلصتها واللي بعدها', en: 'The last mission and the next one' },
+    color: '#22d3ee',
+  });
+  // The same note twice is one note: a reload that replays a completion must
+  // not fill the thread with copies of the same sentence.
+  const already = state.messages.some((m) => m.threadId === threadId && m.text.ar === input.text.ar);
+  if (already) return;
+  pushMessage({
+    id: messageId(),
+    threadId,
+    kind: 'in',
+    senderId: 'mission',
+    name: PLAN,
+    color: '#22d3ee',
+    text: input.text,
+    at: Date.now(),
+    read: false,
+  });
 }
 
 export function sceneThreadId(scriptId: string, missionId?: string): string {
@@ -253,8 +301,10 @@ export function deliverMissionOrder(input: {
     color: '#f59e0b',
     text: input.text,
     at: Date.now(),
-    // Read on arrival: an order is a reference, not a notification.
-    read: true,
+    // Unread on arrival, so the phone's badge tells him an order came in. It
+    // never opens the phone and it never draws anything on the play screen:
+    // the badge is the whole notification.
+    read: false,
     // The same order for the same mission is one message, even when the
     // mission is replayed after a reload.
     lineKey: `order:${input.missionId}:${input.text.ar}`,
@@ -291,8 +341,9 @@ export function startScene(input: {
     },
   });
   // A scene plays over a paused world: the phone is the only thing to look at,
-  // so it comes up on its own the way a call would.
-  openPhoneThread(threadId);
+  // so it comes up on its own the way a call would - and goes away again when
+  // the scene does.
+  openPhoneThread(threadId, true);
   return threadId;
 }
 
@@ -314,6 +365,12 @@ export function sceneAuto(auto: boolean): void {
 
 export function endScene(): void {
   if (!state.scene) return;
+  // The scene is over: the phone it brought up leaves with it, unless he is
+  // reading something in it that he opened himself.
+  if (state.openedForScene) {
+    commit({ scene: null, open: false, openedForScene: false });
+    return;
+  }
   commit({ scene: null });
 }
 
@@ -336,20 +393,21 @@ export function openPhone(): void {
     openPhoneThread(waiting.threadId);
     return;
   }
-  commit({ open: true, screen: 'home', threadId: null });
+  commit({ open: true, screen: 'home', threadId: null, openedForScene: false });
 }
 
-export function openPhoneThread(threadId: string): void {
-  commit({ open: true, screen: 'thread', threadId });
+/** `byScene` marks the phone as the scene's, so it closes when the scene does. */
+export function openPhoneThread(threadId: string, byScene = false): void {
+  commit({ open: true, screen: 'thread', threadId, openedForScene: byScene });
   markThreadRead(threadId);
 }
 
 export function showPhoneHome(): void {
-  commit({ screen: 'home', threadId: null });
+  commit({ screen: 'home', threadId: null, openedForScene: false });
 }
 
 export function showPhoneList(): void {
-  commit({ screen: 'list', threadId: null });
+  commit({ screen: 'list', threadId: null, openedForScene: false });
 }
 
 export function closePhone(): void {
@@ -357,7 +415,7 @@ export function closePhone(): void {
   // A scene waiting for an answer is the one thing the phone cannot be shut
   // on: the world is held still behind it, and the answers are on this screen.
   if (state.scene && state.scene.choices.length > 0) return;
-  commit({ open: false });
+  commit({ open: false, openedForScene: false });
 }
 
 /** True while the running scene is waiting for Kimo to pick an answer. */
@@ -435,6 +493,7 @@ export function restorePhone(snapshot?: PhoneSnapshot | null): void {
     open: false,
     screen: 'home',
     threadId: null,
+    openedForScene: false,
     rev: state.rev + 1,
   };
   listeners.forEach((listener) => listener());
@@ -443,6 +502,15 @@ export function restorePhone(snapshot?: PhoneSnapshot | null): void {
 /** The phone a run starts with: nothing has arrived yet. */
 export function resetPhone(): void {
   controls = null;
-  state = { threads: [], messages: [], scene: null, open: false, screen: 'home', threadId: null, rev: state.rev + 1 };
+  state = {
+    threads: [],
+    messages: [],
+    scene: null,
+    open: false,
+    screen: 'home',
+    threadId: null,
+    openedForScene: false,
+    rev: state.rev + 1,
+  };
   listeners.forEach((listener) => listener());
 }
