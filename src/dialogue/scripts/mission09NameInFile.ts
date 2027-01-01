@@ -51,7 +51,7 @@ export const MISSION_9_DIALOGUE: DialogueScript = {
       ar: 'متضغطش عليه. الراجل ده مش خايف منك، خايف من اللي دفع.',
       via: 'radio',
     },
-    { who: 'kimo', ar: 'أنا مش طالب منك حاجة. أنا طالب اسم.', next: 'officer-four' },
+    { who: 'kimo', ar: 'أنا مش طالب منك حاجة. أنا طالب اسم.', voice: 164, next: 'officer-four' },
 
     {
       id: 'quiet',
@@ -66,7 +66,7 @@ export const MISSION_9_DIALOGUE: DialogueScript = {
       ar: 'إنت بتدافع عنه؟',
       via: 'radio',
     },
-    { who: 'kimo', ar: 'أنا بدافع عن الوقت اللي فاضل.', next: 'officer-four' },
+    { who: 'kimo', ar: 'أنا بدافع عن الوقت اللي فاضل.', voice: 165, next: 'officer-four' },
 
     { id: 'officer-four', who: 'tamer', ar: 'قعد تلات سنين في الدرج. أنا مش زعلان إنه مشي.', voice: 4 },
     { who: 'kimo', ar: 'ولو حد سألك؟', voice: 93 },
@@ -82,13 +82,13 @@ export const MISSION_9_DIALOGUE: DialogueScript = {
       ar: 'بره القسم، العربية واقفة والنور مطفّي. كيمو فاتح الملف على رجليه، وعبقرينو بيفتح الباب وبيقعد.',
     },
     { who: 'abqarino', ar: 'وريني.' },
-    { who: 'kimo', ar: 'مفيش اسم.' },
+    { who: 'kimo', ar: 'مفيش اسم.', voice: 166 },
     { who: 'abqarino', ar: 'إزاي مفيش اسم؟' },
     { who: 'kimo', ar: 'فيه رقم. رقم قعد تلات سنين في درج.' },
     { who: 'abqarino', ar: 'الرقم ده بيوصل لحاجة. كل رقم بيوصل.' },
-    { who: 'kimo', ar: 'واللي دفع؟' },
+    { who: 'kimo', ar: 'واللي دفع؟', voice: 167 },
     { who: 'abqarino', ar: 'اللي دفع مش في الورق. اللي دفع في المكان اللي الورق جاي منه.' },
-    { who: 'kimo', ar: 'المطبعة.' },
+    { who: 'kimo', ar: 'المطبعة.', voice: 168 },
     { who: 'abqarino', ar: 'المطبعة اللي ورا محل الورق. ورفاعي قاعد فيها دلوقتي.' },
 
     // The back room, as recorded.

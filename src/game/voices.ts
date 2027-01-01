@@ -27,7 +27,7 @@ export const VOICE_LINE_COUNTS: Record<VoiceCharacterId, number> = {
   // was recorded for.
   asila: 21,
   abqarino: 206,
-  kimo: 163,
+  kimo: 168,
 };
 
 export function voiceClipUrl(character: VoiceCharacterId, line: number): string {

@@ -27,5 +27,5 @@ export const VOICE_TAKE_COUNTS: Partial<Record<SpeakerId, number>> = {
   bilal: 7,
   aseela: 12,
   abqarino: 206,
-  kimo: 163,
+  kimo: 168,
 };
