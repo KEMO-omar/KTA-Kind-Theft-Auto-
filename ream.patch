@@ -1,0 +1,90 @@
+diff --git a/src/game/newCity/printWorks.ts b/src/game/newCity/printWorks.ts
+index 3c48460..386d224 100644
+--- a/src/game/newCity/printWorks.ts
++++ b/src/game/newCity/printWorks.ts
+@@ -140,6 +140,34 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
+   // trap the steel material above already documents.
+   const pressMat = new THREE.MeshStandardMaterial({ color: 0x3d4a57, roughness: 0.62, metalness: 0.12 });
+   const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.95 });
++  const reamTones = [0xefe9da, 0xe6dfcd, 0xf3eee2, 0xded6c2, 0xeae3d1, 0xf1ebdd];
++  const strapMat = new THREE.MeshStandardMaterial({ color: 0x3a3227, roughness: 0.85 });
++  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xc9c0aa, roughness: 0.95 });
++  let reamIndex = 0;
++  const ream = (sx: number, sy: number, sz: number, w: number, d: number, tone: number, lean = 0) => {
++    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 0.34, d), new THREE.MeshStandardMaterial({ color: tone, roughness: 0.95 }));
++    body.position.set(sx, sy, sz);
++    if (lean) body.rotation.z = lean;
++    group.add(body);
++    // The sheet edges: a thin band of a different tone at the top and bottom.
++    for (const dy of [0.175, -0.175]) {
++      const edge = new THREE.Mesh(new THREE.BoxGeometry(w * 1.005, 0.022, d * 1.005), edgeMat);
++      edge.position.set(sx + (lean ? -dy * lean * 1.6 : 0), sy + dy, sz);
++      if (lean) edge.rotation.z = lean;
++      group.add(edge);
++    }
++    // Two straps, one across the short side and one along it.
++    for (const ox of [-w * 0.28, w * 0.28]) {
++      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.35, d * 1.01), strapMat);
++      strap.position.set(sx + ox, sy, sz);
++      if (lean) strap.rotation.z = lean;
++      group.add(strap);
++    }
++    const strap2 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, 0.35, 0.05), strapMat);
++    strap2.position.set(sx, sy, sz + d * 0.3);
++    if (lean) strap2.rotation.z = lean;
++    group.add(strap2);
++  };
+   const inkMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.15 });
+   const inkCols = [0x1c1f24, 0x1b3a5c, 0x6d1f26, 0x1f4a33, 0xb08a2e];
+   const trimMat = new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.8 });
+@@ -504,13 +532,8 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
+     pallet.position.set(px, floorTop + 0.08, pz);
+     group.add(pallet);
+     for (let r = 0; r < 3; r += 1) {
+-      const ream = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.34, 1.05), paperMat);
+-      ream.position.set(px, floorTop + 0.34 + r * 0.36, pz);
+-      ream.castShadow = true;
+-      group.add(ream);
+-      const band = new THREE.Mesh(new THREE.BoxGeometry(1.27, 0.08, 0.16), trimMat);
+-      band.position.set(px, floorTop + 0.34 + r * 0.36, pz);
+-      group.add(band);
++      ream(px, floorTop + 0.34 + r * 0.36, pz, 1.25, 1.05, reamTones[reamIndex % reamTones.length], r === 2 && i === 1 ? 0.08 : 0);
++      reamIndex += 1;
+     }
+     colliders.push({ x: px, z: pz, w: 1.5, d: 1.3, h: floorTop + 1.3 });
+   }
+@@ -683,34 +706,6 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
+   // Paper storage down the east half. A ream is not a white box: it is a stack
+   // of sheets with a visible edge, two straps round it, and every ream off the
+   // same pallet is a slightly different tone because they are different runs.
+-  const reamTones = [0xefe9da, 0xe6dfcd, 0xf3eee2, 0xded6c2, 0xeae3d1, 0xf1ebdd];
+-  const strapMat = new THREE.MeshStandardMaterial({ color: 0x3a3227, roughness: 0.85 });
+-  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xc9c0aa, roughness: 0.95 });
+-  let reamIndex = 0;
+-  const ream = (sx: number, sy: number, sz: number, w: number, d: number, tone: number, lean = 0) => {
+-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 0.34, d), new THREE.MeshStandardMaterial({ color: tone, roughness: 0.95 }));
+-    body.position.set(sx, sy, sz);
+-    if (lean) body.rotation.z = lean;
+-    group.add(body);
+-    // The sheet edges: a thin band of a different tone at the top and bottom.
+-    for (const dy of [0.175, -0.175]) {
+-      const edge = new THREE.Mesh(new THREE.BoxGeometry(w * 1.005, 0.022, d * 1.005), edgeMat);
+-      edge.position.set(sx + (lean ? -dy * lean * 1.6 : 0), sy + dy, sz);
+-      if (lean) edge.rotation.z = lean;
+-      group.add(edge);
+-    }
+-    // Two straps, one across the short side and one along it.
+-    for (const ox of [-w * 0.28, w * 0.28]) {
+-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.35, d * 1.01), strapMat);
+-      strap.position.set(sx + ox, sy, sz);
+-      if (lean) strap.rotation.z = lean;
+-      group.add(strap);
+-    }
+-    const strap2 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, 0.35, 0.05), strapMat);
+-    strap2.position.set(sx, sy, sz + d * 0.3);
+-    if (lean) strap2.rotation.z = lean;
+-    group.add(strap2);
+-  };
+   for (let r = 0; r < 3; r += 1) {
+     for (let k = 0; k < 2; k += 1) {
+       const sx = cx + 2.2 + k * 2.0;
