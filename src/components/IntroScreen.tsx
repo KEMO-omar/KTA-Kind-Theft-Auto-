@@ -233,7 +233,7 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
                 }`}
               >
                 <img
-                  src={char.portraitUrl ?? ''}
+                  src={char.cardUrl ?? char.portraitUrl ?? ''}
                   alt={char.name[language]}
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"

@@ -42,7 +42,10 @@ export interface CharacterProfile {
   title: { en: string; ar: string };
   bio: { en: string; ar: string };
   perk: { en: string; ar: string };
+  /** The face, for the small circles (phone threads). Square crop of the card art. */
   portraitUrl?: string;
+  /** The full card art for the character pick stage. Falls back to portraitUrl. */
+  cardUrl?: string;
   accentHex: string;
   outfitColors: {
     jacket: number;

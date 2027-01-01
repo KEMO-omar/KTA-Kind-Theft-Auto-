@@ -1,8 +1,10 @@
 import { CharacterProfile } from '../types/game';
 import keyArtImg from '../assets/images/kta_key_art.jpg';
-import kimoPortraitImg from '../assets/images/kta_char_kimo_card.jpg';
+import kimoCardImg from '../assets/images/kta_char_kimo_card.jpg';
+import kimoFaceImg from '../assets/images/kta_face_kimo.jpg';
 import aseelaPortraitImg from '../assets/images/kta_char_nour_1795031534468.jpg';
-import abqarinoPortraitImg from '../assets/images/kta_char_abqarino_card.jpg';
+import abqarinoCardImg from '../assets/images/kta_char_abqarino_card.jpg';
+import abqarinoFaceImg from '../assets/images/kta_face_abqarino.jpg';
 import tarekPortraitImg from '../assets/images/kta_char_tarek_1795031534961.jpg';
 
 export const INTRO_KEY_ART_URL = keyArtImg;                // 1344x756 (1.78:1, key art)
@@ -20,7 +22,8 @@ export const CHARACTERS: CharacterProfile[] = [
       en: '+18% Sprint & Vehicle Top Speed',
       ar: '+18% سرعة جري وأقصى سرعة للعربيات',
     },
-    portraitUrl: kimoPortraitImg,
+    portraitUrl: kimoFaceImg,
+    cardUrl: kimoCardImg,
     accentHex: '#F59E0B',
     outfitColors: {
       jacket: 0xd95f18,
@@ -91,7 +94,8 @@ export const CHARACTERS: CharacterProfile[] = [
       en: '+30% Weapon Power & +20% Cash Bonus',
       ar: '+30% قوة الأسلحة و +20% مكافأة فلوس',
     },
-    portraitUrl: abqarinoPortraitImg,
+    portraitUrl: abqarinoFaceImg,
+    cardUrl: abqarinoCardImg,
     accentHex: '#14B8A6',
     outfitColors: {
       jacket: 0x0f766e,
