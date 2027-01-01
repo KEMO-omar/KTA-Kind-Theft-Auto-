@@ -1,0 +1,1353 @@
+diff --git a/src/components/GameHud.tsx b/src/components/GameHud.tsx
+index b3ddb62..e550baa 100644
+--- a/src/components/GameHud.tsx
++++ b/src/components/GameHud.tsx
+@@ -147,8 +147,15 @@ export const GameHud: React.FC<GameHudProps> = ({
+       below + 0.05 > box.top &&
+       below < box.bottom;
+     if (overPlayer && box) return { x: aimScreenX, y: box.top - 0.012, above: true };
+-    // Near the top of the screen there is no room below either.
+-    if (aimScreenY < 0.16) return { x: aimScreenX, y: aimScreenY - 0.012, above: true };
++    // The objective counter hangs at the top of the screen, dead centre. A
++    // target named up there used to print its chip straight through it, so a
++    // target in that band is named below the reticle instead.
++    const underCounter = Math.abs(aimScreenX - 0.5) < 0.13 && aimScreenY < 0.12;
++    if (underCounter) return { x: aimScreenX, y: aimScreenY + 0.05, above: false };
++    // A target high in the frame used to be named *above* its own reticle,
++    // which put the chip over the top edge of the screen, half of it gone. A
++    // name is only worth printing where it can be read whole, so a target near
++    // the top is named below the reticle instead.
+     return { x: aimScreenX, y: below, above: false };
+   })();
+ 
+@@ -245,6 +252,77 @@ export const GameHud: React.FC<GameHudProps> = ({
+         <MinimapCanvas hud={hud} size={showTouch ? (shortScreen ? 60 : 88) : 132} range={88} />
+       </div>
+ 
++      {/* The objective counter: what this mission wants, and how far along he
++          is - «ملف 0/1», «العصابة 1/3» - at the very top of the screen, in the
++          middle. His own ask, and the only thing that lives over the play area:
++          two words and two numbers, small enough to read at a glance and small
++          enough to forget. The mission's orders are on the phone, not here. */}
++      {hud.activeMission && !hud.isWasted && (
++        <div
++          data-objective-counter={hud.activeMission.id}
++          className="pointer-events-none absolute left-1/2 top-[max(2px,env(safe-area-inset-top))] z-20 -translate-x-1/2 flex flex-col items-center"
++        >
++          <div className="flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-neutral-950/85 px-2.5 py-[3px] shadow-lg">
++            {hud.activeMission.counterLabel && (
++              <span className="font-arabic text-[10px] font-bold leading-none text-amber-300">
++                {hud.activeMission.counterLabel[language]}
++              </span>
++            )}
++            <span
++              data-objective-count={`${hud.activeMission.progress}/${hud.activeMission.total}`}
++              dir="ltr"
++              className="font-hud text-[12px] font-bold leading-none tabular-nums text-white"
++            >
++              {hud.activeMission.progress}
++              <span className="text-neutral-500">/</span>
++              {hud.activeMission.total}
++            </span>
++          </div>
++          {/* A hairline of progress under the numbers: the same reading, seen
++              without reading. Two pixels, the width of the pill. */}
++          <div className="h-[2px] w-[72px] overflow-hidden rounded-b bg-neutral-900/70">
++            <div
++              className="h-full bg-amber-400 transition-[width] duration-200"
++              style={{
++                width: `${
++                  hud.activeMission.total > 0
++                    ? Math.max(0, Math.min(100, (hud.activeMission.progress / hud.activeMission.total) * 100))
++                    : 0
++                }%`,
++              }}
++            />
++          </div>
++        </div>
++      )}
++
++      {/* Where the next mission is, while nothing is running. A finished
++          mission used to leave him with nothing to read and nothing to walk to.
++          One line, under the counter's place, with the bearing as an arrow: it
++          goes away the moment he is at the ring and the card can speak for
++          itself. */}
++      {!hud.activeMission && !hud.campaignEnding && hud.nextSpot && !hud.availableMissionPrompt && (
++        <div
++          data-next-mission={hud.nextSpot.title}
++          className="pointer-events-none absolute left-1/2 top-[max(4px,env(safe-area-inset-top))] z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-neutral-950/85 px-2.5 py-[3px] shadow-lg"
++        >
++          <span
++            className="grid h-3.5 w-3.5 shrink-0 place-items-center"
++            style={{ transform: `rotate(${hud.nextSpot.bearing}rad)` }}
++            aria-hidden
++          >
++            <svg width="12" height="12" viewBox="0 0 12 12" className="text-teal-300">
++              <path d="M6 1.2 L9.6 10.2 L6 8.1 L2.4 10.2 Z" fill="currentColor" />
++            </svg>
++          </span>
++          <span className="font-arabic text-[10px] font-semibold leading-none text-teal-200">
++            {isRtl ? 'الجاية:' : 'Next:'} {hud.nextSpot.title}
++          </span>
++          <span className="font-hud text-[10px] font-bold leading-none tabular-nums text-white/80">
++            {Math.round(hud.nextSpot.distance)} {isRtl ? 'م' : 'm'}
++          </span>
++        </div>
++      )}
++
+       {hud.damageFlash > 0 && (
+         <div
+           className="pointer-events-none fixed inset-0 z-0"
+@@ -604,8 +682,8 @@ export const GameHud: React.FC<GameHudProps> = ({
+           <div
+             className="absolute -translate-x-1/2 -translate-y-1/2"
+             style={{
+-              left: `${(hud.aimTargetScreen?.x ?? 0.5) * 100}%`,
+-              top: `${(hud.aimTargetScreen?.y ?? 0.5) * 100}%`,
++              left: `${Math.min(0.96, Math.max(0.04, hud.aimTargetScreen?.x ?? 0.5)) * 100}%`,
++              top: `${Math.min(0.95, Math.max(0.06, hud.aimTargetScreen?.y ?? 0.5)) * 100}%`,
+               transition: 'left 70ms linear, top 70ms linear',
+             }}
+           >
+diff --git a/src/components/MinimapCanvas.tsx b/src/components/MinimapCanvas.tsx
+index 0aedb11..bdd4b26 100644
+--- a/src/components/MinimapCanvas.tsx
++++ b/src/components/MinimapCanvas.tsx
+@@ -8,6 +8,12 @@ interface MinimapCanvasProps {
+   size?: number;
+   range?: number;
+   fullMap?: boolean;
++  /**
++   * Draw the map as a map: places, not traffic. The pause map asks for it in
++   * both views - a car that will have moved by the time the menu closes is not
++   * a landmark.
++   */
++  declutter?: boolean;
+ }
+ 
+ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
+@@ -15,6 +21,7 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
+   size = 148,
+   range = 92,
+   fullMap = false,
++  declutter = false,
+ }) => {
+   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+ 
+@@ -79,23 +86,6 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
+     ctx.fillStyle = '#1f4d32';
+     ctx.fillRect(parkTL.x, parkTL.y, 40 * scale, 40 * scale);
+ 
+-    // Expanded 7x7 City Road Grid
+-    ctx.fillStyle = '#475569';
+-    ROAD_CENTERS.forEach((rc) => {
+-      const pH = toScreen(-174, rc - 6);
+-      ctx.fillRect(pH.x, pH.y, 348 * scale, 12 * scale);
+-      const pV = toScreen(rc - 6, -174);
+-      ctx.fillRect(pV.x, pV.y, 12 * scale, 348 * scale);
+-    });
+-
+-    // Palm Island Road Network
+-    const islRoadV = toScreen(258, -117);
+-    ctx.fillRect(islRoadV.x, islRoadV.y, 12 * scale, 234 * scale);
+-    [-56, 56].forEach((bz) => {
+-      const islLink = toScreen(246, bz - 6);
+-      ctx.fillRect(islLink.x, islLink.y, 46 * scale, 12 * scale);
+-    });
+-
+     // Bridges & Elevated City Overpasses
+     BRIDGE_MAP_RECTS.forEach((br) => {
+       const tl = toScreen(br.x - br.w / 2, br.z - br.d / 2);
+@@ -106,46 +96,72 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
+       ctx.strokeRect(tl.x, tl.y, br.w * scale, br.d * scale);
+     });
+ 
++    // The city's shape, not its furniture. At the pause map's scale a 10 m
++    // building is six pixels, and painting every one of them a different brown
++    // is what turned the map into a wall of blocks: one tone for the blocks,
++    // one for the safehouses, and anything too small to read is left out.
+     hud.buildingsForMap.forEach((b) => {
++      const wpx = b.w * scale;
++      const dpx = b.d * scale;
++      if (fullMap && Math.max(wpx, dpx) < 5) return;
+       const tl = toScreen(b.x - b.w / 2, b.z - b.d / 2);
+-      ctx.fillStyle = b.isHouse ? '#785a40' : '#0f172a';
+-      ctx.fillRect(tl.x, tl.y, b.w * scale, b.d * scale);
++      ctx.fillStyle = b.isHouse ? '#0f766e' : fullMap ? '#111827' : '#0f172a';
++      ctx.fillRect(tl.x, tl.y, wpx, dpx);
+     });
+ 
+-    hud.blips.forEach((blip) => {
++    // On the world map the street traffic is noise: forty dots for cars that
++    // will be somewhere else by the time he closes the menu. What a map is for
++    // is where things are, so the map keeps places and drops the traffic.
++    // People and cars are not landmarks: twenty of them on one street are one
++    // crowd, not twenty dots. They are grouped into a count, and the group is
++    // red when there is someone in it who matters (police, gang).
++    const moving = new Set(['vehicle', 'police', 'hostile', 'tank', 'heli', 'buddy', 'pickup']);
++    const clusters: Array<{ x: number; y: number; count: number; danger: boolean }> = [];
++    const clusterRadius = fullMap ? 9 : 11;
++
++    const drawBlip = (blip: (typeof hud.blips)[number]) => {
+       const p = toScreen(blip.x, blip.z);
+       if (p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) return;
+ 
+-      if (blip.type === 'heli') {
+-        const s = fullMap ? 7 : 5.6;
+-        ctx.strokeStyle = '#facc15';
+-        ctx.lineWidth = 1.6;
++      // The mission the game is asking for: a gold ring with a diamond in it,
++      // drawn larger than anything else and always on top of the rest.
++      if (blip.type === 'next') {
++        const r = fullMap ? 9 : 8;
+         ctx.beginPath();
+-        ctx.moveTo(p.x - s, p.y - s);
+-        ctx.lineTo(p.x + s, p.y + s);
+-        ctx.moveTo(p.x + s, p.y - s);
+-        ctx.lineTo(p.x - s, p.y + s);
++        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
++        ctx.strokeStyle = '#fbbf24';
++        ctx.lineWidth = 2;
+         ctx.stroke();
+-        ctx.fillStyle = '#ef4444';
+         ctx.beginPath();
+-        ctx.arc(p.x, p.y, fullMap ? 3.5 : 2.8, 0, Math.PI * 2);
++        ctx.arc(p.x, p.y, r + 3.5, 0, Math.PI * 2);
++        ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
++        ctx.lineWidth = 1.4;
++        ctx.stroke();
++        ctx.fillStyle = '#fbbf24';
++        const d = fullMap ? 3.4 : 3;
++        ctx.beginPath();
++        ctx.moveTo(p.x, p.y - d);
++        ctx.lineTo(p.x + d, p.y);
++        ctx.lineTo(p.x, p.y + d);
++        ctx.lineTo(p.x - d, p.y);
++        ctx.closePath();
+         ctx.fill();
+         return;
+       }
+ 
+       if (blip.type === 'house') {
+-        const s = fullMap ? 8.5 : 6.4;
++        const s2 = fullMap ? 7.5 : 6.4;
+         ctx.fillStyle = '#14b8a6';
+         ctx.strokeStyle = '#ffffff';
+-        ctx.lineWidth = 1.4;
++        ctx.lineWidth = 1.2;
+         ctx.beginPath();
+-        ctx.moveTo(p.x, p.y - s * 0.75);
+-        ctx.lineTo(p.x + s * 0.65, p.y - s * 0.05);
+-        ctx.lineTo(p.x + s * 0.45, p.y - s * 0.05);
+-        ctx.lineTo(p.x + s * 0.45, p.y + s * 0.6);
+-        ctx.lineTo(p.x - s * 0.45, p.y + s * 0.6);
+-        ctx.lineTo(p.x - s * 0.45, p.y - s * 0.05);
+-        ctx.lineTo(p.x - s * 0.65, p.y - s * 0.05);
++        ctx.moveTo(p.x, p.y - s2 * 0.75);
++        ctx.lineTo(p.x + s2 * 0.65, p.y - s2 * 0.05);
++        ctx.lineTo(p.x + s2 * 0.45, p.y - s2 * 0.05);
++        ctx.lineTo(p.x + s2 * 0.45, p.y + s2 * 0.6);
++        ctx.lineTo(p.x - s2 * 0.45, p.y + s2 * 0.6);
++        ctx.lineTo(p.x - s2 * 0.45, p.y - s2 * 0.05);
++        ctx.lineTo(p.x - s2 * 0.65, p.y - s2 * 0.05);
+         ctx.closePath();
+         ctx.fill();
+         ctx.stroke();
+@@ -153,114 +169,141 @@ export const MinimapCanvas: React.FC<MinimapCanvasProps> = ({
+       }
+ 
+       if (blip.type === 'shop') {
+-        const s = fullMap ? 7 : 5.4;
++        const s2 = fullMap ? 6.5 : 5.4;
+         ctx.fillStyle = '#a855f7';
+         ctx.strokeStyle = '#ffffff';
+-        ctx.lineWidth = 1.1;
+-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
++        ctx.lineWidth = 1;
++        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
++        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+         return;
+       }
+ 
+       if (blip.type === 'policeStation') {
+-        const s = fullMap ? 9.5 : 7.4;
++        const s2 = fullMap ? 8.5 : 7.4;
+         ctx.fillStyle = '#1d4ed8';
+         ctx.strokeStyle = '#ffffff';
+-        ctx.lineWidth = 1.3;
+-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
++        ctx.lineWidth = 1.2;
++        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
++        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+         ctx.fillStyle = '#ef4444';
+-        ctx.fillRect(p.x - s * 0.36, p.y - s * 0.34, s * 0.36, s * 0.22);
++        ctx.fillRect(p.x - s2 * 0.36, p.y - s2 * 0.34, s2 * 0.36, s2 * 0.22);
+         ctx.fillStyle = '#38bdf8';
+-        ctx.fillRect(p.x, p.y - s * 0.34, s * 0.36, s * 0.22);
+-        ctx.fillStyle = '#facc15';
+-        ctx.fillRect(p.x - s * 0.16, p.y + s * 0.02, s * 0.32, s * 0.28);
++        ctx.fillRect(p.x, p.y - s2 * 0.34, s2 * 0.36, s2 * 0.22);
+         return;
+       }
+ 
+       if (blip.type === 'hospital') {
+-        const s = fullMap ? 9.5 : 7.4;
++        const s2 = fullMap ? 8.5 : 7.4;
+         ctx.fillStyle = '#ffffff';
+         ctx.strokeStyle = '#dc2626';
+-        ctx.lineWidth = 1.3;
+-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+-        ctx.fillStyle = '#ef4444';
+-        ctx.fillRect(p.x - s * 0.12, p.y - s * 0.34, s * 0.24, s * 0.68);
+-        ctx.fillRect(p.x - s * 0.34, p.y - s * 0.12, s * 0.68, s * 0.24);
+-        return;
+-      }
+-
+-      if (blip.type === 'tank') {
+-        const s = fullMap ? 8.5 : 6.6;
+-        ctx.fillStyle = '#84cc16';
+-        ctx.strokeStyle = '#09090b';
+         ctx.lineWidth = 1.2;
+-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
+-        ctx.fillStyle = '#bef264';
+-        ctx.fillRect(p.x - 1, p.y - s * 0.72, 2, s * 0.52);
++        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
++        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
++        ctx.fillStyle = '#ef4444';
++        ctx.fillRect(p.x - s2 * 0.12, p.y - s2 * 0.34, s2 * 0.24, s2 * 0.68);
++        ctx.fillRect(p.x - s2 * 0.34, p.y - s2 * 0.12, s2 * 0.68, s2 * 0.24);
+         return;
+       }
+ 
+       if (blip.type === 'food') {
+-        const s = fullMap ? 6.5 : 5;
++        const s2 = fullMap ? 6 : 5;
+         ctx.fillStyle = '#22c55e';
+         ctx.strokeStyle = '#052e16';
+         ctx.lineWidth = 1;
+-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+-        ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
++        ctx.fillRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
++        ctx.strokeRect(p.x - s2 / 2, p.y - s2 / 2, s2, s2);
+         return;
+       }
+ 
+-      ctx.beginPath();
+-      if (blip.type === 'story') {
+-        const r = fullMap ? 6.2 : 4.8;
+-        ctx.fillStyle = '#ec4899';
++      // Missions: a diamond for a job, a circle for the story, a circle for a
++      // co-op run. Three shapes, not three shades of the same dot.
++      if (blip.type === 'story' || blip.type === 'coop') {
++        const r = fullMap ? 5 : 4.6;
++        ctx.fillStyle = blip.type === 'story' ? '#ec4899' : '#14b8a6';
+         ctx.strokeStyle = '#ffffff';
+         ctx.lineWidth = 1.2;
++        ctx.beginPath();
+         ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+         ctx.fill();
+         ctx.stroke();
+         return;
+-      } else if (blip.type === 'coop') {
+-        const r = fullMap ? 6.2 : 4.8;
+-        ctx.fillStyle = '#14b8a6';
+-        ctx.strokeStyle = '#ffffff';
+-        ctx.lineWidth = 1.3;
+-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
++      }
++      if (blip.type === 'mission' || blip.type === 'target') {
++        const d = fullMap ? 4.4 : 4;
++        ctx.fillStyle = blip.type === 'target' ? '#38bdf8' : '#f59e0b';
++        ctx.strokeStyle = '#09090b';
++        ctx.lineWidth = 1.1;
++        ctx.beginPath();
++        ctx.moveTo(p.x, p.y - d);
++        ctx.lineTo(p.x + d, p.y);
++        ctx.lineTo(p.x, p.y + d);
++        ctx.lineTo(p.x - d, p.y);
++        ctx.closePath();
+         ctx.fill();
+         ctx.stroke();
+         return;
+-      } else if (blip.type === 'buddy') {
+-        const r = fullMap ? 5.6 : 4.4;
+-        ctx.fillStyle = '#06b6d4';
+-        ctx.strokeStyle = '#ffffff';
+-        ctx.lineWidth = 1.2;
+-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+-        ctx.fill();
+-        ctx.stroke();
++      }
++
++      // Anything else is a small neutral dot.
++      ctx.fillStyle = '#cbd5e1';
++      ctx.beginPath();
++      ctx.arc(p.x, p.y, fullMap ? 2 : 1.8, 0, Math.PI * 2);
++      ctx.fill();
++    };
++
++    hud.blips.forEach((blip) => {
++      if (blip.type === 'next') return; // drawn last, over everything
++      if (!moving.has(blip.type)) {
++        drawBlip(blip);
+         return;
+-      } else if (blip.type === 'police') {
+-        ctx.fillStyle = '#ef4444';
+-        ctx.arc(p.x, p.y, fullMap ? 4.5 : 3.6, 0, Math.PI * 2);
+-      } else if (blip.type === 'hostile') {
+-        ctx.fillStyle = '#fb7185';
+-        ctx.arc(p.x, p.y, fullMap ? 3.5 : 2.8, 0, Math.PI * 2);
+-      } else if (blip.type === 'mission' || blip.type === 'target') {
+-        ctx.fillStyle = blip.type === 'target' ? '#38bdf8' : '#f59e0b';
+-        ctx.arc(p.x, p.y, fullMap ? 5.8 : 4.4, 0, Math.PI * 2);
+-      } else if (blip.type === 'pickup') {
+-        ctx.fillStyle = '#4ade80';
+-        ctx.arc(p.x, p.y, fullMap ? 3.2 : 2.5, 0, Math.PI * 2);
++      }
++      const p = toScreen(blip.x, blip.z);
++      if (p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) return;
++      const found = clusters.find((c) => Math.hypot(c.x - p.x, c.y - p.y) <= clusterRadius);
++      const danger = blip.type === 'police' || blip.type === 'hostile';
++      if (found) {
++        found.x = (found.x * found.count + p.x) / (found.count + 1);
++        found.y = (found.y * found.count + p.y) / (found.count + 1);
++        found.count += 1;
++        found.danger = found.danger || danger;
+       } else {
+-        ctx.fillStyle = '#cbd5e1';
+-        ctx.arc(p.x, p.y, fullMap ? 2.4 : 2.0, 0, Math.PI * 2);
++        clusters.push({ x: p.x, y: p.y, count: 1, danger });
+       }
++    });
++
++    // One marker per crowd, with its count in it.
++    clusters.forEach((c) => {
++      const r = Math.min(fullMap ? 8 : 7, 3 + Math.sqrt(c.count) * 1.6);
++      ctx.beginPath();
++      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
++      ctx.fillStyle = c.danger ? '#dc2626' : '#94a3b8';
+       ctx.fill();
++      ctx.strokeStyle = 'rgba(9, 9, 11, 0.75)';
++      ctx.lineWidth = 1;
++      ctx.stroke();
++      if (c.count > 1) {
++        ctx.fillStyle = '#ffffff';
++        ctx.font = `bold ${fullMap ? 7 : 7.5}px system-ui, sans-serif`;
++        ctx.textAlign = 'center';
++        ctx.textBaseline = 'middle';
++        ctx.fillText(String(c.count), c.x, c.y + 0.5);
++      }
+     });
+ 
++    // The next mission is drawn last of all: it has to be findable.
++    const nextBlip = hud.blips.find((b) => b.type === 'next');
++    if (nextBlip) drawBlip(nextBlip);
++
+     const playerPos = toScreen(hud.playerX, hud.playerZ);
++    // His own position, ringed: on the world map the arrow is 12 px in a 300 px
++    // square, and "where am I" is the first question a map has to answer.
++    if (fullMap) {
++      ctx.beginPath();
++      ctx.arc(playerPos.x, playerPos.y, 10, 0, Math.PI * 2);
++      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
++      ctx.lineWidth = 1.6;
++      ctx.stroke();
++    }
+     ctx.save();
+     ctx.translate(playerPos.x, playerPos.y);
+     ctx.rotate(-hud.playerYaw + Math.PI);
+diff --git a/src/components/PauseMenu.tsx b/src/components/PauseMenu.tsx
+index d4ee35c..59be51b 100644
+--- a/src/components/PauseMenu.tsx
++++ b/src/components/PauseMenu.tsx
+@@ -1,10 +1,31 @@
+-import React, { useState } from 'react';
++import React, { useEffect, useState } from 'react';
+ import { FolderOpen, Globe, LogOut, Moon, Play, RotateCcw, Save, Smartphone, Sun, Sunset, Trash2, Users } from 'lucide-react';
+ import { HudSnapshot, Language, TimeOfDay } from '../types/game';
+ import { STRINGS } from '../data/i18n';
+ import { getLevelRankTitle } from '../game/saveSystem';
+ import { getControlScheme } from '../game/device';
+ import { MinimapCanvas } from './MinimapCanvas';
++import { CAMPAIGN_MISSION_TOTAL, campaignMissionsDone } from '../data/campaign';
++
++/**
++ * What the map's marks mean, in the same colours the canvas draws them.
++ *
++ * The map had no key at all: a dozen coloured dots and no way to know that the
++ * pink one is the story and the gold ring is where the game wants him next.
++ * A legend is the cheapest part of a map and the part that was missing.
++ */
++const MAP_LEGEND: Array<{ swatch: string; ring?: boolean; label: { ar: string; en: string } }> = [
++  { swatch: '#fbbf24', ring: true, label: { ar: 'الجاية', en: 'Next' } },
++  { swatch: '#ec4899', label: { ar: 'مهمة القصة', en: 'Story' } },
++  { swatch: '#f59e0b', label: { ar: 'مهمة', en: 'Mission' } },
++  { swatch: '#14b8a6', label: { ar: 'مشتركة', en: 'Co-op' } },
++  { swatch: '#14b8a6', label: { ar: 'بيت', en: 'Safehouse' } },
++  { swatch: '#a855f7', label: { ar: 'محل', en: 'Shop' } },
++  { swatch: '#1d4ed8', label: { ar: 'قسم شرطة', en: 'Police' } },
++  { swatch: '#dc2626', label: { ar: 'مستشفى', en: 'Hospital' } },
++  { swatch: '#22c55e', label: { ar: 'أكل', en: 'Food' } },
++  { swatch: '#facc15', label: { ar: 'انت', en: 'You' } },
++];
+ 
+ interface PauseMenuProps {
+   hud: HudSnapshot;
+@@ -67,6 +88,24 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
+ 
+   const [confirmClear, setConfirmClear] = useState(false);
+ 
++  // The map takes the height the menu has, not a fixed 224: on a 390-tall
++  // landscape phone a 224 px square plus a legend and the save row does not
++  // fit, and a map that is cut off is the same as no map.
++  // Which map he is looking at. The whole world fits a square the size of a
++  // thumbnail, and a dozen rings in one district merge into one orange smear;
++  // the close view is the one that answers "where do I go", so it is what the
++  // menu opens on.
++  const [mapMode, setMapMode] = useState<'local' | 'world'>('local');
++  const [mapSize, setMapSize] = useState(() =>
++    typeof window === 'undefined' ? 224 : window.innerHeight < 380 ? 148 : window.innerHeight < 430 ? 176 : 248,
++  );
++  useEffect(() => {
++    const onResize = () =>
++      setMapSize(window.innerHeight < 380 ? 148 : window.innerHeight < 430 ? 176 : 248);
++    window.addEventListener('resize', onResize);
++    return () => window.removeEventListener('resize', onResize);
++  }, []);
++
+   const handleClear = () => {
+     // Deleting the save cannot be undone, so it takes a second, deliberate tap.
+     if (!confirmClear) {
+@@ -82,11 +121,16 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
+   return (
+     <div
+       dir={isRtl ? 'rtl' : 'ltr'}
+-      className="fixed inset-0 z-40 flex items-center justify-center bg-neutral-950/95 p-1 text-white"
++      className="fixed inset-0 z-40 flex items-center justify-center bg-neutral-950/95 p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-white"
+     >
+-      <div className="grid h-full max-h-[calc(100vh-0.5rem)] w-full max-w-5xl grid-cols-2 gap-3 overflow-hidden rounded-xl border border-white/15 bg-neutral-900 p-2">
++      {/* The panel is the viewport: a landscape phone gives it 390 px of height,
++          and a layout that wants 440 does not get it - the last row ends up
++          sliced by the screen edge, where a tap lands on nothing. So the grid
++          is exactly as tall as the screen, each column owns its own scrolling,
++          and no row is ever drawn outside it. */}
++      <div className="grid h-full max-h-[calc(100dvh-0.5rem)] w-full max-w-5xl grid-cols-2 gap-2 overflow-hidden rounded-xl border border-white/15 bg-neutral-900 p-2">
+         {/* Left Column: Full City Map & Session Stats */}
+-        <div className="flex min-h-0 flex-col items-center justify-between gap-1.5 overflow-hidden">
++        <div className="flex min-h-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain pe-0.5">
+           <div className="w-full flex items-center justify-between">
+             <div>
+               <h2 className="font-display text-lg font-bold text-amber-400">{t.cityMap}</h2>
+@@ -104,112 +148,90 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
+             </button>
+           </div>
+ 
+-          <MinimapCanvas hud={hud} size={224} fullMap />
++          {/* Where the game wants him next, on the map's own card: the map
++              answers "where", this line answers "which one". */}
++          <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-teal-400/30 bg-neutral-950 px-2 py-1">
++            <span className="truncate text-[11px] font-semibold text-teal-200">
++              {hud.activeMission
++                ? language === 'ar'
++                  ? `شغال على: ${hud.activeMission.title.ar}`
++                  : `On: ${hud.activeMission.title.en}`
++                : hud.nextSpot
++                  ? `${language === 'ar' ? 'الجاية' : 'Next'}: ${hud.nextSpot.title} · ${Math.round(hud.nextSpot.distance)} ${language === 'ar' ? 'م' : 'm'}`
++                  : language === 'ar'
++                    ? 'مفيش مهمة جاية'
++                    : 'Nothing next'}
++            </span>
++            <span className="shrink-0 font-hud text-[10px] tabular-nums text-neutral-400">
++              {campaignMissionsDone(hud.completedMissionIds)}/{CAMPAIGN_MISSION_TOTAL}
++            </span>
++            <div data-map-mode={mapMode} className="flex shrink-0 items-center gap-1">
++              {[
++                { id: 'local' as const, label: { ar: 'قريب', en: 'Near' } },
++                { id: 'world' as const, label: { ar: 'الكل', en: 'All' } },
++              ].map((opt) => (
++                <button
++                  key={opt.id}
++                  type="button"
++                  onClick={() => setMapMode(opt.id)}
++                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
++                    mapMode === opt.id
++                      ? 'border-amber-400 bg-amber-500 text-neutral-950'
++                      : 'border-white/15 bg-neutral-900 text-neutral-300 hover:bg-neutral-800'
++                  }`}
++                >
++                  {opt.label[language]}
++                </button>
++              ))}
++            </div>
++          </div>
++
++          {mapMode === 'local' ? (
++            <MinimapCanvas hud={hud} size={mapSize} range={175} declutter />
++          ) : (
++            <MinimapCanvas hud={hud} size={mapSize} fullMap declutter />
++          )}
++
++          {/* The key to the marks above. */}
++          <div className="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-lg border border-white/10 bg-neutral-950 px-1.5 py-1">
++            {MAP_LEGEND.map((item) => (
++              <span key={item.label.ar} className="flex items-center gap-1">
++                <span
++                  className={`inline-block shrink-0 ${item.ring ? 'rounded-full border-2' : 'rounded-sm'}`}
++                  style={
++                    item.ring
++                      ? { width: 9, height: 9, borderColor: item.swatch }
++                      : { width: 7, height: 7, background: item.swatch }
++                  }
++                />
++                <span className="text-[9px] leading-none text-neutral-300">{item.label[language]}</span>
++              </span>
++            ))}
++          </div>
+ 
+-          <div className="grid w-full grid-cols-4 gap-2 text-center">
++          <div className="grid w-full grid-cols-4 gap-1.5 text-center">
+             {[
+               { label: t.missionsCompleted, val: hud.stats.missionsDone },
+               { label: t.carsDriven, val: hud.stats.carsDriven },
+               { label: t.takedowns, val: hud.stats.takedowns },
+               { label: t.stuntsLanded, val: hud.stats.stuntsLanded },
+             ].map((s) => (
+-              <div key={s.label} className="rounded-lg border border-white/10 bg-neutral-950 p-1.5">
+-                <div className="font-hud text-sm font-bold tabular-nums text-white">{s.val}</div>
+-                <div className="text-[11px] text-neutral-400">{s.label}</div>
++              <div key={s.label} className="rounded-md border border-white/10 bg-neutral-950 px-1 py-0.5">
++                <div className="font-hud text-[12px] font-bold tabular-nums text-white">{s.val}</div>
++                <div className="text-[9px] text-neutral-400">{s.label}</div>
+               </div>
+             ))}
+           </div>
+-            {/* Save / Load Progress Controls */}
+-            <div>
+-              <div className="grid grid-cols-3 gap-1.5">
+-                <button
+-                  type="button"
+-                  onClick={handleSave}
+-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-600/20 px-2 py-1.5 text-[11px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-600/35 cursor-pointer"
+-                >
+-                  <Save className="w-3.5 h-3.5 shrink-0" />
+-                  <span className="truncate">{t.saveNow}</span>
+-                </button>
+-                <button
+-                  type="button"
+-                  onClick={handleLoad}
+-                  disabled={!hasSave}
+-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-600/20 px-2 py-1.5 text-[11px] font-semibold text-sky-300 transition-colors hover:bg-sky-600/35 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+-                >
+-                  <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+-                  <span className="truncate">{t.loadSave}</span>
+-                </button>
+-                <button
+-                  type="button"
+-                  onClick={handleClear}
+-                  disabled={!hasSave}
+-                  className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+-                    confirmClear
+-                      ? 'bg-rose-600 text-white border-rose-400'
+-                      : 'bg-rose-600/15 hover:bg-rose-600/30 border-rose-400/35 text-rose-300'
+-                  }`}
+-                >
+-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+-                  <span className="truncate">{confirmClear ? t.confirmDelete : t.clearSave}</span>
+-                </button>
+-              </div>
+-              {confirmClear && (
+-                <div className="mt-2 rounded-lg border border-rose-400/40 bg-rose-950/40 px-3 py-2">
+-                  <div className="text-xs text-rose-200 font-semibold mb-2">{t.clearSaveConfirm}</div>
+-                  <div className="flex items-center gap-2">
+-                    <button
+-                      type="button"
+-                      onClick={handleClear}
+-                      className="flex-1 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+-                    >
+-                      {t.confirmDelete}
+-                    </button>
+-                    <button
+-                      type="button"
+-                      onClick={() => setConfirmClear(false)}
+-                      className="flex-1 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-neutral-200 text-xs font-bold cursor-pointer"
+-                    >
+-                      {t.confirmCancel}
+-                    </button>
+-                  </div>
+-                </div>
+-              )}
+-              {saveNotice && (
+-                <div className="mt-2 text-xs text-emerald-400 font-medium text-center">{saveNotice}</div>
+-              )}
+-            </div>
+-
+-            <div className="mb-2">
+-              <div className="sr-only">{t.timeOfDayLabel}</div>
+-              <div className="grid grid-cols-3 gap-2">
+-                {[
+-                  { id: 'sunset' as TimeOfDay, icon: Sunset },
+-                  { id: 'day' as TimeOfDay, icon: Sun },
+-                  { id: 'night' as TimeOfDay, icon: Moon },
+-                ].map((opt) => (
+-                  <button
+-                    key={opt.id}
+-                    type="button"
+-                    onClick={() => onSetTimeOfDay(opt.id)}
+-                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+-                      hud.timeOfDay === opt.id
+-                        ? 'bg-amber-500 text-neutral-950 border-amber-400'
+-                        : 'bg-neutral-950 text-neutral-300 border-white/10 hover:bg-neutral-800'
+-                    }`}
+-                  >
+-                    <opt.icon className="w-3.5 h-3.5" />
+-                    <span>{t.timeNames[opt.id]}</span>
+-                  </button>
+-                ))}
+-              </div>
+-            </div>
+         </div>
+ 
+         {/* Right Column: Controls, Save/Load, Atmosphere & Actions */}
+         <div className="flex min-h-0 flex-col gap-2 overflow-hidden">
+-          <div>
+-            <h3 className="mb-2 font-display text-base font-bold text-white">{t.controlsGuide}</h3>
+-            <div className="mb-1 grid min-h-0 flex-1 grid-cols-1 gap-y-0 overflow-y-auto pr-1">
++          {/* The key list is the one thing here that can give up height: the
++              buttons under it are what a player opens the menu for, and they
++              were being pushed off the bottom of a landscape phone. */}
++          <div className="flex min-h-0 flex-1 flex-col">
++            <h3 className="mb-1 shrink-0 font-display text-sm font-bold text-white">{t.controlsGuide}</h3>
++            <div className="mb-1 grid min-h-0 flex-1 grid-cols-1 gap-y-0 overflow-y-auto overscroll-contain pr-1">
+               {controls.map((c) => (
+                 <div
+                   key={c.key}
+@@ -232,6 +254,91 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({
+               <Play className="w-4 h-4 fill-current shrink-0" />
+               <span className="truncate">{t.resume}</span>
+             </button>
++              {/* Save / Load Progress Controls */}
++              <div>
++                <div className="grid grid-cols-3 gap-1.5">
++                  <button
++                    type="button"
++                    onClick={handleSave}
++                    className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-600/20 px-2 py-1.5 text-[11px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-600/35 cursor-pointer"
++                  >
++                    <Save className="w-3.5 h-3.5 shrink-0" />
++                    <span className="truncate">{t.saveNow}</span>
++                  </button>
++                  <button
++                    type="button"
++                    onClick={handleLoad}
++                    disabled={!hasSave}
++                    className="flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-600/20 px-2 py-1.5 text-[11px] font-semibold text-sky-300 transition-colors hover:bg-sky-600/35 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
++                  >
++                    <FolderOpen className="w-3.5 h-3.5 shrink-0" />
++                    <span className="truncate">{t.loadSave}</span>
++                  </button>
++                  <button
++                    type="button"
++                    onClick={handleClear}
++                    disabled={!hasSave}
++                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
++                      confirmClear
++                        ? 'bg-rose-600 text-white border-rose-400'
++                        : 'bg-rose-600/15 hover:bg-rose-600/30 border-rose-400/35 text-rose-300'
++                    }`}
++                  >
++                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
++                    <span className="truncate">{confirmClear ? t.confirmDelete : t.clearSave}</span>
++                  </button>
++                </div>
++                {confirmClear && (
++                  <div className="mt-2 rounded-lg border border-rose-400/40 bg-rose-950/40 px-3 py-2">
++                    <div className="text-xs text-rose-200 font-semibold mb-2">{t.clearSaveConfirm}</div>
++                    <div className="flex items-center gap-2">
++                      <button
++                        type="button"
++                        onClick={handleClear}
++                        className="flex-1 py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
++                      >
++                        {t.confirmDelete}
++                      </button>
++                      <button
++                        type="button"
++                        onClick={() => setConfirmClear(false)}
++                        className="flex-1 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-neutral-200 text-xs font-bold cursor-pointer"
++                      >
++                        {t.confirmCancel}
++                      </button>
++                    </div>
++                  </div>
++                )}
++                {saveNotice && (
++                  <div className="mt-2 text-xs text-emerald-400 font-medium text-center">{saveNotice}</div>
++                )}
++              </div>
++
++              <div className="mb-2">
++                <div className="sr-only">{t.timeOfDayLabel}</div>
++                <div className="grid grid-cols-3 gap-2">
++                  {[
++                    { id: 'sunset' as TimeOfDay, icon: Sunset },
++                    { id: 'day' as TimeOfDay, icon: Sun },
++                    { id: 'night' as TimeOfDay, icon: Moon },
++                  ].map((opt) => (
++                    <button
++                      key={opt.id}
++                      type="button"
++                      onClick={() => onSetTimeOfDay(opt.id)}
++                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
++                        hud.timeOfDay === opt.id
++                          ? 'bg-amber-500 text-neutral-950 border-amber-400'
++                          : 'bg-neutral-950 text-neutral-300 border-white/10 hover:bg-neutral-800'
++                      }`}
++                    >
++                      <opt.icon className="w-3.5 h-3.5" />
++                      <span>{t.timeNames[opt.id]}</span>
++                    </button>
++                  ))}
++                </div>
++              </div>
++
+             <div className="grid grid-cols-3 gap-1.5">
+             <button
+               type="button"
+diff --git a/src/data/campaignMission.ts b/src/data/campaignMission.ts
+index 81e5da2..7a999d8 100644
+--- a/src/data/campaignMission.ts
++++ b/src/data/campaignMission.ts
+@@ -38,6 +38,12 @@ export interface CampaignMission {
+ export interface CampaignGameplay {
+   /** Shown as the objective once the scene ends. */
+   objective: { en: string; ar: string };
++  /**
++   * The noun the objective counter prints over the play area, when the stage
++   * counts something the engine's own defaults do not name well: «ملف» for a
++   * folder, «العصابة» for a crew, «المواقع» for a run of places.
++   */
++  counterLabel?: { en: string; ar: string };
+   /**
+    * Armed hostiles to take down, placed around a point in the world.
+    *
+@@ -192,6 +198,10 @@ export function campaignMissionInfo(mission: CampaignMission, lines: ScriptLine[
+     objective: mission.objective,
+     progress: 0,
+     total: 1,
++    // A scene is one thing to get through, and the counter at the top of the
++    // screen says so until the mission's own gameplay replaces it with what it
++    // actually counts.
++    counterLabel: { en: 'Goal', ar: 'الهدف' },
+     timeLeft: mission.timeLeft,
+     rewardCash: mission.rewardCash,
+   };
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index c5690c4..64d6c14 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -202,13 +202,14 @@ import {
+   openDialogue,
+   type DialogueResult,
+ } from '../dialogue/bridge';
+-import { deliverMissionOrder } from '../phone/messages';
++import { deliverMissionOrder, deliverPlanNote } from '../phone/messages';
+ import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
+ import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
+ import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
+ import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, campaignEndFilm, filmDefinitionForMission } from '../data/films';
+ import {
+   CAMPAIGN_FINAL_MISSION_ID,
++  CAMPAIGN_MISSION_IDS,
+   CAMPAIGN_MISSION_TOTAL,
+   campaignIsComplete,
+   campaignMissionsDone,
+@@ -412,6 +413,25 @@ export interface BuildProgress {
+   overall: number;
+ }
+ 
++/**
++ * The two words the objective counter prints, per kind of thing counted.
++ *
++ * Kareem's own shape: «ملف 0/1 … العصابة 3/0». A label is a noun, never the
++ * mission's sentence - the sentence is on the phone, and a sentence over the
++ * play area is the clutter he asked to be rid of. A mission that counts
++ * something these do not name passes its own `counterLabel`.
++ */
++const COUNTER = {
++  file: { ar: 'ملف', en: 'File' },
++  gang: { ar: 'العصابة', en: 'Gang' },
++  places: { ar: 'المواقع', en: 'Places' },
++  place: { ar: 'المكان', en: 'Place' },
++  hack: { ar: 'الهاك', en: 'Hack' },
++  points: { ar: 'نقاط', en: 'Points' },
++  jumps: { ar: 'نطات', en: 'Jumps' },
++  exit: { ar: 'الخروج', en: 'Exit' },
++} as const;
++
+ export class KtaGameEngine {
+   private container: HTMLElement;
+   private renderer: THREE.WebGLRenderer;
+@@ -5932,6 +5952,7 @@ export class KtaGameEngine {
+       this.activeMission.objective = fight.objective;
+       this.activeMission.progress = 0;
+       this.activeMission.total = 1;
++      this.activeMission.counterLabel = fight.counterLabel ?? COUNTER.hack;
+       this.activeMission.timeLeft = fight.hold.seconds;
+       const banner = fight.startBanner;
+       if (banner) this.sendMissionLine(banner);
+@@ -5945,6 +5966,7 @@ export class KtaGameEngine {
+       this.activeMission.objective = fight.objective;
+       this.activeMission.progress = 0;
+       this.activeMission.total = 1;
++      this.activeMission.counterLabel = fight.counterLabel ?? COUNTER.place;
+       this.activeMission.timeLeft = fight.timeLimit ?? 0;
+       const banner = fight.startBanner;
+       if (banner) this.sendMissionLine(banner);
+@@ -5970,6 +5992,7 @@ export class KtaGameEngine {
+     this.activeMission.objective = fight.objective;
+     this.activeMission.progress = 0;
+     this.activeMission.total = fight.hostiles.count;
++    this.activeMission.counterLabel = fight.counterLabel ?? COUNTER.gang;
+     this.activeMission.timeLeft = fight.timeLimit ?? 0;
+     const banner = fight.startBanner;
+     if (banner) this.sendMissionLine(banner);
+@@ -5995,6 +6018,8 @@ export class KtaGameEngine {
+     const witnesses = fight.witnesses ?? [];
+     const points = [...checkpoints, ...(fight.reach ? [fight.reach] : [])];
+     this.activeMission.total = points.length + witnesses.length;
++    this.activeMission.counterLabel =
++      fight.counterLabel ?? (witnesses.length && !points.length ? COUNTER.place : COUNTER.places);
+ 
+     if (points.length) this.spawnMissionCheckpoints(points, 0x0ea5e9);
+ 
+@@ -6252,6 +6277,7 @@ export class KtaGameEngine {
+       objective: MISSION_09.objective.steal,
+       progress: 0,
+       total: 1,
++      counterLabel: COUNTER.file,
+       timeLeft: 0,
+       rewardCash: 1600,
+     };
+@@ -6339,6 +6365,11 @@ export class KtaGameEngine {
+     if (this.activeMission) {
+       this.activeMission.objective = MISSION_09.objective.escape;
+       this.activeMission.timeLeft = Math.ceil(this.stealthClock);
++      // The file is in his hand; what is left is the door. The counter says so
++      // instead of sitting at 1/1 over a mission that is not finished.
++      this.activeMission.progress = 0;
++      this.activeMission.total = 1;
++      this.activeMission.counterLabel = COUNTER.exit;
+     }
+     this.clearMission09Car();
+     this.spawnMission09Car();
+@@ -6516,6 +6547,7 @@ export class KtaGameEngine {
+           objective: { en: `Drive to ${partnerName}'s Corniche Café`, ar: `روح عند ${partnerName} في كافيه الكورنيش` },
+           progress: 0,
+           total: 1,
++          counterLabel: COUNTER.place,
+           timeLeft: 90,
+           rewardCash: 900,
+         };
+@@ -6551,6 +6583,7 @@ export class KtaGameEngine {
+           objective: { en: 'Defeat the 5 rival gang ambushers!', ar: 'خلّص على الـ 5 بلطجية اللي محاصرين الكافيه!' },
+           progress: 0,
+           total: 5,
++          counterLabel: COUNTER.gang,
+           timeLeft: 95,
+           rewardCash: 1400,
+         };
+@@ -6665,6 +6698,7 @@ export class KtaGameEngine {
+         // One objective, not one per line: the counter is what the player does,
+         // never how many lines the scene has.
+         total: 1,
++        counterLabel: COUNTER.file,
+         timeLeft: 0,
+         rewardCash: 1600,
+       };
+@@ -6706,6 +6740,7 @@ export class KtaGameEngine {
+         },
+         progress: 0,
+         total: 6,
++        counterLabel: COUNTER.gang,
+         timeLeft: 110,
+         rewardCash: 1850,
+       };
+@@ -6736,6 +6771,7 @@ export class KtaGameEngine {
+         objective: { en: 'Reach all 3 golden checkpoints', ar: 'عدي على الـ 3 نقاط الذهبية قبل الوقت ما يخلص' },
+         progress: 0,
+         total: 3,
++        counterLabel: COUNTER.points,
+         timeLeft: 80,
+         rewardCash: 850,
+       };
+@@ -6762,6 +6798,7 @@ export class KtaGameEngine {
+         objective: { en: 'Take out 5 armed gang troublemakers', ar: 'خلّص على 5 من العصابة المسلحة' },
+         progress: 0,
+         total: 5,
++        counterLabel: COUNTER.gang,
+         timeLeft: 85,
+         rewardCash: 1100,
+       };
+@@ -6779,6 +6816,7 @@ export class KtaGameEngine {
+         objective: { en: 'Land 2 vehicle ramp jumps', ar: 'نط بمركبة مرتين من على الرامب' },
+         progress: 0,
+         total: 2,
++        counterLabel: COUNTER.jumps,
+         timeLeft: 85,
+         rewardCash: 950,
+       };
+@@ -6813,6 +6851,41 @@ export class KtaGameEngine {
+     this.missionTargets = [];
+   }
+ 
++  /**
++   * The mission the game wants him to do next, and how far it is.
++   *
++   * One answer for the three places that need it: the arrow the HUD turns, the
++   * marker the map highlights, and the note the phone gets when a mission ends.
++   * A finished ring is never "next" - replaying is a choice he can make, not
++   * the thing the game is asking for.
++   */
++  private nextMissionSpot(): { spot: MissionSpot; distance: number } | null {
++    if (!this.city) return null;
++    const px = this.getPlayerPosX();
++    const pz = this.getPlayerPosZ();
++    const distanceTo = (m: MissionSpot) => Math.hypot(m.x - px, m.z - pz);
++
++    // The story first: the twelve are a chain, and "what do I do next" after a
++    // mission is the next link in it - not whichever side job happens to be
++    // nearer. A player following the campaign is never sent to a stunt show.
++    for (const id of CAMPAIGN_MISSION_IDS) {
++      if (!missionIsUnlocked(id, this.completedMissionIds)) continue;
++      if (this.completedMissionIds.includes(id)) continue;
++      const spot = this.city.missionSpots.find((m) => m.id === id);
++      if (spot) return { spot, distance: distanceTo(spot) };
++    }
++
++    // No story link left: the nearest ring he has not played.
++    let best: { spot: MissionSpot; distance: number } | null = null;
++    for (const m of this.city.missionSpots) {
++      if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
++      if (this.completedMissionIds.includes(m.id)) continue;
++      const distance = distanceTo(m);
++      if (!best || distance < best.distance) best = { spot: m, distance };
++    }
++    return best;
++  }
++
+   private completeMission() {
+     if (!this.activeMission) return;
+     this.activeCampaign = null;
+@@ -6827,6 +6900,7 @@ export class KtaGameEngine {
+     const wasStory = Boolean(this.activeMission.isStory);
+     const wasCoop = Boolean(this.activeMission.isCoop);
+     const missionId = this.activeMission.id;
++    const missionTitle = this.activeMission.title;
+     const reward = Math.round(this.activeMission.rewardCash * this.character.stats.cashBonus);
+     // A mission pays once. Replaying one is allowed - the player may want the
+     // scene again - but it does not pay the reward a second time.
+@@ -6892,6 +6966,29 @@ export class KtaGameEngine {
+       );
+     }
+ 
++    // What to do next, on the phone: the one place a mission speaks now. It is
++    // unread on purpose, so the phone's own badge is what tells him something
++    // arrived - and nothing about it is drawn over the play area.
++    const nextUp = this.nextMissionSpot();
++    const finishedTitle = this.language === 'ar' ? missionTitle.ar : missionTitle.en;
++    if (nextUp) {
++      const metres = Math.round(nextUp.distance);
++      deliverPlanNote({
++        text: {
++          ar: `خلصت «${finishedTitle}». الجاية: «${nextUp.spot.title.ar}» · على بعد ${metres} م`,
++          en: `Done with “${finishedTitle}”. Next: “${nextUp.spot.title.en}”, ${metres} m away`,
++        },
++        where: { x: nextUp.spot.x, z: nextUp.spot.z },
++      });
++    } else if (this.campaignComplete) {
++      deliverPlanNote({
++        text: {
++          ar: `خلصت «${finishedTitle}». مفيش مهمة جاية: الحملة كلها خلصت.`,
++          en: `Done with “${finishedTitle}”. Nothing after it: the campaign is finished.`,
++        },
++      });
++    }
++
+     this.activeMission = null;
+     this.clearMissionMarkers();
+     // The campaign's last line has just been said, or one of its twelve is done.
+@@ -10094,17 +10191,22 @@ export class KtaGameEngine {
+       // finished ring is used only when there is nothing new at all.
+       let best: { m: MissionSpot; d: number } | null = null;
+       let bestDone: { m: MissionSpot; d: number } | null = null;
+-      for (const m of this.city.missionSpots) {
+-        if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
+-        const d = Math.hypot(m.x - px, m.z - pz);
+-        const finished = this.completedMissionIds.includes(m.id);
+-        const target = finished ? bestDone : best;
+-        if (!target || d < target.d) {
+-          if (finished) bestDone = { m, d };
+-          else best = { m, d };
++      const nextUp = this.nextMissionSpot();
++      if (nextUp) {
++        best = { m: nextUp.spot, d: nextUp.distance };
++      } else {
++        for (const m of this.city.missionSpots) {
++          if (!missionIsUnlocked(m.id, this.completedMissionIds)) continue;
++          const d = Math.hypot(m.x - px, m.z - pz);
++          const finished = this.completedMissionIds.includes(m.id);
++          const target = finished ? bestDone : best;
++          if (!target || d < target.d) {
++            if (finished) bestDone = { m, d };
++            else best = { m, d };
++          }
+         }
++        best = best ?? bestDone;
+       }
+-      best = best ?? bestDone;
+       if (best) {
+         let bearing = Math.atan2(best.m.x - px, best.m.z - pz) - (this.cameraOrbitYaw + Math.PI);
+         while (bearing > Math.PI) bearing -= Math.PI * 2;
+@@ -10113,6 +10215,8 @@ export class KtaGameEngine {
+           title: this.language === 'ar' ? best.m.title.ar : best.m.title.en,
+           distance: best.d,
+           bearing,
++          x: best.m.x,
++          z: best.m.z,
+         };
+       }
+     }
+@@ -10228,6 +10332,10 @@ export class KtaGameEngine {
+       this.city.missionSpots.forEach((m) =>
+         blips.push({ x: m.x, z: m.z, type: m.isStory ? 'story' : m.isCoop ? 'coop' : 'mission' }),
+       );
++      // The next one is marked on top of the rest: on a map with every ring on
++      // it, the ring the game is asking for is the only one that has to be
++      // findable at a glance.
++      if (nextSpot) blips.push({ x: nextSpot.x, z: nextSpot.z, type: 'next' });
+     } else if (this.missionTargets[this.missionCheckpointsDone]) {
+       const t = this.missionTargets[this.missionCheckpointsDone];
+       blips.push({ x: t.x, z: t.z, type: 'target' });
+diff --git a/src/phone/messages.ts b/src/phone/messages.ts
+index 540dd88..fdc2ee1 100644
+--- a/src/phone/messages.ts
++++ b/src/phone/messages.ts
+@@ -79,6 +79,13 @@ export interface PhoneState {
+   open: boolean;
+   screen: PhoneScreen;
+   threadId: string | null;
++  /**
++   * The phone came up on its own because a scene started. When the scene ends
++   * it goes away again: a phone left standing over the play area after the
++   * conversation is over is the clutter Kareem asked to stop, and closing it by
++   * hand every mission is not his job.
++   */
++  openedForScene: boolean;
+   /** Bumped on every change so React can tell one snapshot from the next. */
+   rev: number;
+ }
+@@ -105,6 +112,7 @@ let state: PhoneState = {
+   open: false,
+   screen: 'home',
+   threadId: null,
++  openedForScene: false,
+   rev: 0,
+ };
+ 
+@@ -152,6 +160,46 @@ export function ordersThreadId(missionId: string): string {
+   return `orders:${missionId}`;
+ }
+ 
++/**
++ * The thread the game's own "go here next" notes land in.
++ *
++ * One thread for the whole run, not one per mission: the note is a direction,
++ * and the last direction is the one that matters. It is unread when it arrives,
++ * so the phone's badge is what says there is something to read, and nothing
++ * about it is ever drawn over the play area.
++ */
++export function planThreadId(): string {
++  return 'plan';
++}
++
++const PLAN: LocalizedText = { ar: 'الخطة', en: 'The plan' };
++
++/** Where to go next, on the phone, after a mission ends. */
++export function deliverPlanNote(input: { text: LocalizedText; where?: { x: number; z: number } }): void {
++  const threadId = planThreadId();
++  ensureThread({
++    id: threadId,
++    title: PLAN,
++    subtitle: { ar: 'آخر مهمة خلصتها واللي بعدها', en: 'The last mission and the next one' },
++    color: '#22d3ee',
++  });
++  // The same note twice is one note: a reload that replays a completion must
++  // not fill the thread with copies of the same sentence.
++  const already = state.messages.some((m) => m.threadId === threadId && m.text.ar === input.text.ar);
++  if (already) return;
++  pushMessage({
++    id: messageId(),
++    threadId,
++    kind: 'in',
++    senderId: 'mission',
++    name: PLAN,
++    color: '#22d3ee',
++    text: input.text,
++    at: Date.now(),
++    read: false,
++  });
++}
++
+ export function sceneThreadId(scriptId: string, missionId?: string): string {
+   return missionId ? missionThreadId(missionId) : `scene:${scriptId}`;
+ }
+@@ -253,8 +301,10 @@ export function deliverMissionOrder(input: {
+     color: '#f59e0b',
+     text: input.text,
+     at: Date.now(),
+-    // Read on arrival: an order is a reference, not a notification.
+-    read: true,
++    // Unread on arrival, so the phone's badge tells him an order came in. It
++    // never opens the phone and it never draws anything on the play screen:
++    // the badge is the whole notification.
++    read: false,
+     // The same order for the same mission is one message, even when the
+     // mission is replayed after a reload.
+     lineKey: `order:${input.missionId}:${input.text.ar}`,
+@@ -291,8 +341,9 @@ export function startScene(input: {
+     },
+   });
+   // A scene plays over a paused world: the phone is the only thing to look at,
+-  // so it comes up on its own the way a call would.
+-  openPhoneThread(threadId);
++  // so it comes up on its own the way a call would - and goes away again when
++  // the scene does.
++  openPhoneThread(threadId, true);
+   return threadId;
+ }
+ 
+@@ -314,6 +365,12 @@ export function sceneAuto(auto: boolean): void {
+ 
+ export function endScene(): void {
+   if (!state.scene) return;
++  // The scene is over: the phone it brought up leaves with it, unless he is
++  // reading something in it that he opened himself.
++  if (state.openedForScene) {
++    commit({ scene: null, open: false, openedForScene: false });
++    return;
++  }
+   commit({ scene: null });
+ }
+ 
+@@ -336,20 +393,21 @@ export function openPhone(): void {
+     openPhoneThread(waiting.threadId);
+     return;
+   }
+-  commit({ open: true, screen: 'home', threadId: null });
++  commit({ open: true, screen: 'home', threadId: null, openedForScene: false });
+ }
+ 
+-export function openPhoneThread(threadId: string): void {
+-  commit({ open: true, screen: 'thread', threadId });
++/** `byScene` marks the phone as the scene's, so it closes when the scene does. */
++export function openPhoneThread(threadId: string, byScene = false): void {
++  commit({ open: true, screen: 'thread', threadId, openedForScene: byScene });
+   markThreadRead(threadId);
+ }
+ 
+ export function showPhoneHome(): void {
+-  commit({ screen: 'home', threadId: null });
++  commit({ screen: 'home', threadId: null, openedForScene: false });
+ }
+ 
+ export function showPhoneList(): void {
+-  commit({ screen: 'list', threadId: null });
++  commit({ screen: 'list', threadId: null, openedForScene: false });
+ }
+ 
+ export function closePhone(): void {
+@@ -357,7 +415,7 @@ export function closePhone(): void {
+   // A scene waiting for an answer is the one thing the phone cannot be shut
+   // on: the world is held still behind it, and the answers are on this screen.
+   if (state.scene && state.scene.choices.length > 0) return;
+-  commit({ open: false });
++  commit({ open: false, openedForScene: false });
+ }
+ 
+ /** True while the running scene is waiting for Kimo to pick an answer. */
+@@ -435,6 +493,7 @@ export function restorePhone(snapshot?: PhoneSnapshot | null): void {
+     open: false,
+     screen: 'home',
+     threadId: null,
++    openedForScene: false,
+     rev: state.rev + 1,
+   };
+   listeners.forEach((listener) => listener());
+@@ -443,6 +502,15 @@ export function restorePhone(snapshot?: PhoneSnapshot | null): void {
+ /** The phone a run starts with: nothing has arrived yet. */
+ export function resetPhone(): void {
+   controls = null;
+-  state = { threads: [], messages: [], scene: null, open: false, screen: 'home', threadId: null, rev: state.rev + 1 };
++  state = {
++    threads: [],
++    messages: [],
++    scene: null,
++    open: false,
++    screen: 'home',
++    threadId: null,
++    openedForScene: false,
++    rev: state.rev + 1,
++  };
+   listeners.forEach((listener) => listener());
+ }
+diff --git a/src/types/game.ts b/src/types/game.ts
+index a5ba050..8a6558c 100644
+--- a/src/types/game.ts
++++ b/src/types/game.ts
+@@ -72,6 +72,16 @@ export interface MissionInfo {
+   objective: { en: string; ar: string };
+   progress: number;
+   total: number;
++  /**
++   * What the counter at the top of the screen calls the thing it counts:
++   * «ملف» for the one file mission 9 wants, «العصابة» for a crew to take down.
++   *
++   * The objective is a sentence and a sentence does not fit over the play area;
++   * this is the two words of it that do. Absent means the mission counts
++   * something with no name worth printing, and the counter shows the numbers
++   * alone rather than inventing a word for them.
++   */
++  counterLabel?: { en: string; ar: string };
+   timeLeft: number;
+   rewardCash: number;
+   isStory?: boolean;
+@@ -114,7 +124,15 @@ export interface MinimapBlip {
+     | 'shop'
+     | 'policeStation'
+     | 'hospital'
+-    | 'heli';
++    | 'heli'
++    /**
++     * The mission the game wants him to do next, while nothing is running.
++     *
++     * Its own type, not just another mission dot: on a map with a dozen rings
++     * on it, the one the game is asking for has to be the one he can find
++     * without reading every label.
++     */
++    | 'next';
+ }
+ 
+ export interface DialogueSubtitle {
+@@ -184,7 +202,7 @@ export interface HudSnapshot {
+    * ring on the road is invisible from the spawn point - a 2.5 m decal at 17 m
+    * lands in the top strip of a phone screen - so the HUD says where it is.
+    */
+-  nextSpot: { title: string; distance: number; bearing: number } | null;
++  nextSpot: { title: string; distance: number; bearing: number; x: number; z: number } | null;
+   aimTargetName: string | null;
+   aimTargetScreen: { x: number; y: number } | null;
+   /**
