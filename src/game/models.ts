@@ -2484,6 +2484,16 @@ export function createEnterableInteriorBuilding(cfg: {
   vendorOffsetX?: number;
   /** Where the counter stands across the room, in interior-local x. */
   counterX?: number;
+  /**
+   * The counter top's stone. Every room's counter used to be painted in the
+   * room's accent with a little emissive, which is why the café's came out hot
+   * pink and the grill's bright orange: a bar lit like a sign, across the middle
+   * of the room. Dark honed stone is the default now - the accent stays on the
+   * awning and the fascia where it belongs - and a room can name its own.
+   */
+  counterTopColor?: number;
+  /** How polished that stone is. Default 0.35, honed rather than glossy. */
+  counterTopRoughness?: number;
   logoSlot?: BrandAssetSlot;
   interiorPosterSlot?: BrandAssetSlot;
   pool?: ModelAssetPool;
@@ -2822,14 +2832,26 @@ export function createEnterableInteriorBuilding(cfg: {
     g.add(counterKick);
     // The counter is the last red thing a ward corridor sees through its far
     // doorway; it takes the trim colour with the rest of the fit-out.
+    // A bullnose: the top overhangs the body by 7 cm a side and its edge is a
+    // separate thin band, so it reads as a worktop rather than a painted lid.
+    const counterTopMat = cfg.trimColor !== undefined
+      ? new THREE.MeshStandardMaterial({ color: cfg.trimColor, roughness: 0.55 })
+      : new THREE.MeshStandardMaterial({
+        color: cfg.counterTopColor ?? 0x4a4a48,
+        roughness: cfg.counterTopRoughness ?? 0.35,
+        metalness: 0.06,
+      });
     const counterTop = new THREE.Mesh(
-      new THREE.BoxGeometry(counterW + 0.14, 0.1, counterD + 0.14),
-      cfg.trimColor !== undefined
-        ? new THREE.MeshStandardMaterial({ color: cfg.trimColor, roughness: 0.55 })
-        : accentMat,
+      new THREE.BoxGeometry(counterW + 0.14, 0.06, counterD + 0.14),
+      counterTopMat,
     );
-    counterTop.position.set(counterX, 1.24, counterZ);
-    g.add(counter, counterTop);
+    const counterNose = new THREE.Mesh(
+      new THREE.BoxGeometry(counterW + 0.14, 0.04, counterD + 0.16),
+      counterTopMat,
+    );
+    counterNose.position.set(counterX, 1.18, counterZ);
+    counterTop.position.set(counterX, 1.22, counterZ);
+    g.add(counter, counterNose, counterTop);
     pushLocalCollider(counterX, counterZ, counterW, counterD, 1.3);
 
     if (cfg.kind === 'hospital') {
@@ -2845,8 +2867,8 @@ export function createEnterableInteriorBuilding(cfg: {
         const cxLocal = counterX + side * (gateGap / 2 + segW / 2);
         const seg = new THREE.Mesh(new THREE.BoxGeometry(segW, 1.08, counterD), counterBodyMat);
         seg.position.set(cxLocal, 0.66, counterZ);
-        const segTop = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.14, 0.1, counterD + 0.14), accentMat);
-        segTop.position.set(cxLocal, 1.24, counterZ);
+        const segTop = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.14, 0.06, counterD + 0.14), counterTopMat);
+        segTop.position.set(cxLocal, 1.22, counterZ);
         g.add(seg, segTop);
         pushLocalCollider(cxLocal, counterZ, segW, counterD, 1.3);
       });
