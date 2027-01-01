@@ -1,0 +1,281 @@
+diff --git a/src/data/campaignMission.ts b/src/data/campaignMission.ts
+index 3cb2322..9291f87 100644
+--- a/src/data/campaignMission.ts
++++ b/src/data/campaignMission.ts
+@@ -12,6 +12,15 @@ export interface CampaignMission {
+   /** Mission id, the same string the city spot and engine.startMission use. */
+   id: string;
+   title: { en: string; ar: string };
++  /**
++   * Where the scene happens, shown above the title in the dialogue box.
++   *
++   * It lives here, on the mission, and not in the dialogue code, because the
++   * mission document already says where every mission takes place and that is
++   * the only place it can be kept true. A mission without one simply has no
++   * place line: the box falls back to the title alone.
++   */
++  place?: { en: string; ar: string };
+   objective: { en: string; ar: string };
+   /** Cash paid by completeMission(). 0 is a real value, not a missing one. */
+   rewardCash: number;
+diff --git a/src/data/mission01LeftOfTheCafe.ts b/src/data/mission01LeftOfTheCafe.ts
+index 968c9c7..e56f360 100644
+--- a/src/data/mission01LeftOfTheCafe.ts
++++ b/src/data/mission01LeftOfTheCafe.ts
+@@ -48,6 +48,7 @@ export const MISSION_01_CAFE: ScriptLine[] = [
+ export const MISSION_01: CampaignMission = {
+   id: 'left-of-the-cafe',
+   title: { en: 'What’s Left of the Café', ar: 'اللي فضل من الكافيه' },
++  place: { en: 'Aseela Cafe · the last block on the Corniche · night', ar: 'كافيه أصيلة · آخر بلوك في الكورنيش · بالليل' },
+   objective: {
+     en: 'Get in and take the phone from the cashier’s drawer',
+     ar: 'ادخل خد الموبايل من درج الكاشير',
+diff --git a/src/data/mission02PrintWorksCameras.ts b/src/data/mission02PrintWorksCameras.ts
+index 4971d0e..e113ce3 100644
+--- a/src/data/mission02PrintWorksCameras.ts
++++ b/src/data/mission02PrintWorksCameras.ts
+@@ -86,6 +86,7 @@ export const MISSION_02_DOOR: ScriptLine[] = [
+ export const MISSION_02: CampaignMission = {
+   id: 'print-works-cameras',
+   title: { en: 'The Print Works Cameras', ar: 'كاميرات المطبعة' },
++  place: { en: 'The alley behind the print works · downtown · night', ar: 'ورا مطبعة وسط البلد · بالليل' },
+   objective: {
+     en: 'Get onto the print works line and pull the camera feed',
+     ar: 'ادخل على خط المطبعة واسحب الكاميرات',
+diff --git a/src/data/mission03ExpressDelivery.ts b/src/data/mission03ExpressDelivery.ts
+index 81308a8..8dd3902 100644
+--- a/src/data/mission03ExpressDelivery.ts
++++ b/src/data/mission03ExpressDelivery.ts
+@@ -84,6 +84,7 @@ export const MISSION_03_ROUTE = {
+ export const MISSION_03: CampaignMission = {
+   id: 'fast-delivery',
+   title: { en: 'Express Delivery', ar: 'توصيلة على السريع' },
++  place: { en: 'The Corniche · night', ar: 'الكورنيش · بالليل' },
+   objective: {
+     en: 'Take the drive from Abqarino on the Corniche',
+     ar: 'خد الهارد من عبقرينو على الكورنيش',
+diff --git a/src/data/mission04WhoHeardWhat.ts b/src/data/mission04WhoHeardWhat.ts
+index 084188c..c198e78 100644
+--- a/src/data/mission04WhoHeardWhat.ts
++++ b/src/data/mission04WhoHeardWhat.ts
+@@ -75,6 +75,7 @@ export const MISSION_04_WITNESSES = [
+ export const MISSION_04: CampaignMission = {
+   id: 'who-heard-what',
+   title: { en: 'Who Heard What', ar: 'مين سمع إيه' },
++  place: { en: 'The residential alley · night', ar: 'مدخل الحارة السكنية · بالليل' },
+   objective: {
+     en: 'Ask the four people who were awake: the bawab, the woman on the ground floor, the man at the coffee shop, the one at the end of the alley.',
+     ar: 'اسأل الأربعة اللي كانوا صاحيين: البواب، والست اللي في الدور الأرضي، والراجل اللي على القهوة، واللي في آخر الحارة.',
+diff --git a/src/data/mission05ClearTheNeighbourhood.ts b/src/data/mission05ClearTheNeighbourhood.ts
+index 1da759d..791b5ec 100644
+--- a/src/data/mission05ClearTheNeighbourhood.ts
++++ b/src/data/mission05ClearTheNeighbourhood.ts
+@@ -99,6 +99,7 @@ export const MISSION_05_GROCER: ScriptLine[] = [
+ export const MISSION_05: CampaignMission = {
+   id: 'neighbourhood-clear',
+   title: { en: 'Clearing the Neighbourhood', ar: 'تطهير الحارة' },
++  place: { en: 'The grocery street · the neighbourhood · night', ar: 'شارع البقالة · الحارة · بالليل' },
+   objective: {
+     en: 'Stand and listen: the street, then the alley, then the grocer.',
+     ar: 'اقف اتفرج: الشارع، وبعدها الزقاق، وبعدها البقال.',
+diff --git a/src/data/mission06PrintWorksDoor.ts b/src/data/mission06PrintWorksDoor.ts
+index efb806b..7760a5b 100644
+--- a/src/data/mission06PrintWorksDoor.ts
++++ b/src/data/mission06PrintWorksDoor.ts
+@@ -159,6 +159,7 @@ export const MISSION_06_AFTER: ScriptLine[] = [
+ export const MISSION_06: CampaignMission = {
+   id: 'print-works-door',
+   title: { en: 'The Print Works Door', ar: 'باب المطبعة' },
++  place: { en: 'The print works door · downtown · night', ar: 'باب المطبعة · وسط البلد · بالليل' },
+   objective: {
+     en: 'Stand and listen: the door, then the storeroom, then the room under the roof.',
+     ar: 'اقف اتفرج: الباب، وبعدها المخزن، وبعدها الأوضة اللي تحت السطح.',
+diff --git a/src/data/mission07BigBilal.ts b/src/data/mission07BigBilal.ts
+index 71eb5e3..afa2fe9 100644
+--- a/src/data/mission07BigBilal.ts
++++ b/src/data/mission07BigBilal.ts
+@@ -124,6 +124,7 @@ export const MISSION_07_AFTER: ScriptLine[] = [
+ export const MISSION_07: CampaignMission = {
+   id: 'big-bilal',
+   title: { en: 'Big Bilal', ar: 'بلال الكبير' },
++  place: { en: 'The print works roof · after dark', ar: 'سطح المطبعة · بعد المغرب' },
+   objective: {
+     en: 'Climb to the print works roof. He is up there.',
+     ar: 'اطلع سطح المطبعة. هو فوق.',
+diff --git a/src/data/mission08TheirMoney.ts b/src/data/mission08TheirMoney.ts
+index 2e8487f..acbe69d 100644
+--- a/src/data/mission08TheirMoney.ts
++++ b/src/data/mission08TheirMoney.ts
+@@ -149,6 +149,7 @@ export const MISSION_08_STATION: ScriptLine[] = [
+ export const MISSION_08: CampaignMission = {
+   id: 'their-money',
+   title: { en: 'Their Money', ar: 'الفلوس اللي مش بتاعتهم' },
++  place: { en: 'Downtown · opposite the bank · after dark', ar: 'وسط البلد · قصاد البنك · بعد المغرب' },
+   objective: {
+     en: 'The bag outside the bank in Downtown. Take it and run.',
+     ar: 'الشنطة قصاد البنك في وسط البلد. خدها واجري.',
+diff --git a/src/data/mission10TowerKeeper.ts b/src/data/mission10TowerKeeper.ts
+index be9d992..7264770 100644
+--- a/src/data/mission10TowerKeeper.ts
++++ b/src/data/mission10TowerKeeper.ts
+@@ -99,6 +99,7 @@ export const MISSION_10_BREACH: ScriptLine[] = [
+ export const MISSION_10: CampaignMission = {
+   id: 'tower-keeper',
+   title: { en: 'The Tower Keeper', ar: 'اللي بيحمي البرج' },
++  place: { en: 'Palm Island · the bridge and the tower gate', ar: 'جزيرة النخيل · كوبري البرج والبوابة' },
+   objective: {
+     en: 'Stand and listen: the bridge, then the gate, then the courtyard.',
+     ar: 'اقف اتفرج: الكوبري، وبعدها البوابة، وبعدها الحوش.',
+diff --git a/src/data/mission11HajSelim.ts b/src/data/mission11HajSelim.ts
+index 134147c..f2b40c3 100644
+--- a/src/data/mission11HajSelim.ts
++++ b/src/data/mission11HajSelim.ts
+@@ -100,6 +100,7 @@ export const MISSION_11_AFTER_HELI: ScriptLine[] = [
+ export const MISSION_11: CampaignMission = {
+   id: 'haj-selim',
+   title: { en: 'Haj Abdel Ghaffar El-Barai', ar: 'الحاج عبد الغفور البرعي' },
++  place: { en: 'The Palm Tower · entrance, lift, top floor · before dawn', ar: 'برج النخيل · المدخل والمصعد وآخر دور · قبل الفجر' },
+   objective: {
+     en: 'Stand and listen: the entrance, the service lift, then the top floor.',
+     ar: 'اقف اتفرج: المدخل، وبعده المصعد، وبعده آخر دور.',
+diff --git a/src/data/mission12SecondPulse.ts b/src/data/mission12SecondPulse.ts
+index 30d6cd7..0ff9bd4 100644
+--- a/src/data/mission12SecondPulse.ts
++++ b/src/data/mission12SecondPulse.ts
+@@ -217,6 +217,7 @@ export const MISSION_12_STAGING = {
+ export const MISSION_12: CampaignMission = {
+   id: 'second-pulse',
+   title: { en: 'The Second Pulse', ar: 'النبضة التانية' },
++  place: { en: 'The City Hospital · before dawn', ar: 'مستشفى المدينة · قبل الفجر' },
+   objective: {
+     en: 'Stand and listen: the reception, then the room, then the way out.',
+     ar: 'اقف اتفرج: الاستقبال، وبعدها الأوضة، وبعدها الخروج.',
+diff --git a/src/data/preludeCafe.ts b/src/data/preludeCafe.ts
+index 40a3178..cabf165 100644
+--- a/src/data/preludeCafe.ts
++++ b/src/data/preludeCafe.ts
+@@ -59,6 +59,7 @@ export const PRELUDE_CAFE_LINES: ScriptLine[] = [
+ export const PRELUDE_CAFE: CampaignMission = {
+   id: 'prelude-cafe',
+   title: { en: 'Before the Café Closes', ar: 'قبل ما الكافيه يقفل' },
++  place: { en: 'Aseela Cafe · the Corniche · night', ar: 'كافيه أصيلة · الكورنيش · بالليل' },
+   objective: {
+     en: 'Sit with Aseela before the café closes',
+     ar: 'اقعد مع أصيلة قبل ما الكافيه يقفل',
+diff --git a/src/dialogue/dev/check.ts b/src/dialogue/dev/check.ts
+index 00e2be4..e31c9f7 100644
+--- a/src/dialogue/dev/check.ts
++++ b/src/dialogue/dev/check.ts
+@@ -4,7 +4,20 @@
+  * ends of every branch reach an ending with the flags intact.
+  */
+ 
+-import { DIALOGUE_SCRIPTS, resolveMissionGameplay } from '../missions';
++import {
++  DIALOGUE_SCRIPTS,
++  dialogueForMission,
++  registerDialogueScript,
++  resolveMissionGameplay,
++  scriptFromLines,
++} from '../missions';
++import { PRELUDE_CAFE } from '../../data/preludeCafe';
++import { MISSION_01 } from '../../data/mission01LeftOfTheCafe';
++import { MISSION_02 } from '../../data/mission02PrintWorksCameras';
++import { MISSION_03 } from '../../data/mission03ExpressDelivery';
++import { MISSION_04 } from '../../data/mission04WhoHeardWhat';
++import { MISSION_05 } from '../../data/mission05ClearTheNeighbourhood';
++import { MISSION_06 } from '../../data/mission06PrintWorksDoor';
+ import { DialogueRunner } from '../runner';
+ import { validateAll } from '../validate';
+ import { MISSION_10 } from '../../data/mission10TowerKeeper';
+@@ -15,6 +28,62 @@ import { MISSION_08 } from '../../data/mission08TheirMoney';
+ 
+ declare const process: { exit(code?: number): never };
+ 
++/**
++ * The scenes the game builds for itself.
++ *
++ * A campaign mission with lines and no hand-written script is played through a
++ * scene `scriptFromLines` makes at run time. Until this block existed, those
++ * scenes were the only dialogue in the game this check never looked at: a line
++ * naming a speaker the voice cast does not have, or a mission whose two
++ * characters get different lines, went out unexamined. They are built here the
++ * way the engine builds them and put in the same registry, so they are held to
++ * the same rules as the five written ones.
++ *
++ * Each mission is built once per character, because 02 and 06 write different
++ * lines for Kimo and Abqarino. Where both characters get the same scene it is
++ * registered once. The id carries the character (`…-scene@kimo`) so the two
++ * variants do not overwrite each other in this registry; at run time the id is
++ * the plain `…-scene`, since only one of them ever plays in a run.
++ */
++const CAMPAIGN_SCENES = [
++  PRELUDE_CAFE,
++  MISSION_01,
++  MISSION_02,
++  MISSION_03,
++  MISSION_04,
++  MISSION_05,
++  MISSION_06,
++  MISSION_07,
++  MISSION_08,
++  MISSION_10,
++  MISSION_11,
++  MISSION_12,
++] as const;
++
++const generated: Array<{ id: string; missionId: string; place: string; lines: number }> = [];
++const seenBodies = new Set<string>();
++
++for (const mission of CAMPAIGN_SCENES) {
++  // A hand-written scene is already in the registry and wins at run time.
++  if (dialogueForMission(mission.id)) continue;
++  for (const characterId of ['kimo', 'abqarino'] as const) {
++    const lines = mission.lines({ characterId });
++    const scene = scriptFromLines(mission.id, mission, lines);
++    if (!scene) continue;
++    const body = JSON.stringify(scene.nodes);
++    const id = `${scene.id}@${characterId}`;
++    if (seenBodies.has(body)) continue;
++    seenBodies.add(body);
++    registerDialogueScript({ ...scene, id });
++    generated.push({
++      id,
++      missionId: mission.id,
++      place: mission.place ? mission.place.ar : '(no place)',
++      lines: lines.length,
++    });
++  }
++}
++
+ const { issues, stats } = validateAll();
+ 
+ console.log('Dialogue scripts');
+@@ -25,6 +94,13 @@ for (const stat of stats) {
+   );
+ }
+ 
++console.log('\nScenes built at run time (one per character the mission writes for)');
++for (const entry of generated) {
++  console.log(
++    `  ${entry.missionId.padEnd(22)} ${String(entry.lines).padStart(3)} lines  ${entry.place}  [${entry.id}]`,
++  );
++}
++
+ const errors = issues.filter((issue) => issue.level === 'error');
+ const warnings = issues.filter((issue) => issue.level === 'warning');
+ 
+diff --git a/src/dialogue/missions.ts b/src/dialogue/missions.ts
+index 82db934..6f203a4 100644
+--- a/src/dialogue/missions.ts
++++ b/src/dialogue/missions.ts
+@@ -87,6 +87,9 @@ export function scriptFromLines(
+     id: `${missionId}-scene`,
+     missionId,
+     title: mission?.title ?? { ar: missionId, en: missionId },
++    // The place comes off the mission, so a scene built here says where it is
++    // playing exactly as a hand-written one does.
++    place: mission?.place,
+     nodes: lines.map((line) => ({
+       who: line.speaker as SpeakerId,
+       ar: line.text,
