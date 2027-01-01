@@ -1,0 +1,69 @@
+name: apply-apk116
+
+# One-shot: assembles the 1.1.6 APK from the parts on this branch, applies the
+# install-page and version edits, and pushes the lot to main as one commit.
+
+on:
+  push:
+    branches: [apk16]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Keep the parts, then move to current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/apkparts
+          cp apkchunk_a0 /tmp/apkparts/part0
+          cp "apk116 (2).part1" /tmp/apkparts/part1
+          cp "apk116 (3).part2" /tmp/apkparts/part2
+          cp apk116.part3 /tmp/apkparts/part3
+          cp apk116.part4 /tmp/apkparts/part4
+          cp "apkfinal (2).patch" /tmp/apkfinal.patch
+          ls -l /tmp/apkparts
+          git fetch origin main
+          echo "main is at $(git rev-parse origin/main)"
+          git checkout -B build origin/main
+
+      - name: Apply the edits
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply --check --verbose /tmp/apkfinal.patch
+          git apply /tmp/apkfinal.patch
+
+      - name: Assemble the APK and check it
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p public/apk
+          cat /tmp/apkparts/part0 /tmp/apkparts/part1 /tmp/apkparts/part2 /tmp/apkparts/part3 /tmp/apkparts/part4 > public/apk/kta-1.1.6.apk
+          SIZE=$(stat -c %s public/apk/kta-1.1.6.apk)
+          SHA=$(sha256sum public/apk/kta-1.1.6.apk | cut -d' ' -f1)
+          echo "assembled: ${SIZE} bytes, sha256 ${SHA}"
+          if [ "${SIZE}" != "44409538" ]; then echo "WRONG SIZE" >&2; exit 1; fi
+          if [ "${SHA}" != "866c41c819a9a404251045f0656d59f8ba4736f2ededa1f30b543448122132b5" ]; then echo "WRONG SHA" >&2; exit 1; fi
+          cp public/apk/kta-1.1.6.apk public/apk/kta.apk
+          sha256sum public/apk/kta.apk
+
+      - name: Commit the result to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "KTA publish"
+          git config user.email "publish@users.noreply.github.com"
+          git add -A
+          git status --porcelain | head -20
+          git commit -m "KTA 1.1.6: the app carries the city and the voices inside it"
+          git log --oneline -2
+          git push origin HEAD:main
