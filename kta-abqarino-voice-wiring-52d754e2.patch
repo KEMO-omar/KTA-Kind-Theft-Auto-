@@ -1,0 +1,394 @@
+diff --git a/src/data/mission10TowerKeeper.ts b/src/data/mission10TowerKeeper.ts
+index be9d992..5f787ad 100644
+--- a/src/data/mission10TowerKeeper.ts
++++ b/src/data/mission10TowerKeeper.ts
+@@ -9,9 +9,10 @@ import { pointOf } from '../game/landmarks';
+  * gate scene is not repeated here: it lives in voiceLines.ts with the other
+  * recorded scenes and is reused as it is.
+  *
+- * Every line below is text only (Kimo and Abqarino are never recorded), so the
+- * scene holds each one for a readable moment. The gate scene carries the
+- * Counsellor's own takes, mostashar L01-L10.
++ * Abqarino carries the takes the archive recorded for this mission, L132 to
++ * L156, matched by exact text in abqarino-take-map.csv. The gate scene carries
++ * the Counsellor's own takes, mostashar L01-L10. Kimo's lines are still text
++ * only, so the scene holds each one for a readable moment.
+  */
+ 
+ /**
+@@ -20,19 +21,19 @@ import { pointOf } from '../game/landmarks';
+  * camera: الكاميرا من فوق الكوبري على البوابة، وبعدين على الدرونات وهي بتلف.
+  */
+ export const MISSION_10_BRIDGE: ScriptLine[] = [
+-  abq('أربع درونات. واحدة منهم بتبص على الكوبري.'),
++  abq('أربع درونات. واحدة منهم بتبص على الكوبري.', 132),
+   kimo('والبوابة؟'),
+-  abq('ستة حرس، وواحد في الكشك بيشرب شاي.'),
++  abq('ستة حرس، وواحد في الكشك بيشرب شاي.', 133),
+   kimo('الدرونات دي بتضرب؟'),
+-  abq('بتبص. الضرب في الكشك.'),
++  abq('بتبص. الضرب في الكشك.', 134),
+   kimo('يعني أول ما أدخل، هي شافتني.'),
+-  abq('أول ما تتحرك على الكوبري، هي شافتك.'),
++  abq('أول ما تتحرك على الكوبري، هي شافتك.', 135),
+   kimo('طب أدخل منين؟'),
+-  abq('من المية. في سلم ورا البوابة.'),
++  abq('من المية. في سلم ورا البوابة.', 136),
+   kimo('والحرس؟'),
+-  abq('الحرس بيتأجر بالوردية، والوردية بتتغير قبل الفجر.'),
++  abq('الحرس بيتأجر بالوردية، والوردية بتتغير قبل الفجر.', 137),
+   kimo('يعني إحنا مستنيين؟'),
+-  abq('مستنيين عشر دقايق. مش أكتر.'),
++  abq('مستنيين عشر دقايق. مش أكتر.', 138),
+ ];
+ 
+ /**
+@@ -41,19 +42,19 @@ export const MISSION_10_BRIDGE: ScriptLine[] = [
+  * camera: الكاميرا على البوابة وهي بتفتح، وبعدين من فوق على الدرونات وهي بتلف.
+  */
+ export const MISSION_10_AFTER_GATE: ScriptLine[] = [
+-  abq('البوابة فتحت. إنت جوّه.'),
++  abq('البوابة فتحت. إنت جوّه.', 139),
+   kimo('والدرونات شافت؟'),
+-  abq('واحدة لفت عليك. اقف مكانك.'),
++  abq('واحدة لفت عليك. اقف مكانك.', 140),
+   kimo('واقف.'),
+-  abq('عدّت. التانية جاية على نفس الخط.'),
++  abq('عدّت. التانية جاية على نفس الخط.', 141),
+   kimo('يعني لو مشيت معاها؟'),
+-  abq('بتمشي وراها. أربع درونات على دايرة، وفي نص الدايرة مش شايفين.'),
++  abq('بتمشي وراها. أربع درونات على دايرة، وفي نص الدايرة مش شايفين.', 142),
+   kimo('والحرس؟'),
+-  abq('ستة. واحد في الكشك، وخمسة على الحيطة.'),
++  abq('ستة. واحد في الكشك، وخمسة على الحيطة.', 143),
+   kimo('شافوني؟'),
+-  abq('اللي في الكشك بيشرب. الخمسة باصصين على الباب.'),
++  abq('اللي في الكشك بيشرب. الخمسة باصصين على الباب.', 144),
+   kimo('يعني أنا في ضهرهم.'),
+-  abq('إنت في ضهرهم. امشي على الحيطة ومتطلعش على الباب.'),
++  abq('إنت في ضهرهم. امشي على الحيطة ومتطلعش على الباب.', 145),
+ ];
+ 
+ /**
+@@ -62,27 +63,27 @@ export const MISSION_10_AFTER_GATE: ScriptLine[] = [
+  * camera: الكاميرا من فوق على الحوش كله، وبعدين على كيمو وهو بيمشي على الحيطة.
+  */
+ export const MISSION_10_BREACH: ScriptLine[] = [
+-  abq('الكشك ده مش هيضرب. هو بس اللي بيقول إنه شافك.'),
++  abq('الكشك ده مش هيضرب. هو بس اللي بيقول إنه شافك.', 146),
+   kimo('يعني أسيبه.'),
+-  abq('سيبه، بس متعديش قصاده. عدّي من وراه.'),
++  abq('سيبه، بس متعديش قصاده. عدّي من وراه.', 147),
+   kimo('والتلاتة؟'),
+-  abq('دول اللي بيمنعوك. واحد فيهم بيفتح باب البرج من جوّه.'),
++  abq('دول اللي بيمنعوك. واحد فيهم بيفتح باب البرج من جوّه.', 148),
+   kimo('هو الأول.'),
+-  abq('هو الأول. والتاني بيتكلم في الراديو. أول ما يتكلم، الخمسة كلهم بيسمعوا.'),
++  abq('هو الأول. والتاني بيتكلم في الراديو. أول ما يتكلم، الخمسة كلهم بيسمعوا.', 149),
+   kimo('واللي بيفتح الباب؟'),
+-  abq('بيفتحه من جوّه. لو ضربت، الباب هيفضل مقفول.'),
++  abq('بيفتحه من جوّه. لو ضربت، الباب هيفضل مقفول.', 150),
+   kimo('يبقى أدخل معاه.'),
+-  abq('تدخل معاه، وأنا هقفل الدرونات.'),
++  abq('تدخل معاه، وأنا هقفل الدرونات.', 151),
+   kimo('بتقفلها إزاي؟'),
+-  abq('كلهم على نفس الشبكة. الكشك هو اللي بيوجّهها.'),
++  abq('كلهم على نفس الشبكة. الكشك هو اللي بيوجّهها.', 152),
+   kimo('أروح للكشك.'),
+-  abq('الكشك بيشوف كل حاجة. لو دخلته، هيشوفك.'),
++  abq('الكشك بيشوف كل حاجة. لو دخلته، هيشوفك.', 153),
+   kimo('طب؟'),
+-  abq('أنا هدخل على الجهاز من بره. إنت خليك على الباب.'),
++  abq('أنا هدخل على الجهاز من بره. إنت خليك على الباب.', 154),
+   kimo('والوقت؟'),
+-  abq('أربع دقايق.'),
++  abq('أربع دقايق.', 155),
+   kimo('الباب فتح.'),
+-  abq('الدرونات وقفت. اطلع قبل ما حد يلاحظ.'),
++  abq('الدرونات وقفت. اطلع قبل ما حد يلاحظ.', 156),
+ ];
+ 
+ 
+diff --git a/src/data/mission11HajSelim.ts b/src/data/mission11HajSelim.ts
+index 134147c..49ab641 100644
+--- a/src/data/mission11HajSelim.ts
++++ b/src/data/mission11HajSelim.ts
+@@ -14,7 +14,8 @@ import { pointOf } from '../game/landmarks';
+  * Abdel Ghaffar's are L01-L07, both in voiceLines.ts; the lobby, lift and post-helicopter
+  * beats carry their numbers explicitly at each call, the Counsellor from L20 and
+  * Abdel Ghaffar from L08, so a line inserted here can never shift the audio under the
+- * words. Kimo and Abqarino are text only by design.
++ * words. Abqarino carries L157 to L172, matched by exact text in
++ * abqarino-take-map.csv. Kimo is text only.
+  */
+ 
+ /**
+@@ -23,19 +24,19 @@ import { pointOf } from '../game/landmarks';
+  * camera: الكاميرا على السلم، وبعدين على السقف وهو بيهتز.
+  */
+ export const MISSION_11_LOBBY: ScriptLine[] = [
+-  abq('خمس دقايق.'),
++  abq('خمس دقايق.', 157),
+   kimo('وآخر دور؟'),
+-  abq('سبعتاشر دور، والسلم مقفول من تحت.'),
++  abq('سبعتاشر دور، والسلم مقفول من تحت.', 158),
+   kimo('يعني مفيش سلم.'),
+-  abq('فيه مصعد خدمة بيفتح على الستاشر.'),
++  abq('فيه مصعد خدمة بيفتح على الستاشر.', 159),
+   kimo('والدور اللي بعده؟'),
+-  abq('سلم واحد، عليه راجل واحد.'),
++  abq('سلم واحد، عليه راجل واحد.', 160),
+   kimo('والمستشار؟'),
+-  abq('فوق معاه. بقاله ساعة.'),
++  abq('فوق معاه. بقاله ساعة.', 161),
+   kimo('والهليكوبتر؟'),
+-  abq('بتلف. لسه مش نازلة.'),
++  abq('بتلف. لسه مش نازلة.', 162),
+   kimo('خمس دقايق.'),
+-  abq('أربع، من أول ما المصعد يفتح.'),
++  abq('أربع، من أول ما المصعد يفتح.', 163),
+ ];
+ 
+ /**
+@@ -44,23 +45,23 @@ export const MISSION_11_LOBBY: ScriptLine[] = [
+  * camera: الكاميرا من جوّه المصعد على الباب وهو بيتفتح، وبعدين من تحت على الراجل واقف على البسطة.
+  */
+ export const MISSION_11_ELEVATOR: ScriptLine[] = [
+-  abq('الستاشر. الباب اللي قصادك سلم، وبعده دور واحد.'),
++  abq('الستاشر. الباب اللي قصادك سلم، وبعده دور واحد.', 164),
+   kimo('والراجل؟'),
+-  abq('على البسطة، والراديو بتاعه على الدرجة اللي تحته.'),
++  abq('على البسطة، والراديو بتاعه على الدرجة اللي تحته.', 165),
+   kimo('يعني مش سامع.'),
+-  abq('بيسمع. بس بيسمع الراديو.'),
++  abq('بيسمع. بس بيسمع الراديو.', 166),
+   kimo('بيستنى إيه؟'),
+-  abq('بيستنى المصعد. لو ناديته، هيجي.'),
++  abq('بيستنى المصعد. لو ناديته، هيجي.', 167),
+   kimo('وأنا واقف في المصعد.'),
+-  abq('إنت واقف في نص المصعد، والنور مش بيوصلك.'),
++  abq('إنت واقف في نص المصعد، والنور مش بيوصلك.', 168),
+   kimo('والوقت؟'),
+-  abq('تلات دقايق.'),
++  abq('تلات دقايق.', 169),
+   kimo('طالع.'),
+-  abq('سيب باب المصعد مفتوح.'),
++  abq('سيب باب المصعد مفتوح.', 170),
+   kimo('ليه؟'),
+-  abq('عشان لو حد بص، يشوف مصعد فاضي ومش يشوف سلم.'),
++  abq('عشان لو حد بص، يشوف مصعد فاضي ومش يشوف سلم.', 171),
+   kimo('ولو اتقفل؟'),
+-  abq('الباب اللي فوق بيتقفل من جوّه. لو اتقفل، أنا مش هعرف أفتحه من هنا.'),
++  abq('الباب اللي فوق بيتقفل من جوّه. لو اتقفل، أنا مش هعرف أفتحه من هنا.', 172),
+ ];
+ 
+ /**
+diff --git a/src/data/mission12SecondPulse.ts b/src/data/mission12SecondPulse.ts
+index 15695d4..8f8b0ed 100644
+--- a/src/data/mission12SecondPulse.ts
++++ b/src/data/mission12SecondPulse.ts
+@@ -15,9 +15,13 @@ import { pointOf } from '../game/landmarks';
+  * difference the game already draws between routes, and it is called out in the
+  * notes for review.
+  *
+- * Aseela speaks here for the first time in the campaign, and she has no
+- * recorded takes, so her lines are text only. The room itself has no bed, no
+- * monitor and no lying-down pose yet; see the missing-assets note.
++ * Abqarino carries the takes the archive recorded for this mission, L173 to
++ * L206, matched by exact text in abqarino-take-map.csv. Two of his lines are
++ * single words the archive recorded twice - «لأ.» as L189 and L198, «ساكت.» as
++ * L192 and L201 - so those four calls carry their number explicitly, by scene,
++ * rather than by text. Aseela speaks here for the first time in the campaign and
++ * her lines are text only. The room itself has no bed, no monitor and no
++ * lying-down pose yet; see the missing-assets note.
+  */
+ 
+ /**
+@@ -26,19 +30,19 @@ import { pointOf } from '../game/landmarks';
+  * camera: الكاميرا على السلم، وبعدين على إيد كيمو وهي ماسكة الدرابزين.
+  */
+ export const MISSION_12_KIMO_RECEPTION: ScriptLine[] = [
+-  abq('الدور التالت. أوضة 12.'),
++  abq('الدور التالت. أوضة 12.', 173),
+   kimo('هي في العناية.'),
+-  abq('نقلوها امبارح.'),
++  abq('نقلوها امبارح.', 174),
+   kimo('ومحدش قالي.'),
+-  abq('إنت كنت مشغول.'),
++  abq('إنت كنت مشغول.', 175),
+   kimo('أنا جاي أودعها.'),
+-  abq('الوقت مش معانا. العربية تحت.'),
++  abq('الوقت مش معانا. العربية تحت.', 176),
+   kimo('أنا داخل.'),
+-  abq('أنا معاك لحد الباب.'),
++  abq('أنا معاك لحد الباب.', 177),
+   kimo('لو الأوضة فاضية؟'),
+-  abq('الأوضة مش فاضية.'),
++  abq('الأوضة مش فاضية.', 178),
+   kimo('عرفت منين؟'),
+-  abq('اطلع. الوقت بيعدي.'),
++  abq('اطلع. الوقت بيعدي.', 179),
+ ];
+ 
+ /**
+@@ -55,19 +59,19 @@ export const MISSION_12_ROOM: ScriptLine[] = [
+   aseela('قالوا إيه؟'),
+   kimo('مش مهم.'),
+   aseela('وإنت بتبص على المونيتور كده ليه؟'),
+-  abq('أنا؟'),
++  abq('أنا؟', 186),
+   aseela('إنت. من أول ما دخلت.'),
+-  abq('أنا مبصيتش.'),
++  abq('أنا مبصيتش.', 187),
+   aseela('بصيت، وأنا شفته.'),
+   kimo('هو كان عارف.'),
+   aseela('عارف إيه؟'),
+   kimo('إنك عايشة.'),
+   aseela('وعرفت من إمتى؟'),
+-  abq('من أول ليلة.'),
++  abq('من أول ليلة.', 188),
+   aseela('وقلتله؟'),
+-  abq('لأ.'),
++  abq('لأ.', 189),
+   aseela('ليه؟'),
+-  abq('لأنه كان هيتورّ.'),
++  abq('لأنه كان هيتورّ.', 190),
+   kimo('وأنا كنت هتورّ؟'),
+   aseela('إنت كنت هتورّ.'),
+   aseela('وأنا كنت هقوم لوحدي.'),
+@@ -80,19 +84,19 @@ export const MISSION_12_ROOM: ScriptLine[] = [
+  */
+ export const MISSION_12_KIMO_EXIT: ScriptLine[] = [
+   kimo('إنت عارف من أول ليلة.'),
+-  abq('عارف.'),
++  abq('عارف.', 191),
+   kimo('وإنت ساكت.'),
+-  abq('ساكت.'),
++  abq('ساكت.', 192),
+   kimo('ليه؟'),
+-  abq('عشان متتهورش.'),
++  abq('عشان متتهورش.', 193),
+   kimo('وأنا كنت هتهور.'),
+-  abq('كنت هتودعها.'),
++  abq('كنت هتودعها.', 194),
+   kimo('أنا كنت جاي أودعها.'),
+-  abq('وأنا كنت جاي أوصلك قبل ما توصل.'),
++  abq('وأنا كنت جاي أوصلك قبل ما توصل.', 195),
+   kimo('هات المفتاح.'),
+-  abq('إنت هتسوق؟'),
++  abq('إنت هتسوق؟', 196),
+   kimo('أنا هتسوق.'),
+-  abq('الوقت مش معانا.'),
++  abq('الوقت مش معانا.', 197),
+   kimo('أنا عارف.'),
+   // PLACEHOLDER (missing prop/anim): كيمو بيفتح باب العربية، وعبقرينو بيركب جنبه.
+ ];
+@@ -111,17 +115,17 @@ export const MISSION_12_KIMO_LAST_LINE: ScriptLine[] = [
+  */
+ export const MISSION_12_ABQARINO_GATE: ScriptLine[] = [
+   kimo('أنا عند البوابة.'),
+-  abq('اتأخرت.'),
++  abq('اتأخرت.', 180),
+   kimo('الطريق كان مقفول من ناحية الكوبري.'),
+-  abq('وأنا قاعد هنا من ساعة.'),
++  abq('وأنا قاعد هنا من ساعة.', 181),
+   kimo('أنا داخل أشوفها.'),
+-  abq('مش هتقدر. الوقت اللي فاضل مش كفاية.'),
++  abq('مش هتقدر. الوقت اللي فاضل مش كفاية.', 182),
+   kimo('يبقى أمشي دلوقتي.'),
+-  abq('الدور التالت. أنا طالع معاك.'),
++  abq('الدور التالت. أنا طالع معاك.', 183),
+   kimo('إنت مالك واقف هنا من ساعة؟'),
+-  abq('مستني.'),
++  abq('مستني.', 184),
+   kimo('مستني إيه؟'),
+-  abq('مستني أوصلك. اطلع.'),
++  abq('مستني أوصلك. اطلع.', 185),
+ ];
+ 
+ /**
+@@ -131,30 +135,30 @@ export const MISSION_12_ABQARINO_GATE: ScriptLine[] = [
+  */
+ export const MISSION_12_ABQARINO_EXIT: ScriptLine[] = [
+   kimo('بتدور؟'),
+-  abq('لأ.'),
++  abq('لأ.', 198),
+   kimo('والوقت؟'),
+-  abq('خلص.'),
++  abq('خلص.', 199),
+   kimo('إحداشر مهمة.'),
+-  abq('إحداشر.'),
++  abq('إحداشر.', 200),
+   kimo('وإنت ساكت.'),
+-  abq('ساكت.'),
++  abq('ساكت.', 201),
+   kimo('عشاني؟'),
+-  abq('عشان توصل.'),
++  abq('عشان توصل.', 202),
+   kimo('وأنا وصلت.'),
+-  abq('وصلت.'),
++  abq('وصلت.', 203),
+   // PLACEHOLDER (missing prop/anim): عبقرينو بيفتح الكبوت، وكيمو واقف جنبه.
+   kimo('محتاج حاجة؟'),
+-  abq('محتاج نص دقيقة.'),
++  abq('محتاج نص دقيقة.', 204),
+   kimo('عندك نص دقيقة.'),
+   // PLACEHOLDER (missing prop/anim): عبقرينو بيقفل الكبوت، والعربية بتدور.
+-  abq('اركب.'),
++  abq('اركب.', 205),
+ ];
+ 
+ /**
+  * مهمة 12 · آخر سطر
+  */
+ export const MISSION_12_ABQARINO_LAST_LINE: ScriptLine[] = [
+-  abq('وأنا كنت هخسرك إنت كمان.'),
++  abq('وأنا كنت هخسرك إنت كمان.', 206),
+ ];
+ 
+ 
+diff --git a/src/data/voiceLines.ts b/src/data/voiceLines.ts
+index 87a96be..6ddde81 100644
+--- a/src/data/voiceLines.ts
++++ b/src/data/voiceLines.ts
+@@ -4,9 +4,9 @@ import type { VoiceCharacterId } from '../game/voices';
+  * The recorded scenes, line by line.
+  *
+  * Text comes from Kimo's own script. A line with `voice` is one of his takes and
+- * its length drives the scene; a line without one (Kimo, Abqarino) is text only
+- * and is held for a readable moment. Recorded takes are never attached to Kimo
+- * or Abqarino.
++ * its length drives the scene; a line without one is text only and is held for a
++ * readable moment. Both Kimo and Abqarino have recorded takes, so a line that
++ * carries words the archive recorded must ask for its take.
+  */
+ 
+ export type ScriptSpeaker = 'kimo' | 'abqarino' | 'aseela' | 'grocer' | VoiceCharacterId;
+@@ -18,7 +18,11 @@ export interface ScriptLine {
+ }
+ 
+ const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
+-const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
++const abq = (text: string, line?: number): ScriptLine => ({
++  speaker: 'abqarino',
++  text,
++  ...(line === undefined ? {} : { voice: { character: 'abqarino' as const, line } }),
++});
+ const said = (character: VoiceCharacterId, line: number, text: string): ScriptLine => ({
+   speaker: character,
+   text,
+@@ -55,11 +59,11 @@ export const asilaSaid = (line: number, text: string): ScriptLine => ({
+ 
+ /** Mission 9, first half: the officer's office at the police HQ, at night. */
+ export const MISSION_9_OFFICE: ScriptLine[] = [
+-  abq('الدورية رجعت تلف. عندك دقيقتين.'),
++  abq('الدورية رجعت تلف. عندك دقيقتين.', 129),
+   kimo('الملف في إيدي.'),
+-  abq('والإنذار اللي في السقف؟'),
++  abq('والإنذار اللي في السقف؟', 130),
+   kimo('بيعد. مش بيرن.'),
+-  abq('لسه. الفرق ثانية.'),
++  abq('لسه. الفرق ثانية.', 131),
+   said('tamer', 1, 'إنت اللي فتحت الدرج؟'),
+   kimo('أنا.'),
+   said('tamer', 2, 'الدرج ده مش بتاعي.'),
