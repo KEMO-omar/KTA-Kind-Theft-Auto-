@@ -9080,9 +9080,14 @@ export class KtaGameEngine {
       const spot = this.pavementNear(px, pz);
       if (!spot) return fallback;
       fallback = spot;
-      const p = new THREE.Vector3(spot.x, 1.5, spot.z).project(this.camera);
-      const inFrame = Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1;
-      if (!inFrame) return spot;
+      // Strictly behind the camera, not merely out of the frustum. He turns his
+      // head while driving, and a person dropped at the edge of the frame is a
+      // person he can turn into. Six metres of margin keeps them out of a glance.
+      const forward = new THREE.Vector3();
+      this.camera.getWorldDirection(forward);
+      const behind =
+        (spot.x - this.camera.position.x) * forward.x + (spot.z - this.camera.position.z) * forward.z;
+      if (behind < -6) return spot;
     }
     return fallback;
   }
@@ -9258,12 +9263,19 @@ export class KtaGameEngine {
       // Crossing is not modelled, so they keep to their own side.
       const kerb = this.nearestRoad(nx, nz);
       if (kerb.gap < 6.4) {
+        // Step back to the pavement instead of being put there. A body moved seven
+        // metres in one frame reads as a bug; the same body crossing those metres at
+        // 2.4 m/s reads as someone getting out of the road.
         const side = (kerb.alongX ? ped.z : ped.x) >= kerb.road ? 1 : -1;
+        const target = kerb.road + side * 7.6;
+        const back = 2.4 * dt;
         if (kerb.alongX) {
-          ped.z = kerb.road + side * 7.6;
+          const toPavement = target - ped.z;
+          ped.z += Math.sign(toPavement) * Math.min(Math.abs(toPavement), back);
           ped.yaw = Math.sin(ped.yaw) >= 0 ? Math.PI / 2 : -Math.PI / 2;
         } else {
-          ped.x = kerb.road + side * 7.6;
+          const toPavement = target - ped.x;
+          ped.x += Math.sign(toPavement) * Math.min(Math.abs(toPavement), back);
           ped.yaw = Math.cos(ped.yaw) >= 0 ? 0 : Math.PI;
         }
         nx = ped.x + Math.sin(ped.yaw) * moveSpeed * dt;
