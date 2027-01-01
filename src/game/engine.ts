@@ -1528,7 +1528,11 @@ export class KtaGameEngine {
             group: printWorks.group,
             wallColliders: [],
             bounds: { minX: -135.4, maxX: -114.6, minZ: -38.4, maxZ: -17.6 },
-            ceilingY: 4.0,
+            // Two floors: the hall's ceiling is at 3.93 and the mezzanine deck
+            // at 4.3, so the record carries the shell's height and the floor,
+            // and the camera clamp rides up with the player.
+            ceilingY: 8.4,
+            floorY: 0.5,
             interactPoint: { x: -125, z: -26 },
             doorSpot: { x: -125, z: -17.3 },
             options: [],
@@ -10382,7 +10386,12 @@ export class KtaGameEngine {
       // hangs a suspended ceiling at 3.05 m inside a 5.6 m shell, so the old
       // 4.05 m limit put the camera above the slab looking at its back.
       const roomCeiling = this.currentInterior.ceilingY ?? 4.6;
-      desiredY = THREE.MathUtils.clamp(desiredY, 1.3, Math.min(4.05, roomCeiling - 0.45));
+      // The clamp rides up with the floor the player is standing on. A room
+      // with a mezzanine has two ceilings, and a fixed clamp held the camera
+      // under the deck whenever he was on top of it. For every interior whose
+      // floor is at ground level this is zero and nothing moves.
+      const deckRise = Math.max(0, py - (this.currentInterior.floorY ?? 0) - 0.4);
+      desiredY = THREE.MathUtils.clamp(desiredY, 1.3 + deckRise, Math.min(4.05, roomCeiling - 0.45) + deckRise);
     }
     // Camera collision. If a building sits between the player's head and where
     // the camera wants to be, bring the camera in to just short of it, so it

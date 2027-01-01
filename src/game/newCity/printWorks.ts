@@ -673,6 +673,234 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   addWall(topCX, topCZ - topRoomD / 2, topRoomW, 0.4, topH, mezzY);
   addWall(topCX - 1.6, topCZ + topRoomD / 2, topRoomW - 3.2, 0.4, topH, mezzY);
 
+  // --- the mezzanine floor itself -----------------------------------------
+  // The upper floor is where the works keeps its paper and does its trimming.
+  // Nothing up here gets a collider: a collider in this city is a column from
+  // the ground up, so furniture up here would block the hall underneath it.
+  const upperDeck = mezzY;
+  const deckLampMat = new THREE.MeshStandardMaterial({ color: 0xffe9b8, emissive: 0xffd489, emissiveIntensity: 1.2, roughness: 0.4 });
+  const stockMat = new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 0.95 });
+  // Paper storage down the east half. A ream is not a white box: it is a stack
+  // of sheets with a visible edge, two straps round it, and every ream off the
+  // same pallet is a slightly different tone because they are different runs.
+  const reamTones = [0xefe9da, 0xe6dfcd, 0xf3eee2, 0xded6c2, 0xeae3d1, 0xf1ebdd];
+  const strapMat = new THREE.MeshStandardMaterial({ color: 0x3a3227, roughness: 0.85 });
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xc9c0aa, roughness: 0.95 });
+  let reamIndex = 0;
+  const ream = (sx: number, sy: number, sz: number, w: number, d: number, tone: number, lean = 0) => {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 0.34, d), new THREE.MeshStandardMaterial({ color: tone, roughness: 0.95 }));
+    body.position.set(sx, sy, sz);
+    if (lean) body.rotation.z = lean;
+    group.add(body);
+    // The sheet edges: a thin band of a different tone at the top and bottom.
+    for (const dy of [0.175, -0.175]) {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(w * 1.005, 0.022, d * 1.005), edgeMat);
+      edge.position.set(sx + (lean ? -dy * lean * 1.6 : 0), sy + dy, sz);
+      if (lean) edge.rotation.z = lean;
+      group.add(edge);
+    }
+    // Two straps, one across the short side and one along it.
+    for (const ox of [-w * 0.28, w * 0.28]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.35, d * 1.01), strapMat);
+      strap.position.set(sx + ox, sy, sz);
+      if (lean) strap.rotation.z = lean;
+      group.add(strap);
+    }
+    const strap2 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, 0.35, 0.05), strapMat);
+    strap2.position.set(sx, sy, sz + d * 0.3);
+    if (lean) strap2.rotation.z = lean;
+    group.add(strap2);
+  };
+  for (let r = 0; r < 3; r += 1) {
+    for (let k = 0; k < 2; k += 1) {
+      const sx = cx + 2.2 + k * 2.0;
+      const sz = cz - 6.6 + r * 2.1;
+      const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 1.25), trimMat);
+      pallet.position.set(sx, upperDeck + 0.08, sz);
+      group.add(pallet);
+      // Slats, so the pallet reads as timber and not as a plinth.
+      for (let sl = 0; sl < 3; sl += 1) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.04, 0.22), trimMat);
+        slat.position.set(sx, upperDeck + 0.17, sz - 0.45 + sl * 0.45);
+        group.add(slat);
+      }
+      // One pallet is opened: two reams and a fan of loose sheets on top.
+      const layers = r === 1 && k === 0 ? 2 : 3;
+      for (let h = 0; h < layers; h += 1) {
+        const lean = r === 2 && k === 1 && h === 2 ? 0.09 : 0;
+        ream(sx, upperDeck + 0.34 + h * 0.36, sz, 1.35, 1.1, reamTones[reamIndex % reamTones.length], lean);
+        reamIndex += 1;
+      }
+      if (r === 1 && k === 0) {
+        for (let ls = 0; ls < 5; ls += 1) {
+          const loose = new THREE.Mesh(new THREE.BoxGeometry(1.28 - ls * 0.02, 0.012, 1.02), new THREE.MeshStandardMaterial({ color: reamTones[(ls + 2) % reamTones.length], roughness: 0.95 }));
+          loose.position.set(sx + ls * 0.03, upperDeck + 1.05 + ls * 0.016, sz - ls * 0.02);
+          loose.rotation.y = ls * 0.035;
+          group.add(loose);
+        }
+      }
+    }
+  }
+  // A stack leaning on the wall, the way a stack that is being unloaded sits.
+  for (let h = 0; h < 3; h += 1) {
+    ream(cx + 6.4, upperDeck + 0.22 + h * 0.36, cz + 1.6, 1.3, 1.05, reamTones[(h + 3) % reamTones.length], 0.13);
+  }
+  // Stock shelving against the east wall, loaded.
+  for (let sh = 0; sh < 3; sh += 1) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 5.0), steelMat);
+    shelf.position.set(cx + 9.6, upperDeck + 0.7 + sh * 0.7, cz - 1.0);
+    group.add(shelf);
+    for (let b = 0; b < 6; b += 1) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.6), stockMat);
+      box.position.set(cx + 9.6, upperDeck + 0.95 + sh * 0.7, cz - 3.2 + b * 0.85);
+      group.add(box);
+    }
+  }
+  for (const sz of [-3.4, 1.4]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.2, 0.1), steelMat);
+    post.position.set(cx + 9.6, upperDeck + 1.1, cz + sz);
+    group.add(post);
+  }
+  // The trimming table near the rail, with a job sheet on it and a knife.
+  const tableX = cx - 0.6;
+  const tableZ = mezzZ + 3.4;
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 1.1), trimMat);
+  tableTop.position.set(tableX, upperDeck + 0.92, tableZ);
+  group.add(tableTop);
+  for (const dx of [-1.15, 1.15]) {
+    for (const dz of [-0.4, 0.4]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), steelMat);
+      leg.position.set(tableX + dx, upperDeck + 0.45, tableZ + dz);
+      group.add(leg);
+    }
+  }
+  const sheetOnTable = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.82), new THREE.MeshStandardMaterial({ color: 0xf6f2e4, roughness: 0.9 }));
+  sheetOnTable.rotation.x = -Math.PI / 2;
+  sheetOnTable.position.set(tableX - 0.7, upperDeck + 0.965, tableZ);
+  group.add(sheetOnTable);
+  const knife = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.06), steelMat);
+  knife.position.set(tableX + 0.5, upperDeck + 0.98, tableZ + 0.1);
+  group.add(knife);
+  const offcut = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.4), stockMat);
+  offcut.position.set(tableX + 0.9, upperDeck + 1.12, tableZ - 0.2);
+  group.add(offcut);
+  // A hand truck by the stair gap.
+  const truckX = cx - 6.4;
+  const truckZ = mezzZ + 4.2;
+  const truckBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.5, 0.5), steelMat);
+  truckBack.position.set(truckX, upperDeck + 0.8, truckZ);
+  truckBack.rotation.z = 0.12;
+  group.add(truckBack);
+  const truckBase = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.5), steelMat);
+  truckBase.position.set(truckX + 0.32, upperDeck + 0.08, truckZ);
+  group.add(truckBase);
+  for (const wz of [-0.18, 0.18]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10), trimMat);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(truckX + 0.3, upperDeck + 0.12, truckZ + wz);
+    group.add(wheel);
+  }
+  // Light at head height on the deck, not one lamp in the middle of the roof.
+  for (const [lx2, lz2] of [[cx + 3.0, cz - 4.5], [cx + 3.0, cz + 1.5], [cx - 5.0, cz + 1.0]]) {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 8), steelMat);
+    stem.position.set(lx2, upperDeck + 3.4, lz2);
+    group.add(stem);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.28, 14, 1, true), steelMat);
+    shade.position.set(lx2, upperDeck + 3.05, lz2);
+    shade.rotation.x = Math.PI;
+    group.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), deckLampMat);
+    bulb.position.set(lx2, upperDeck + 2.96, lz2);
+    group.add(bulb);
+    const dl = new THREE.PointLight(0xffe0b0, 27, 10, 1.9);
+    dl.position.set(lx2, upperDeck + 2.9, lz2);
+    group.add(dl);
+  }
+  // A ceiling over the deck. The roof's underside was the dark surface up here
+  // the same way it was in the hall, and a floor with a black sky over it does
+  // not read as a floor.
+  addSlab(cx, mezzZ, inner - 0.5, mezzD - 0.5, roofY - 0.4, 0.12, soffitMat);
+  for (let i = 0; i < 5; i += 1) {
+    const cb = new THREE.Mesh(new THREE.BoxGeometry(inner - 0.6, 0.14, 0.16), soffitMat);
+    cb.position.set(cx, roofY - 0.4 - 0.13, mezzZ - mezzD / 2 + 1.4 + i * 2.6);
+    group.add(cb);
+  }
+  // The deck's own plate, on the wall it faces from the stair.
+  const deckPlate = makeCanvasTexture(512, 128, (g, w, h) => {
+    g.fillStyle = '#1d2836';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2ecdc';
+    g.font = 'bold 56px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('مخزن الورق', w / 2, h / 2);
+  });
+  // It goes on the east face of the top room, which is the wall the deck looks
+  // at from the stair and the one in frame from the pallets.
+  const deckPlateMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), new THREE.MeshBasicMaterial({ map: deckPlate }));
+  deckPlateMesh.position.set(topCX + topRoomW / 2 + 0.21, upperDeck + 2.35, topCZ + 1.2);
+  deckPlateMesh.rotation.y = Math.PI / 2;
+  group.add(deckPlateMesh);
+
+  // The deck's walls: skirting, the stock board, the switch by the doorway, and
+  // a frame round the doorway itself so it reads as a way through and not a gap.
+  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x6a6355, roughness: 0.9 });
+  const skirt = (x: number, z: number, w: number, d: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), skirtMat);
+    m.position.set(x, upperDeck + 0.07, z);
+    group.add(m);
+  };
+  skirt(cx, cz - inner / 2 + 0.22, inner - 0.5, 0.06);
+  skirt(cx + inner / 2 - 0.22, cz, 0.06, mezzD - 0.5);
+  skirt(cx - inner / 2 + 0.22, mezzZ + 1.5, 0.06, mezzD - 3.0);
+  // Scuffs where the pallets get dragged in, low on the north wall.
+  const scuffMat = new THREE.MeshStandardMaterial({ color: 0x4b453b, roughness: 0.95, transparent: true, opacity: 0.35 });
+  for (let i = 0; i < 7; i += 1) {
+    const scuff = new THREE.Mesh(new THREE.PlaneGeometry(0.7 + (i % 3) * 0.4, 0.16), scuffMat);
+    scuff.position.set(cx + 0.4 + i * 1.35, upperDeck + 0.32, cz - inner / 2 + 0.26);
+    group.add(scuff);
+  }
+  // The stock board: what is up here and how much of it.
+  const boardPanel = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.25, 0.07), trimMat);
+  boardPanel.position.set(cx + 2.6, upperDeck + 1.95, cz - inner / 2 + 0.24);
+  group.add(boardPanel);
+  const boardFace = new THREE.Mesh(new THREE.BoxGeometry(2.14, 1.1, 0.03), new THREE.MeshStandardMaterial({ color: 0x1d2836, roughness: 0.9 }));
+  boardFace.position.set(cx + 2.6, upperDeck + 1.95, cz - inner / 2 + 0.29);
+  group.add(boardFace);
+  for (let i = 0; i < 6; i += 1) {
+    const row = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.1), new THREE.MeshStandardMaterial({ color: i % 2 ? 0xd8d2c2 : 0xeee8d8, roughness: 0.9 }));
+    row.position.set(cx + 2.6, upperDeck + 2.32 - i * 0.16, cz - inner / 2 + 0.31);
+    group.add(row);
+  }
+  const boardTitle = makeCanvasTexture(512, 96, (g, w, h) => {
+    g.fillStyle = '#1d2836';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2ecdc';
+    g.font = 'bold 44px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('جرد المخزن', w / 2, h / 2);
+  });
+  const boardTitleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.28), new THREE.MeshBasicMaterial({ map: boardTitle }));
+  boardTitleMesh.position.set(cx + 2.6, upperDeck + 2.62, cz - inner / 2 + 0.31);
+  group.add(boardTitleMesh);
+  // The light switch beside the top room's doorway.
+  const switchPlate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.03), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 }));
+  switchPlate.position.set(topCX + 2.1, upperDeck + 1.25, topCZ + topRoomD / 2 + 0.22);
+  group.add(switchPlate);
+  const switchNub = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.02), new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.6 }));
+  switchNub.position.set(topCX + 2.1, upperDeck + 1.25, topCZ + topRoomD / 2 + 0.24);
+  group.add(switchNub);
+  // A frame round the doorway, so it is a door and not a missing wall.
+  for (const sx of [-1, 1]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.3, 0.16), trimMat);
+    jamb.position.set(topCX + sx * 1.62, upperDeck + 1.15, topCZ + topRoomD / 2);
+    group.add(jamb);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 0.18), trimMat);
+  lintel.position.set(topCX, upperDeck + 2.33, topCZ + topRoomD / 2);
+  group.add(lintel);
+
   // The mezzanine rail, with a gap where the internal stair arrives.
   const rail = (x: number, z: number, w: number, d: number) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.0, d), steelMat);

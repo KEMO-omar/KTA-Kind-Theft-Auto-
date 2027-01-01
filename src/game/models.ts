@@ -2396,6 +2396,12 @@ export interface EnterableInteriorResult {
    * to stay under it or it looks at the top of the slab.
    */
   ceilingY?: number;
+  /**
+   * The walkable floor's height. A building with a mezzanine or a first floor
+   * has more than one, and the camera's ceiling clamp has to ride up with the
+   * player instead of holding him under the deck he is standing on.
+   */
+  floorY?: number;
   interactPoint: { x: number; z: number };
   doorSpot: { x: number; z: number };
   vendorRig?: CharacterRig;
