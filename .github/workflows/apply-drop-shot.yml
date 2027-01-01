@@ -1,0 +1,33 @@
+name: apply-drop-shot
+
+# One-shot: removes the dev screenshot script from the repo root and pushes
+# that single deletion to main as its own commit.
+
+on:
+  push:
+    branches: [drop-shot]
+
+permissions:
+  contents: write
+
+jobs:
+  drop:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Remove shot.mjs and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          echo "main is at $(git rev-parse origin/main)"
+          git checkout -B build origin/main
+          git config user.name "KTA publish"
+          git config user.email "publish@users.noreply.github.com"
+          git rm -f shot.mjs
+          git commit -m "Remove shot.mjs, a local screenshot script that does not belong in the repo"
+          git log --oneline -2
+          git push origin HEAD:main
