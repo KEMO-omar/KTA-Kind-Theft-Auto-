@@ -1,0 +1,572 @@
+diff --git a/src/data/mission05ClearTheNeighbourhood.ts b/src/data/mission05ClearTheNeighbourhood.ts
+index 1da759d..8e8adb0 100644
+--- a/src/data/mission05ClearTheNeighbourhood.ts
++++ b/src/data/mission05ClearTheNeighbourhood.ts
+@@ -11,6 +11,10 @@ import type { ScriptLine } from './voiceLines';
+  * (kimo_026 to kimo_036) and Abqarino's (missions 01-12 v2). Nothing here is
+  * rewritten or reordered.
+  *
++ * Kimo's sheet takes are wired where the sheet has them: 026 to 032 in the alley
++ * and 033 to 036 with the grocer. The street scene's six Kimo lines are not on
++ * the sheet, so they stay text only.
++ *
+  * The writing gives this mission one path only, so there is no per-character
+  * variant: both Kimo and Abqarino speak whichever character the player took.
+  */
+@@ -45,19 +49,19 @@ export const MISSION_05_STREET: ScriptLine[] = [
+  */
+ export const MISSION_05_ALLEY: ScriptLine[] = [
+   abq('اللي على السطوح شافك.', 34),
+-  kimo('عايزه يشوفني.'),
++  kimo('عايزه يشوفني.', 26),
+   abq('والست اللي في الدور الأرضي فتحت الشباك.', 35),
+-  kimo('تقفل؟'),
++  kimo('تقفل؟', 27),
+   abq('مش هتقفل. هي بتشوف.', 36),
+-  kimo('يبقى مفيش قزاز يتكسر.'),
++  kimo('يبقى مفيش قزاز يتكسر.', 28),
+   abq('ومفيش عربية تتقلب. الشارع ده ضيق.', 37),
+-  kimo('وأنا أعمل إيه في الضيق؟'),
++  kimo('وأنا أعمل إيه في الضيق؟', 29),
+   abq('تخليهم هما اللي يتحركوا. إنت واقف.', 38),
+-  kimo('الوقوف ده مش أسلوبي.'),
++  kimo('الوقوف ده مش أسلوبي.', 30),
+   abq('النهاردة أسلوبك.', 39),
+-  kimo('واللي على السطوح؟'),
++  kimo('واللي على السطوح؟', 31),
+   abq('هينزل. اللي على السطوح بينزل لما يخاف.', 40),
+-  kimo('وأنا هخليه يخاف.'),
++  kimo('وأنا هخليه يخاف.', 32),
+ ];
+ 
+ /**
+@@ -67,19 +71,19 @@ export const MISSION_05_ALLEY: ScriptLine[] = [
+  */
+ export const MISSION_05_GROCER: ScriptLine[] = [
+   grocer('ستة؟'),
+-  kimo('ستة.'),
++  kimo('ستة.', 33),
+   grocer('وواحد منهم كان على السطوح؟'),
+   abq('نزل.', 41),
+   grocer('أنا قاعد هنا من سنة ٨٤. مفيش حد دخل البقالة دي بالطريقة دي.'),
+-  kimo('إنت كويس؟'),
++  kimo('إنت كويس؟', 34),
+   grocer('أنا كويس. الدرج اللي ورا بيودّي على السطوح، وأنا قافله.'),
+   abq('عشان كده محدش طلع غير واحد.', 42),
+   grocer('هما مش من الحارة.'),
+-  kimo('عرفت منين؟'),
++  kimo('عرفت منين؟', 35),
+   grocer('اللي من الحارة بياخد بالحساب. دول كانوا بيسألوا عن العنوان.'),
+   abq('سألوا عن إيه بالظبط؟', 43),
+   grocer('سألوا عن المطبعة.'),
+-  kimo('مين اللي بعتهم؟'),
++  kimo('مين اللي بعتهم؟', 36),
+   grocer('محدش بعت حد. دول كان معاهم ورق مطبوع.'),
+ ];
+ 
+diff --git a/src/data/mission06PrintWorksDoor.ts b/src/data/mission06PrintWorksDoor.ts
+index efb806b..5e56476 100644
+--- a/src/data/mission06PrintWorksDoor.ts
++++ b/src/data/mission06PrintWorksDoor.ts
+@@ -16,6 +16,10 @@ import type { ScriptLine } from './voiceLines';
+  * against Kimo's line sheet (kimo_037 to kimo_056) and Abqarino's. Nothing is
+  * rewritten, reordered or merged between the paths.
+  *
++ * Kimo's sheet takes are wired where the sheet has them: 037 to 043 in the
++ * storeroom, 044 to 050 in the room, 051 to 056 after the breach. The back-door
++ * and main-door scenes are not on the sheet, so those lines stay text only.
++ *
+  * The document's count for this mission is 67 lines: 12 + 13 + 15 + 14 + 13.
+  */
+ 
+@@ -83,19 +87,19 @@ export const MISSION_06_MAIN_DOOR: ScriptLine[] = [
+  */
+ export const MISSION_06_STOREROOM: ScriptLine[] = [
+   abq('تمانين. واحد على السلم، وواحد في الأوضة اللي على يمينك.', 57),
+-  kimo('والرشاش؟'),
++  kimo('والرشاش؟', 37),
+   abq('فوق. أنا مش شايفه، بس سامع الدرج.', 58),
+-  kimo('أنا في المخزن.'),
++  kimo('أنا في المخزن.', 38),
+   abq('متطلعش السلم ده. السلم ده بيتعدّ.', 59),
+-  kimo('أطلع منين؟'),
++  kimo('أطلع منين؟', 39),
+   abq('فيه سلم تاني ورا الماكينة، بيفتح على الأوضة اللي فيها الرشاش.', 60),
+-  kimo('والتمانين حارس؟'),
++  kimo('والتمانين حارس؟', 40),
+   abq('تمانين حارس مش هيمنعوك. الرشاش هو اللي هيمنعك.', 61),
+-  kimo('وأنا أعمل إيه في الرشاش؟'),
++  kimo('وأنا أعمل إيه في الرشاش؟', 41),
+   abq('تخليه يبص عليك مرة واحدة، وأنا هبص على اللي بيديره.', 62),
+-  kimo('يعني أنا الطعم.'),
++  kimo('يعني أنا الطعم.', 42),
+   abq('إنت اللي بيشد، وأنا اللي بيلحق.', 63),
+-  kimo('ولو اتأخرت؟'),
++  kimo('ولو اتأخرت؟', 43),
+   abq('متستناني. اطلع.', 64),
+ ];
+ 
+@@ -105,19 +109,19 @@ export const MISSION_06_STOREROOM: ScriptLine[] = [
+  * camera: الكاميرا على الشاشة، وبعدين من بره على كيمو واقف في النور.
+  */
+ export const MISSION_06_ROOM: ScriptLine[] = [
+-  kimo('طلعوا. تمانين.'),
++  kimo('طلعوا. تمانين.', 44),
+   abq('تمانين؟ استنى.', 65),
+-  kimo('أستنى إيه؟ أنا واقف في نص الشارع.'),
++  kimo('أستنى إيه؟ أنا واقف في نص الشارع.', 45),
+   abq('الرشاش على السطح، وبيتحرك مع اللي بيديره. مستني أشوفه بيتحرك.', 66),
+-  kimo('وأنا أعمل إيه؟'),
++  kimo('وأنا أعمل إيه؟', 46),
+   abq('تفضل واقف. أول ما يبص عليك، أنا هشوف اللي بيديره.', 67),
+-  kimo('وإنت جوّه؟'),
++  kimo('وإنت جوّه؟', 47),
+   abq('أنا في الأوضة اللي ورا المطبعة، والباب الخلفي مفتوح ورايا.', 68),
+-  kimo('يعني أنا بره، وإنت جوّه، والتمانين في النص.'),
++  kimo('يعني أنا بره، وإنت جوّه، والتمانين في النص.', 48),
+   abq('تمانين في النص، ومش عارفين مين فيهم اللي بيوجّههم.', 69),
+-  kimo('ولو دخلوا عليّا؟'),
++  kimo('ولو دخلوا عليّا؟', 49),
+   abq('هتجري، وأنا هقفل الباب الخلفي. متجيش ناحيتي.', 70),
+-  kimo('ولو اتقفل الباب؟'),
++  kimo('ولو اتقفل الباب؟', 50),
+   abq('هفتحه. بس مش قبل ما أخلص.', 71),
+ ];
+ 
+@@ -128,17 +132,17 @@ export const MISSION_06_ROOM: ScriptLine[] = [
+  */
+ export const MISSION_06_AFTER: ScriptLine[] = [
+   abq('الرشاش ده كان بيديره واحد. واحد بس.', 72),
+-  kimo('والباقي؟'),
++  kimo('والباقي؟', 51),
+   abq('الباقي بياخد أوامر. والأوامر جاية من فوق.', 73),
+-  kimo('يعني بلال فوق.'),
++  kimo('يعني بلال فوق.', 52),
+   abq('بلال فوق، وللسطح باب واحد.', 74),
+-  kimo('وأنا طالع.'),
++  kimo('وأنا طالع.', 53),
+   abq('استنى. الورق ده مش ورق مطبعة.', 75),
+-  kimo('ده إيه؟'),
++  kimo('ده إيه؟', 54),
+   abq('ده ورق شركة. اسم الشركة مش مطبوع، بس رقم القيد مطبوع.', 76),
+-  kimo('رقم القيد ده بيتسجل فين؟'),
++  kimo('رقم القيد ده بيتسجل فين؟', 55),
+   abq('في مكان واحد. ومكانش هنا.', 77),
+-  kimo('فين؟'),
++  kimo('فين؟', 56),
+   abq('مقر الشرطة.', 78),
+ ];
+ 
+diff --git a/src/data/mission07BigBilal.ts b/src/data/mission07BigBilal.ts
+index 71eb5e3..b30625e 100644
+--- a/src/data/mission07BigBilal.ts
++++ b/src/data/mission07BigBilal.ts
+@@ -12,7 +12,9 @@ import type { ScriptLine } from './voiceLines';
+  * Bilal is text only. His seven recorded takes are the paper-shop sentences in
+  * voiceLines.ts, and a take is never attached to words it does not say. Abqarino
+  * carries the takes the archive recorded for this mission: 079 to 083, matched by
+- * the line's exact text in abqarino-take-map.csv.
++ * the line's exact text in abqarino-take-map.csv. Kimo carries 057 to 060 on the
++ * roof and 061 to 065 after it; the press scene's six lines are not on his sheet,
++ * so they stay text only.
+  *
+  * WHERE IT PLAYS. «سطح مطبعة وسط البلد، بالليل» is the roof of the print works on
+  * block 72, and that roof is not a proposal: the block registers its deck at
+@@ -68,17 +70,17 @@ export const MISSION_07_PRESS: ScriptLine[] = [
+  */
+ export const MISSION_07_ROOF: ScriptLine[] = [
+   bilal('قرب. أنا مش بحب أتكلم من بعيد.'),
+-  kimo('أنا قريب.'),
++  kimo('أنا قريب.', 57),
+   bilal('إنت اللي كسر بابي.'),
+-  kimo('وأنا اللي هكسر التاني.'),
++  kimo('وأنا اللي هكسر التاني.', 58),
+   bilal('أنا على السطح ده من عشر سنين. محدش طلع عليّا.'),
+   abq('الدرون ده مش لعبة. ليه وشين.', 79),
+   bilal('الدرون ده بيسأل قبل ما يضرب؟ لأ. أنا اللي بسأل.'),
+-  kimo('وبتسأل مين؟'),
++  kimo('وبتسأل مين؟', 59),
+   bilal('بسأل نفسي، وبعدين بضرب.'),
+   abq('كيمو، الدرون بيرتفع.', 80),
+   bilal('متجريش. الجري بيخلّي الضرب أوجع.'),
+-  kimo('أنا مش هجري.'),
++  kimo('أنا مش هجري.', 60),
+   bilal('يبقى إنت أول واحد.'),
+   abq('باب السلم وراه. لو نزل، خلصت.', 81),
+   bilal('السلم ده بتاعي. متبصش عليه.'),
+@@ -91,17 +93,17 @@ export const MISSION_07_ROOF: ScriptLine[] = [
+  */
+ export const MISSION_07_AFTER: ScriptLine[] = [
+   bilal('خلصت؟'),
+-  kimo('خلصت.'),
++  kimo('خلصت.', 61),
+   bilal('طيب. أنا مش هقول حاجة تانية.'),
+-  kimo('مين اللي دفع؟'),
++  kimo('مين اللي دفع؟', 62),
+   bilal('مش هقول.'),
+-  kimo('إنت قلت كلام كتير في السيرفر.'),
++  kimo('إنت قلت كلام كتير في السيرفر.', 63),
+   bilal('قلت كلام. مقلتش أسماء.'),
+   abq('الاسم مش في السيرفر. الاسم في ورق.', 82),
+   bilal('يبقى أنا مالي؟'),
+-  kimo('إنت اللي واخد الفلوس.'),
++  kimo('إنت اللي واخد الفلوس.', 64),
+   bilal('أنا واخد. واللي بيدفع مش بيسأل عني.'),
+-  kimo('وأنا هسأل عنه.'),
++  kimo('وأنا هسأل عنه.', 65),
+   bilal('اسأل. هو مش هيرد عليك.'),
+   bilal('بس لو سألت، قوله إني عملت اللي عليّا.'),
+   abq('والشنطة اللي في وسط البلد؟', 83),
+diff --git a/src/data/mission08TheirMoney.ts b/src/data/mission08TheirMoney.ts
+index f13aef0..5d02565 100644
+--- a/src/data/mission08TheirMoney.ts
++++ b/src/data/mission08TheirMoney.ts
+@@ -10,6 +10,10 @@ import type { ScriptLine } from './voiceLines';
+  * count (61). Abqarino carries takes 084 to 115, matched by exact text in
+  * abqarino-take-map.csv. One line is the exception and it is named below.
+  *
++ * Kimo carries 066 to 072 on the bag, 073 to 078 on the escape and 079 to 087
++ * before the station. One escape line, «يعني أسيبها؟», is not on his sheet and
++ * stays text only, and so does the whole opening scene.
++ *
+  * THE SHAPE. The document is four scenes with two things to do between them: take
+  * the bag, then get away with it. So the mission runs as
+  *   scene (28) -> take the bag, 15 s -> three stars + escape scene (15)
+@@ -79,19 +83,19 @@ export const MISSION_08_OPENING: ScriptLine[] = [
+  */
+ export const MISSION_08_BAG: ScriptLine[] = [
+   abq('الحارس اللي على الشمال مش شايف حاجة.', 91),
+-  kimo('والتاني؟'),
++  kimo('والتاني؟', 66),
+   abq('التاني نازل من العربية، وبيفتح الشنطة التانية.', 92),
+-  kimo('يعني الشنطة على الأرض لوحدها.'),
++  kimo('يعني الشنطة على الأرض لوحدها.', 67),
+   abq('لوحدها ثانية واحدة. بعد كده حد هيشيلها.', 93),
+-  kimo('أنا جاي.'),
++  kimo('أنا جاي.', 68),
+   abq('لو لمستها، النجوم هتبدأ من تلاتة.', 94),
+-  kimo('أنا عارف.'),
++  kimo('أنا عارف.', 69),
+   abq('لأ، إنت مش عارف. تلاتة يعني دوريات في كل شارع، ومفيش طريق سهل.', 95),
+-  kimo('وأنا هجري فين؟'),
++  kimo('وأنا هجري فين؟', 70),
+   abq('الزقاق اللي وراك بيودّي على الكورنيش.', 96),
+-  kimo('والشنطة تقيلة؟'),
++  kimo('والشنطة تقيلة؟', 71),
+   abq('تقيلة. متشيلهاش على ضهرك.', 97),
+-  kimo('هشيلها في إيدي.'),
++  kimo('هشيلها في إيدي.', 72),
+   abq('واهرب. متبصش ورا.', 98),
+ ];
+ 
+@@ -101,19 +105,19 @@ export const MISSION_08_BAG: ScriptLine[] = [
+  */
+ export const MISSION_08_ESCAPE: ScriptLine[] = [
+   abq('فيه دورية على الشمال، وواحدة جاية من ورا.', 99),
+-  kimo('أروح فين؟'),
++  kimo('أروح فين؟', 73),
+   abq('يمين. الزقاق الضيق.', 100),
+-  kimo('الزقاق ده مقفول.'),
++  kimo('الزقاق ده مقفول.', 74),
+   abq('مقفول على العربية، مش على الراجل.', 101),
+-  kimo('والشنطة؟'),
++  kimo('والشنطة؟', 75),
+   abq('الشنطة هي اللي بتخليك بطيء.', 102),
+   kimo('يعني أسيبها؟'),
+   abq('لو سبتها، المهمة ضاعت.', 103),
+-  kimo('يبقى أنا مش هسيبها.'),
++  kimo('يبقى أنا مش هسيبها.', 76),
+   abq('فيه سلم حديد على يمينك. اطلع منه، وأنا هستناك فوق.', 104),
+-  kimo('فوق فين؟'),
++  kimo('فوق فين؟', 77),
+   abq('سطح بيوصل على شارع تاني، وفيه عربية واقفة.', 105),
+-  kimo('عربية مين؟'),
++  kimo('عربية مين؟', 78),
+   abq('عربية أنا جبتها. اطلع.', 106),
+ ];
+ 
+@@ -122,27 +126,27 @@ export const MISSION_08_ESCAPE: ScriptLine[] = [
+  * scene: العربية واقفة في شارع جانبي قصاد مقر الشرطة، والنور الأحمر فوق الباب شغال.
+  */
+ export const MISSION_08_STATION: ScriptLine[] = [
+-  kimo('وقفت ليه؟'),
++  kimo('وقفت ليه؟', 79),
+   abq('عشان وصلنا.', 107),
+-  kimo('ده قسم شرطة.'),
++  kimo('ده قسم شرطة.', 80),
+   abq('ده المكان الوحيد اللي فيه الورق.', 108),
+-  kimo('والتلاتة نجوم؟'),
++  kimo('والتلاتة نجوم؟', 81),
+   abq('التلاتة لسه. عشان كده إنت مش هتتحرك في الشارع.', 109),
+-  kimo('الوصل بيقول رقم قيد.'),
++  kimo('الوصل بيقول رقم قيد.', 82),
+   abq('ورقم القيد بيتسجل فوق، في مكتب المأمور.', 110),
+-  kimo('عرفت منين؟'),
++  kimo('عرفت منين؟', 83),
+   // The recorded take (111) says «والرقم ده بيودّي على اللي بيسجّل» where the
+   // document has «والرقم بيودّي على اللي سجّله». Same sentence; the take is the
+   // recorded performance of this line, and the subtitle follows the audio rather
+   // than leaving one line of eighteen silent.
+   abq('اسم الشركة مش في السجل، ورقمها في. والرقم ده بيودّي على اللي بيسجّل.', 111),
+-  kimo('طيب. أنا داخل.'),
++  kimo('طيب. أنا داخل.', 84),
+   abq('الباب اللي على الشمال باب خدمة. مش مقفول.', 112),
+-  kimo('وإنت؟'),
++  kimo('وإنت؟', 85),
+   abq('هقعد هنا على الراديو. لو الدورية لفت عليّا، هتحرك. ولو سمعت إنذار، هطلع.', 113),
+-  kimo('ولو مطلعش؟'),
++  kimo('ولو مطلعش؟', 86),
+   abq('هطلع أنا. بس متخلّينيش أطلع.', 114),
+-  kimo('خد الوصل.'),
++  kimo('خد الوصل.', 87),
+   abq('سيبه معاك. أنا شفت اللي محتاج أشوفه.', 115),
+ ];
+ 
+diff --git a/src/data/mission10TowerKeeper.ts b/src/data/mission10TowerKeeper.ts
+index 5f787ad..3aa838a 100644
+--- a/src/data/mission10TowerKeeper.ts
++++ b/src/data/mission10TowerKeeper.ts
+@@ -11,8 +11,10 @@ import { pointOf } from '../game/landmarks';
+  *
+  * Abqarino carries the takes the archive recorded for this mission, L132 to
+  * L156, matched by exact text in abqarino-take-map.csv. The gate scene carries
+- * the Counsellor's own takes, mostashar L01-L10. Kimo's lines are still text
+- * only, so the scene holds each one for a readable moment.
++ * the Counsellor's own takes, mostashar L01-L10. The gate scene's Kimo lines
++ * carry his takes 096 to 103; the bridge, the after-gate and the breach are not
++ * on his sheet, so those stay text only and the scene holds each one for a
++ * readable moment.
+  */
+ 
+ /**
+diff --git a/src/data/mission11HajSelim.ts b/src/data/mission11HajSelim.ts
+index 49ab641..ab9dbed 100644
+--- a/src/data/mission11HajSelim.ts
++++ b/src/data/mission11HajSelim.ts
+@@ -15,7 +15,8 @@ import { pointOf } from '../game/landmarks';
+  * beats carry their numbers explicitly at each call, the Counsellor from L20 and
+  * Abdel Ghaffar from L08, so a line inserted here can never shift the audio under the
+  * words. Abqarino carries L157 to L172, matched by exact text in
+- * abqarino-take-map.csv. Kimo is text only.
++ * abqarino-take-map.csv. The top-floor scene's Kimo lines carry his takes 104 to
++ * 114; the lobby and the lift are not on his sheet, so those stay text only.
+  */
+ 
+ /**
+diff --git a/src/data/mission12SecondPulse.ts b/src/data/mission12SecondPulse.ts
+index 8f8b0ed..11eaeef 100644
+--- a/src/data/mission12SecondPulse.ts
++++ b/src/data/mission12SecondPulse.ts
+@@ -1,4 +1,4 @@
+-import type { ScriptLine } from './voiceLines';
++import { asilaSaid, type ScriptLine } from './voiceLines';
+ import { abq, aseela, kimo, type CampaignMission } from './campaignMission';
+ import { pointOf } from '../game/landmarks';
+ 
+@@ -19,9 +19,15 @@ import { pointOf } from '../game/landmarks';
+  * L206, matched by exact text in abqarino-take-map.csv. Two of his lines are
+  * single words the archive recorded twice - «لأ.» as L189 and L198, «ساكت.» as
+  * L192 and L201 - so those four calls carry their number explicitly, by scene,
+- * rather than by text. Aseela speaks here for the first time in the campaign and
+- * her lines are text only. The room itself has no bed, no monitor and no
+- * lying-down pose yet; see the missing-assets note.
++ * rather than by text. Kimo's room lines carry 115 to 121 and his last line is
++ * 122. Aseela speaks here for the first time in the campaign, and the room's
++ * first ten lines are the current recording, asila_010 to asila_019, passed
++ * explicitly: the aseela counter in campaignMission.ts is module-level and would
++ * hand this room the wrong takes. The last two lines stay on aseela 11 and 12,
++ * because the delivery's asila_020 and asila_021 were byte-identical to those
++ * older files and were never added under the asila names - same audio, and it is
++ * the audio this room already played for them. The room itself has no bed, no
++ * monitor and no lying-down pose yet; see the missing-assets note.
+  */
+ 
+ /**
+@@ -51,30 +57,34 @@ export const MISSION_12_KIMO_RECEPTION: ScriptLine[] = [
+  * camera: الكاميرا على إيدها على الغطا، وبعدين على الباب وهو بيتفتح.
+  */
+ export const MISSION_12_ROOM: ScriptLine[] = [
+-  kimo('أصيلة.'),
+-  aseela('صوتك عالي.'),
+-  kimo('أنا كنت جاي أودعك.'),
+-  aseela('تودعني؟'),
+-  kimo('قالوا إنك...'),
+-  aseela('قالوا إيه؟'),
+-  kimo('مش مهم.'),
+-  aseela('وإنت بتبص على المونيتور كده ليه؟'),
++  kimo('أصيلة.', 115),
++  asilaSaid(10, 'صوتك عالي.'),
++  kimo('أنا كنت جاي أودعك.', 116),
++  asilaSaid(11, 'تودعني؟'),
++  kimo('قالوا إنك...', 117),
++  asilaSaid(12, 'قالوا إيه؟'),
++  kimo('مش مهم.', 118),
++  asilaSaid(13, 'وإنت بتبص على المونيتور كده ليه؟'),
+   abq('أنا؟', 186),
+-  aseela('إنت. من أول ما دخلت.'),
++  asilaSaid(14, 'إنت. من أول ما دخلت.'),
+   abq('أنا مبصيتش.', 187),
+-  aseela('بصيت، وأنا شفته.'),
+-  kimo('هو كان عارف.'),
+-  aseela('عارف إيه؟'),
+-  kimo('إنك عايشة.'),
+-  aseela('وعرفت من إمتى؟'),
++  asilaSaid(15, 'بصيت، وأنا شفته.'),
++  kimo('هو كان عارف.', 119),
++  asilaSaid(16, 'عارف إيه؟'),
++  kimo('إنك عايشة.', 120),
++  asilaSaid(17, 'وعرفت من إمتى؟'),
+   abq('من أول ليلة.', 188),
+-  aseela('وقلتله؟'),
++  asilaSaid(18, 'وقلتله؟'),
+   abq('لأ.', 189),
+-  aseela('ليه؟'),
++  asilaSaid(19, 'ليه؟'),
+   abq('لأنه كان هيتورّ.', 190),
+-  kimo('وأنا كنت هتورّ؟'),
+-  aseela('إنت كنت هتورّ.'),
+-  aseela('وأنا كنت هقوم لوحدي.'),
++  kimo('وأنا كنت هتورّ؟', 121),
++  // The delivery's asila_020 and asila_021 were byte-identical to the older
++  // aseela takes for these same two lines, so they were never added under the
++  // asila names. These two stay on the old files, by number, which is the audio
++  // the room already played for them.
++  aseela('إنت كنت هتورّ.', 11),
++  aseela('وأنا كنت هقوم لوحدي.', 12),
+ ];
+ 
+ /**
+@@ -105,7 +115,7 @@ export const MISSION_12_KIMO_EXIT: ScriptLine[] = [
+  * مهمة 12 · آخر سطر
+  */
+ export const MISSION_12_KIMO_LAST_LINE: ScriptLine[] = [
+-  kimo('أنا كنت هخسرها مرتين.'),
++  kimo('أنا كنت هخسرها مرتين.', 122),
+ ];
+ 
+ /**
+diff --git a/src/data/voiceLines.ts b/src/data/voiceLines.ts
+index 6ddde81..201689f 100644
+--- a/src/data/voiceLines.ts
++++ b/src/data/voiceLines.ts
+@@ -17,7 +17,11 @@ export interface ScriptLine {
+   voice?: { character: VoiceCharacterId; line: number };
+ }
+ 
+-const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
++const kimo = (text: string, line?: number): ScriptLine => ({
++  speaker: 'kimo',
++  text,
++  ...(line === undefined ? {} : { voice: { character: 'kimo' as const, line } }),
++});
+ const abq = (text: string, line?: number): ScriptLine => ({
+   speaker: 'abqarino',
+   text,
+@@ -60,23 +64,23 @@ export const asilaSaid = (line: number, text: string): ScriptLine => ({
+ /** Mission 9, first half: the officer's office at the police HQ, at night. */
+ export const MISSION_9_OFFICE: ScriptLine[] = [
+   abq('الدورية رجعت تلف. عندك دقيقتين.', 129),
+-  kimo('الملف في إيدي.'),
++  kimo('الملف في إيدي.', 88),
+   abq('والإنذار اللي في السقف؟', 130),
+-  kimo('بيعد. مش بيرن.'),
++  kimo('بيعد. مش بيرن.', 89),
+   abq('لسه. الفرق ثانية.', 131),
+   said('tamer', 1, 'إنت اللي فتحت الدرج؟'),
+-  kimo('أنا.'),
++  kimo('أنا.', 90),
+   said('tamer', 2, 'الدرج ده مش بتاعي.'),
+-  kimo('طب بتاع مين؟'),
++  kimo('طب بتاع مين؟', 91),
+   said('tamer', 3, 'بتاع اللي دفع تمنه.'),
+-  kimo('فيه اسمك؟'),
++  kimo('فيه اسمك؟', 92),
+   said('tamer', 4, 'قعد تلات سنين في الدرج. أنا مش زعلان إنه مشي.'),
+-  kimo('ولو حد سألك؟'),
++  kimo('ولو حد سألك؟', 93),
+   said('tamer', 5, 'هقول مفيش حاجة حصلت. ده اللي بقوله كل ليلة.'),
+-  kimo('وأنا؟'),
++  kimo('وأنا؟', 94),
+   said('tamer', 6, 'إنت مش هنا.'),
+   said('tamer', 7, 'أنا مش سايبك. أنا مش شايفك. اقفل الدرج وراك.'),
+-  kimo('ليه سايبني أطلع؟'),
++  kimo('ليه سايبني أطلع؟', 95),
+ ];
+ 
+ /** Mission 9, second half: the room behind the paper shop, after midnight. */
+@@ -102,56 +106,56 @@ export const MISSION_9_BACKROOM: ScriptLine[] = [
+ /** Mission 10: the tower gate on Palm Island, at night. */
+ export const MISSION_10_GATE: ScriptLine[] = [
+   said('mostashar', 1, 'مساء الخير. حضرتك مين؟'),
+-  kimo('مش مهم.'),
++  kimo('مش مهم.', 96),
+   said('mostashar', 2, 'بالعكس. أنا بكتب الأسماء.'),
+-  kimo('افتح البوابة.'),
++  kimo('افتح البوابة.', 97),
+   said('mostashar', 3, 'البوابة مش بتاعتي. أنا مستشار.'),
+-  kimo('طب إنت واقف هنا ليه؟'),
++  kimo('طب إنت واقف هنا ليه؟', 98),
+   said('mostashar', 4, 'عشان أقولك إنها مقفولة.'),
+-  kimo('وأنا هفتحها.'),
++  kimo('وأنا هفتحها.', 99),
+   said(
+     'mostashar',
+     5,
+     'افتح. بس اللي هيفتح البوابة دي هيتحاسب على كل حاجة وراها. من الحديد لحد آخر دور.',
+   ),
+-  kimo('أنا مش جاي أتحاسب.'),
++  kimo('أنا مش جاي أتحاسب.', 100),
+   said('mostashar', 6, 'كله جاي يخبّط. مفيش حد جاي يقرا.'),
+   said('mostashar', 7, 'أنا معايا سيديهات.'),
+-  kimo('سيديهات إيه؟'),
++  kimo('سيديهات إيه؟', 101),
+   said('mostashar', 8, 'الجزيرة دي كلها. كل عقد، وكل تصريح، وكل حاجة ممكن تتحبس عليها.'),
+-  kimo('والحرس؟'),
++  kimo('والحرس؟', 102),
+   said('mostashar', 9, 'الحرس بيتأجر. الورق هو اللي بيفضل.'),
+-  kimo('هبعتلك حد يقراهم.'),
++  kimo('هبعتلك حد يقراهم.', 103),
+   said('mostashar', 10, 'ابعت. أنا مش مستعجل.'),
+ ];
+ 
+ /** Mission 11: the top floor of the Palm Tower, before dawn. */
+ export const MISSION_11_TOWER: ScriptLine[] = [
+   said('mostashar', 11, 'وصلت قبل الخمس دقايق.'),
+-  kimo('عندي الملف.'),
++  kimo('عندي الملف.', 104),
+   said('mostashar', 12, 'شوفته.'),
+-  kimo('وعندي التسجيل.'),
++  kimo('وعندي التسجيل.', 105),
+   said('mostashar', 13, 'شوفته.'),
+-  kimo('يبقى إنت عارف.'),
++  kimo('يبقى إنت عارف.', 106),
+   said('mostashar', 14, 'الاسم مكتوب. إنت عايز حد يصدقه.'),
+-  kimo('أنا مش جاي أسمع كلام.'),
++  kimo('أنا مش جاي أسمع كلام.', 107),
+   said('mostashar', 15, 'الحاج مش بيتكلم كتير.'),
+-  kimo('وأنا مش جاي أتكلم.'),
++  kimo('وأنا مش جاي أتكلم.', 108),
+   said('mostashar', 16, 'عشان كده إحنا بنتكلم.'),
+   said('mostashar', 17, 'أنا معايا سيديهات.'),
+-  kimo('إنت كل مرة.'),
++  kimo('إنت كل مرة.', 109),
+   said('mostashar', 18, 'كل مرة. لأن كل مرة بتفرق.'),
+-  kimo('الهليكوبتر مستنياك.'),
++  kimo('الهليكوبتر مستنياك.', 110),
+   said('mostashar', 19, 'خد وقتك. إحنا معانا وقت. إنت اللي معندكش.'),
+   said('selim', 1, 'إنت كيمو.'),
+-  kimo('عارف اسمي؟'),
++  kimo('عارف اسمي؟', 111),
+   said('selim', 2, 'أنا عارف كل اللي في الملف.'),
+   said('selim', 3, 'البرج ده بني في تلات سنين. الأرض اللي تحته، أنا استنيت عليها عشرين.'),
+-  kimo('والكافيه كان واقف عليها.'),
++  kimo('والكافيه كان واقف عليها.', 112),
+   said('selim', 4, 'وأنا استنيت. ده الفرق بينا.'),
+-  kimo('معايا اللي في الملف.'),
++  kimo('معايا اللي في الملف.', 113),
+   said('selim', 5, 'وريه لمين؟'),
+-  kimo('للمحكمة.'),
++  kimo('للمحكمة.', 114),
+   said('selim', 6, 'المحكمة بتفتح الصبح. أنا هكون هناك قبلها.'),
+   said('selim', 7, 'خد الورق معاك. أنا مش محتاج أشيله.'),
+ ];
