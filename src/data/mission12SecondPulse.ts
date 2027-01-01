@@ -15,9 +15,13 @@ import { pointOf } from '../game/landmarks';
  * difference the game already draws between routes, and it is called out in the
  * notes for review.
  *
- * Aseela speaks here for the first time in the campaign, and she has no
- * recorded takes, so her lines are text only. The room itself has no bed, no
- * monitor and no lying-down pose yet; see the missing-assets note.
+ * Abqarino carries the takes the archive recorded for this mission, L173 to
+ * L206, matched by exact text in abqarino-take-map.csv. Two of his lines are
+ * single words the archive recorded twice - «لأ.» as L189 and L198, «ساكت.» as
+ * L192 and L201 - so those four calls carry their number explicitly, by scene,
+ * rather than by text. Aseela speaks here for the first time in the campaign and
+ * her lines are text only. The room itself has no bed, no monitor and no
+ * lying-down pose yet; see the missing-assets note.
  */
 
 /**
@@ -26,19 +30,19 @@ import { pointOf } from '../game/landmarks';
  * camera: الكاميرا على السلم، وبعدين على إيد كيمو وهي ماسكة الدرابزين.
  */
 export const MISSION_12_KIMO_RECEPTION: ScriptLine[] = [
-  abq('الدور التالت. أوضة 12.'),
+  abq('الدور التالت. أوضة 12.', 173),
   kimo('هي في العناية.'),
-  abq('نقلوها امبارح.'),
+  abq('نقلوها امبارح.', 174),
   kimo('ومحدش قالي.'),
-  abq('إنت كنت مشغول.'),
+  abq('إنت كنت مشغول.', 175),
   kimo('أنا جاي أودعها.'),
-  abq('الوقت مش معانا. العربية تحت.'),
+  abq('الوقت مش معانا. العربية تحت.', 176),
   kimo('أنا داخل.'),
-  abq('أنا معاك لحد الباب.'),
+  abq('أنا معاك لحد الباب.', 177),
   kimo('لو الأوضة فاضية؟'),
-  abq('الأوضة مش فاضية.'),
+  abq('الأوضة مش فاضية.', 178),
   kimo('عرفت منين؟'),
-  abq('اطلع. الوقت بيعدي.'),
+  abq('اطلع. الوقت بيعدي.', 179),
 ];
 
 /**
@@ -55,19 +59,19 @@ export const MISSION_12_ROOM: ScriptLine[] = [
   aseela('قالوا إيه؟'),
   kimo('مش مهم.'),
   aseela('وإنت بتبص على المونيتور كده ليه؟'),
-  abq('أنا؟'),
+  abq('أنا؟', 186),
   aseela('إنت. من أول ما دخلت.'),
-  abq('أنا مبصيتش.'),
+  abq('أنا مبصيتش.', 187),
   aseela('بصيت، وأنا شفته.'),
   kimo('هو كان عارف.'),
   aseela('عارف إيه؟'),
   kimo('إنك عايشة.'),
   aseela('وعرفت من إمتى؟'),
-  abq('من أول ليلة.'),
+  abq('من أول ليلة.', 188),
   aseela('وقلتله؟'),
-  abq('لأ.'),
+  abq('لأ.', 189),
   aseela('ليه؟'),
-  abq('لأنه كان هيتورّ.'),
+  abq('لأنه كان هيتورّ.', 190),
   kimo('وأنا كنت هتورّ؟'),
   aseela('إنت كنت هتورّ.'),
   aseela('وأنا كنت هقوم لوحدي.'),
@@ -80,19 +84,19 @@ export const MISSION_12_ROOM: ScriptLine[] = [
  */
 export const MISSION_12_KIMO_EXIT: ScriptLine[] = [
   kimo('إنت عارف من أول ليلة.'),
-  abq('عارف.'),
+  abq('عارف.', 191),
   kimo('وإنت ساكت.'),
-  abq('ساكت.'),
+  abq('ساكت.', 192),
   kimo('ليه؟'),
-  abq('عشان متتهورش.'),
+  abq('عشان متتهورش.', 193),
   kimo('وأنا كنت هتهور.'),
-  abq('كنت هتودعها.'),
+  abq('كنت هتودعها.', 194),
   kimo('أنا كنت جاي أودعها.'),
-  abq('وأنا كنت جاي أوصلك قبل ما توصل.'),
+  abq('وأنا كنت جاي أوصلك قبل ما توصل.', 195),
   kimo('هات المفتاح.'),
-  abq('إنت هتسوق؟'),
+  abq('إنت هتسوق؟', 196),
   kimo('أنا هتسوق.'),
-  abq('الوقت مش معانا.'),
+  abq('الوقت مش معانا.', 197),
   kimo('أنا عارف.'),
   // PLACEHOLDER (missing prop/anim): كيمو بيفتح باب العربية، وعبقرينو بيركب جنبه.
 ];
@@ -111,17 +115,17 @@ export const MISSION_12_KIMO_LAST_LINE: ScriptLine[] = [
  */
 export const MISSION_12_ABQARINO_GATE: ScriptLine[] = [
   kimo('أنا عند البوابة.'),
-  abq('اتأخرت.'),
+  abq('اتأخرت.', 180),
   kimo('الطريق كان مقفول من ناحية الكوبري.'),
-  abq('وأنا قاعد هنا من ساعة.'),
+  abq('وأنا قاعد هنا من ساعة.', 181),
   kimo('أنا داخل أشوفها.'),
-  abq('مش هتقدر. الوقت اللي فاضل مش كفاية.'),
+  abq('مش هتقدر. الوقت اللي فاضل مش كفاية.', 182),
   kimo('يبقى أمشي دلوقتي.'),
-  abq('الدور التالت. أنا طالع معاك.'),
+  abq('الدور التالت. أنا طالع معاك.', 183),
   kimo('إنت مالك واقف هنا من ساعة؟'),
-  abq('مستني.'),
+  abq('مستني.', 184),
   kimo('مستني إيه؟'),
-  abq('مستني أوصلك. اطلع.'),
+  abq('مستني أوصلك. اطلع.', 185),
 ];
 
 /**
@@ -131,30 +135,30 @@ export const MISSION_12_ABQARINO_GATE: ScriptLine[] = [
  */
 export const MISSION_12_ABQARINO_EXIT: ScriptLine[] = [
   kimo('بتدور؟'),
-  abq('لأ.'),
+  abq('لأ.', 198),
   kimo('والوقت؟'),
-  abq('خلص.'),
+  abq('خلص.', 199),
   kimo('إحداشر مهمة.'),
-  abq('إحداشر.'),
+  abq('إحداشر.', 200),
   kimo('وإنت ساكت.'),
-  abq('ساكت.'),
+  abq('ساكت.', 201),
   kimo('عشاني؟'),
-  abq('عشان توصل.'),
+  abq('عشان توصل.', 202),
   kimo('وأنا وصلت.'),
-  abq('وصلت.'),
+  abq('وصلت.', 203),
   // PLACEHOLDER (missing prop/anim): عبقرينو بيفتح الكبوت، وكيمو واقف جنبه.
   kimo('محتاج حاجة؟'),
-  abq('محتاج نص دقيقة.'),
+  abq('محتاج نص دقيقة.', 204),
   kimo('عندك نص دقيقة.'),
   // PLACEHOLDER (missing prop/anim): عبقرينو بيقفل الكبوت، والعربية بتدور.
-  abq('اركب.'),
+  abq('اركب.', 205),
 ];
 
 /**
  * مهمة 12 · آخر سطر
  */
 export const MISSION_12_ABQARINO_LAST_LINE: ScriptLine[] = [
-  abq('وأنا كنت هخسرك إنت كمان.'),
+  abq('وأنا كنت هخسرك إنت كمان.', 206),
 ];
 
 

@@ -4,9 +4,9 @@ import type { VoiceCharacterId } from '../game/voices';
  * The recorded scenes, line by line.
  *
  * Text comes from Kimo's own script. A line with `voice` is one of his takes and
- * its length drives the scene; a line without one (Kimo, Abqarino) is text only
- * and is held for a readable moment. Recorded takes are never attached to Kimo
- * or Abqarino.
+ * its length drives the scene; a line without one is text only and is held for a
+ * readable moment. Both Kimo and Abqarino have recorded takes, so a line that
+ * carries words the archive recorded must ask for its take.
  */
 
 export type ScriptSpeaker = 'kimo' | 'abqarino' | 'aseela' | 'grocer' | VoiceCharacterId;
@@ -18,7 +18,11 @@ export interface ScriptLine {
 }
 
 const kimo = (text: string): ScriptLine => ({ speaker: 'kimo', text });
-const abq = (text: string): ScriptLine => ({ speaker: 'abqarino', text });
+const abq = (text: string, line?: number): ScriptLine => ({
+  speaker: 'abqarino',
+  text,
+  ...(line === undefined ? {} : { voice: { character: 'abqarino' as const, line } }),
+});
 const said = (character: VoiceCharacterId, line: number, text: string): ScriptLine => ({
   speaker: character,
   text,
@@ -55,11 +59,11 @@ export const asilaSaid = (line: number, text: string): ScriptLine => ({
 
 /** Mission 9, first half: the officer's office at the police HQ, at night. */
 export const MISSION_9_OFFICE: ScriptLine[] = [
-  abq('الدورية رجعت تلف. عندك دقيقتين.'),
+  abq('الدورية رجعت تلف. عندك دقيقتين.', 129),
   kimo('الملف في إيدي.'),
-  abq('والإنذار اللي في السقف؟'),
+  abq('والإنذار اللي في السقف؟', 130),
   kimo('بيعد. مش بيرن.'),
-  abq('لسه. الفرق ثانية.'),
+  abq('لسه. الفرق ثانية.', 131),
   said('tamer', 1, 'إنت اللي فتحت الدرج؟'),
   kimo('أنا.'),
   said('tamer', 2, 'الدرج ده مش بتاعي.'),
