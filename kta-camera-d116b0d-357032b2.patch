@@ -1,0 +1,47 @@
+From ba2d004108be7c4e2142719ab96ebdbcc47229f3 Mon Sep 17 00:00:00 2001
+From: KTA <kta@local>
+Date: Fri, 1 Jan 2027 08:05:16 +0200
+Subject: [PATCH] Camera: swing around the player when a wall blocks both sides
+
+---
+ src/game/engine.ts | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 966503c..d2348fb 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -10307,9 +10307,27 @@ export class KtaGameEngine {
+               }
+             }
+           }
+-          // Both sides blocked: keep the pulled-in point, which is at least not
+-          // inside a wall.
+-          void slid;
++          // Both sides blocked by the same wall. Keeping the pulled-in point
++          // there is not good enough: it sits on the player's head and the frame
++          // fills with his own jacket, which is the complaint from the other
++          // side of the wall. Swing the camera around him instead, at the same
++          // minimum distance and height, until it finds open air.
++          if (!slid) {
++            const r = KtaGameEngine.CAMERA_MIN_TRAIL;
++            const ty = headY + (wantY - headY) * tMin;
++            for (const angle of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3.0, -3.0]) {
++              const yaw = this.cameraOrbitYaw + angle;
++              const tx = px + Math.sin(yaw) * r;
++              const tz = pz + Math.cos(yaw) * r;
++              if (!this.pointInsideBuilding(tx, ty, tz) && !this.pointInsideBuilding(tx, ty + 0.35, tz)) {
++                desiredX = tx;
++                desiredY = ty;
++                desiredZ = tz;
++                slid = true;
++                break;
++              }
++            }
++          }
+         }
+       }
+     }
+-- 
+2.34.1
+
