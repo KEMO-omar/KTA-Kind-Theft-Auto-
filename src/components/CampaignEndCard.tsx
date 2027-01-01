@@ -85,7 +85,7 @@ export function CampaignEndCard({ hud, language, onFinish }: CampaignEndCardProp
 
   return (
     <div
-      className="absolute inset-0 z-50 select-none overflow-hidden"
+      className="campaign-card-in absolute inset-0 z-50 select-none overflow-hidden"
       data-campaign-end
       role="dialog"
       aria-modal="true"

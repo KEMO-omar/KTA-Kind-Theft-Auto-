@@ -45,13 +45,13 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
   const isOpening = view.opening;
   // The end of the campaign is not "before the mission": there is no mission
   // after it, and a banner saying one is about to start is the opposite of what
-  // is happening. It gets no label at all - the card that follows says
-  // everything - while the skip control and the progress hairline stay, because
-  // they are about the film, not about a mission.
+  // is happening. It keeps the film's own title and loses the label above it;
+  // the skip control and the progress hairline stay, because they are about the
+  // film, not about a mission.
   const isCampaignEnd = view.missionId === CAMPAIGN_END_FILM_ID;
   // The title card belongs to the opening of the film and gets out of the way.
   // The opening film has its own card at the end instead.
-  const showTitle = !isOpening && !isCampaignEnd && view.elapsed < 3.2;
+  const showTitle = !isOpening && view.elapsed < 3.2;
   const bar = 'absolute inset-x-0 bg-black';
 
   return (
@@ -92,10 +92,16 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
       {showTitle && (
         <div className="absolute inset-x-0 top-[12vh] flex justify-center pointer-events-none">
           <div className="px-4 py-2 text-center">
-            <div className="text-[11px] tracking-[0.35em] text-amber-300/80 font-hud uppercase">
-              {language === 'ar' ? 'قبل المهمة' : 'Before the mission'}
+            {!isCampaignEnd && (
+              <div className="text-[11px] tracking-[0.35em] text-amber-300/80 font-hud uppercase">
+                {language === 'ar' ? 'قبل المهمة' : 'Before the mission'}
+              </div>
+            )}
+            <div
+              className={`${isCampaignEnd ? '' : 'mt-1 '}text-xl sm:text-2xl font-bold text-white/95 drop-shadow`}
+            >
+              {title}
             </div>
-            <div className="mt-1 text-xl sm:text-2xl font-bold text-white/95 drop-shadow">{title}</div>
           </div>
         </div>
       )}
