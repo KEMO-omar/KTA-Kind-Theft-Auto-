@@ -7,6 +7,21 @@ import {
   subscribeCinema,
   type CinemaView,
 } from '../cinema/bridge';
+import { SPEAKER_NAME, type ScriptSpeaker } from '../data/voiceLines';
+
+/**
+ * A speaker as the player knows him.
+ *
+ * The film's line carries the cast key the scene file used - `abqarino` - and
+ * that key printed straight into the box reads as a bug to anyone watching. The
+ * name the rest of the game shows for the same speaker comes from the one table
+ * the dialogue uses; an unknown key still shows as itself rather than nothing.
+ */
+function speakerName(key: string, language: Language): string {
+  const known = SPEAKER_NAME[key as ScriptSpeaker];
+  if (!known) return key;
+  return language === 'ar' ? known.ar : known.en;
+}
 
 /**
  * The film frame.
@@ -111,7 +126,7 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
         {view.line && (
           <div className="max-w-[min(34rem,88vw)] px-4 py-2 rounded-lg bg-neutral-950/90 border border-white/15 text-center shadow-2xl">
             <span className="text-xs sm:text-sm font-bold" style={{ color: view.line.color }}>
-              {view.line.speaker}:{' '}
+              {speakerName(view.line.speaker, language)}:{' '}
             </span>
             <span className="text-sm sm:text-base text-white font-medium leading-relaxed">{view.line.text}</span>
           </div>

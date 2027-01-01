@@ -1242,14 +1242,18 @@ export class KtaGameEngine {
    */
   private warmBodyPrograms(model: LoadedModel): Promise<void> {
     if (this.disposed) return Promise.resolve();
-    const body = model.scene;
-    const home = body.parent;
-    body.position.set(0, -600, 0);
-    this.scene.add(body);
-    body.updateMatrixWorld(true);
+    // A throwaway copy, not the model's own scene. The scene is shared: a film's
+    // cast spawning while a warm-up is in flight builds its body from this very
+    // object, and a body cloned from one parked at y -600 stands 600 m under the
+    // street for the rest of its life - correctly positioned rig group, nothing
+    // in shot, nothing thrown, nothing logged. The copy shares geometry and
+    // materials, so it compiles the same programs the real body will draw with.
+    const probe = model.scene.clone(true);
+    probe.position.set(0, -600, 0);
+    this.scene.add(probe);
+    probe.updateMatrixWorld(true);
     const done = () => {
-      this.scene.remove(body);
-      if (home) home.add(body);
+      this.scene.remove(probe);
     };
     const compile = this.renderer.compileAsync?.(this.scene, this.camera);
     if (compile && typeof compile.then === 'function') return compile.then(done, done);

@@ -94,7 +94,13 @@ export class VoicePlayer {
       // Generous fallback only: a first load through the dev server can take a
       // moment, and resolving early would throw away the real length.
       window.setTimeout(() => settle(Number.isFinite(audio.duration) ? audio.duration : 0), 6000);
-      void audio.play().catch(() => settle(0));
+      // A rejected play() is the autoplay policy, not a missing file: the
+      // element still loads, and the take's length is what the film needs to
+      // pace the line. Only a real load error, or the fallback above, means the
+      // take is not there. Treating a blocked autoplay as a missing take made
+      // every line in a film report itself missing on a page that had not been
+      // given a gesture yet.
+      void audio.play().catch(() => {});
     });
   }
 
