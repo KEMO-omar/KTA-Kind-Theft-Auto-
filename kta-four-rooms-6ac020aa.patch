@@ -1,0 +1,519 @@
+diff --git a/src/game/interiors/cafe.ts b/src/game/interiors/cafe.ts
+index 9a988b7..0eccb1a 100644
+--- a/src/game/interiors/cafe.ts
++++ b/src/game/interiors/cafe.ts
+@@ -30,6 +30,8 @@ export interface CafeFitOutCtx {
+ }
+ 
+ const BRASS = 0xb99247;
++/** The café's own ceiling height: the shell is 4.6 m, which is a hall. */
++const CEILING_Y = 3.15;
+ const TILE = 0.6;
+ 
+ /** The menu board over the counter: a chalkboard with a coffee list. */
+@@ -103,10 +105,13 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
+   const cw = ctx.counter.w;
+   const cz = ctx.counter.z;
+   const cd = ctx.counter.d;
+-  const frontZ = d / 2;
+-  const backZ = -d / 2 + wallThick / 2;
+-  const leftX = -w / 2 + wallThick / 2;
+-  const rightX = w / 2 - wallThick / 2;
++  const frontZ = d / 2 - wallThick;
++  // The shell's wall boxes are centred on the wall line, so the face a player
++  // can see is half a wall thickness further in. Everything that hangs on a
++  // wall has to start from that face, or it is buried in the plaster.
++  const backZ = -d / 2 + wallThick;
++  const leftX = -w / 2 + wallThick;
++  const rightX = w / 2 - wallThick;
+   const top = 1.29; // counter top surface
+ 
+   const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.62 });
+@@ -117,6 +122,15 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
+   const cream = new THREE.MeshStandardMaterial({ color: 0xe9dfc9, roughness: 0.8 });
+   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe6ef, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.35 });
+   const glow = new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffe2ab, emissiveIntensity: 1.1, roughness: 0.5 });
++  const ceilingMat = new THREE.MeshStandardMaterial({
++    color: 0xe9e1d2,
++    roughness: 0.96,
++    // A little self-lit: under the indoor cut a ceiling lit only by the lamps
++    // becomes the darkest surface in the room.
++    emissive: 0x2c2822,
++    emissiveIntensity: 0.55,
++  });
++  const ceilTrim = new THREE.MeshStandardMaterial({ color: 0xc6b9a2, roughness: 0.9 });
+ 
+   // --- Floor -------------------------------------------------------------
+   const tileTex = makeCafeTileTexture();
+@@ -131,6 +145,18 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
+   floor.position.set(0, 0.145, 0);
+   ctx.group.add(floor);
+ 
++  // --- Plaster, not the street's slate ------------------------------------
++  // The shell is painted the same dark slate inside and out. A café is plaster:
++  // the walls get a lining, in the warm cream the room is meant to be.
++  const plaster = new THREE.MeshStandardMaterial({ color: 0xe6dbc6, roughness: 0.96 });
++  b.box(plaster, w - 0.1, CEILING_Y, 0.02, 0, CEILING_Y / 2, backZ + 0.01);
++  b.box(plaster, 0.02, CEILING_Y, d - 0.1, leftX + 0.01, CEILING_Y / 2, 0);
++  b.box(plaster, 0.02, CEILING_Y, d - 0.1, rightX - 0.01, CEILING_Y / 2, 0);
++  const doorHalfW = 2.0;
++  const frontSegW = (w - doorHalfW * 2) / 2;
++  b.box(plaster, frontSegW, CEILING_Y, 0.02, -w / 2 + frontSegW / 2, CEILING_Y / 2, frontZ - 0.01);
++  b.box(plaster, frontSegW, CEILING_Y, 0.02, w / 2 - frontSegW / 2, CEILING_Y / 2, frontZ - 0.01);
++
+   // --- Back bar behind the counter ---------------------------------------
+   b.box(wood, cw + 0.5, 1.9, 0.42, cx, 1.1, backZ + 0.25);
+   for (let s = 0; s < 3; s += 1) {
+@@ -144,9 +170,9 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
+ 
+   // --- Menu board ---------------------------------------------------------
+   const menu = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), new THREE.MeshBasicMaterial({ map: makeMenuTexture() }));
+-  menu.position.set(cx, h - 0.72, backZ + 0.46);
++  menu.position.set(cx, 2.86, backZ + 0.46);
+   ctx.group.add(menu);
+-  b.box(wood, 3.36, 1.14, 0.05, cx, h - 0.72, backZ + 0.43);
++  b.box(wood, 3.36, 1.14, 0.05, cx, 2.86, backZ + 0.43);
+ 
+   // --- Espresso machine, grinder and pastry case on the counter ----------
+   b.box(steel, 0.92, 0.5, 0.5, cx - 1.5, top + 0.25, cz - 0.05);
+@@ -200,17 +226,54 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
+   // --- Pendant lamps over the bar ----------------------------------------
+   for (let l = 0; l < 3; l += 1) {
+     const lx2 = cx - 1.6 + l * 1.6;
+-    b.cyl(dark, 0.012, 0.012, 0.85, 6, lx2, h - 0.45, cz + 0.5);
+-    b.cone(brass, 0.24, 0.26, 14, lx2, h - 0.9, cz + 0.5);
+-    b.sphere(glow, 0.09, 12, lx2, h - 1.0, cz + 0.5);
++    b.cyl(dark, 0.012, 0.012, 0.6, 6, lx2, CEILING_Y - 0.3, cz + 0.5);
++    b.cone(brass, 0.24, 0.26, 14, lx2, CEILING_Y - 0.72, cz + 0.5);
++    b.sphere(glow, 0.09, 12, lx2, CEILING_Y - 0.82, cz + 0.5);
+   }
+-  const barLight = new THREE.PointLight(0xffd9a0, 22, 9, 2);
+-  barLight.position.set(cx, h - 1.1, cz + 0.4);
++  const barLight = new THREE.PointLight(0xffd9a0, 16, 8.5, 2);
++  barLight.position.set(cx, CEILING_Y - 0.95, cz + 0.4);
+   ctx.group.add(barLight);
+ 
++  // --- A wooden dado round the walls -------------------------------------
++  // The walls are plaster to the ceiling, which leaves one tall flat surface
++  // with nothing to stop the eye. A café has a dado: the wall gets a base.
++  const dadoH = 1.02;
++  const dado = new THREE.MeshStandardMaterial({ color: 0x6b4526, roughness: 0.75 });
++  const dadoCap = new THREE.MeshStandardMaterial({ color: 0x4a2f19, roughness: 0.6 });
++  b.box(dado, w - 0.2, dadoH, 0.05, 0, dadoH / 2 + 0.14, backZ + 0.03);
++  b.box(dado, 0.05, dadoH, d - 0.2, leftX + 0.03, dadoH / 2 + 0.14, 0);
++  b.box(dado, 0.05, dadoH, d - 0.2, rightX - 0.03, dadoH / 2 + 0.14, 0);
++  b.box(dadoCap, w - 0.2, 0.06, 0.08, 0, dadoH + 0.17, backZ + 0.04);
++  b.box(dadoCap, 0.08, 0.06, d - 0.2, leftX + 0.04, dadoH + 0.17, 0);
++  b.box(dadoCap, 0.08, 0.06, d - 0.2, rightX - 0.04, dadoH + 0.17, 0);
++
++  // --- The till, a stack of cups and the cold cabinet ---------------------
++  b.box(dark, 0.36, 0.2, 0.32, cx + cw / 2 - 0.55, top + 0.1, cz + 0.1);
++  b.box(glow, 0.22, 0.14, 0.02, cx + cw / 2 - 0.55, top + 0.16, cz + 0.27);
++  for (let cup = 0; cup < 5; cup += 1) {
++    b.cyl(cream, 0.055, 0.045, 0.08, 10, cx + 0.55, top + 0.04 + cup * 0.075, cz + 0.18);
++  }
++  // The cold cabinet: a glass door with bottles behind it.
++  for (let row = 0; row < 3; row += 1) {
++    for (let col = 0; col < 4; col += 1) {
++      const bottle = [0x2f6b3a, 0xb3382f, 0xd9a733][(row + col) % 3];
++      b.cyl(new THREE.MeshStandardMaterial({ color: bottle, roughness: 0.45 }), 0.045, 0.045, 0.2, 8, rightX - 0.42, 0.62 + row * 0.34, backZ + 0.5 + col * 0.12);
++    }
++  }
++
++  // --- A bench under the front window, a bin and a mat --------------------
++  b.box(wood, 1.8, 0.08, 0.44, w * 0.28, 0.46, frontZ - 0.42);
++  b.box(cane, 1.8, 0.42, 0.06, w * 0.28, 0.7, frontZ - 0.2);
++  for (const ox of [-0.8, 0.8]) {
++    b.box(steel, 0.05, 0.44, 0.4, w * 0.28 + ox, 0.24, frontZ - 0.42);
++  }
++  ctx.collider(w * 0.28, frontZ - 0.42, 1.9, 0.55, 0.9);
++  b.cyl(dark, 0.18, 0.15, 0.5, 12, rightX - 0.45, 0.4, frontZ - 0.5);
++  b.box(dark, 1.5, 0.02, 0.9, 0, 0.16, frontZ - 0.9);
++
+   // --- Corniche mural on the left wall -----------------------------------
+   const mural = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.25), new THREE.MeshBasicMaterial({ map: makeMuralTexture() }));
+-  mural.position.set(leftX + 0.03, 2.0, 1.4);
++  mural.position.set(leftX + 0.04, 1.95, 1.4);
+   mural.rotation.y = Math.PI / 2;
+   ctx.group.add(mural);
+ 
+@@ -227,21 +290,36 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
+     ctx.collider(px, pz, 0.5, 0.5, 0.9);
+   }
+ 
++  // --- A ceiling the room can sit under ----------------------------------
++  // The shell is 4.6 m tall: above a café's tables that is a lot of empty air
++  // and a wall the eye climbs. A boarded ceiling at 3.15 with beams over it
++  // brings the room down to a café's height.
++  b.box(ceilingMat, w - 0.5, 0.1, d - 0.5, 0, CEILING_Y, 0);
++  for (let bx2 = -w / 2 + 2.2; bx2 < w / 2 - 0.4; bx2 += 2.4) {
++    b.box(wood, 0.14, 0.16, d - 0.5, bx2, CEILING_Y - 0.13, 0);
++  }
++  b.box(ceilTrim, w - 0.45, 0.16, 0.2, 0, CEILING_Y - 0.1, backZ + 0.12);
++  b.box(ceilTrim, w - 0.45, 0.16, 0.2, 0, CEILING_Y - 0.1, frontZ - 0.12);
++  b.box(ceilTrim, 0.2, 0.16, d - 0.45, leftX + 0.12, CEILING_Y - 0.1, 0);
++  b.box(ceilTrim, 0.2, 0.16, d - 0.45, rightX - 0.12, CEILING_Y - 0.1, 0);
++
+   // --- Ceiling fan and light ---------------------------------------------
+-  b.cyl(dark, 0.06, 0.06, 0.3, 8, 0, h - 0.15, 1.2);
++  b.cyl(dark, 0.06, 0.06, 0.26, 8, 0, CEILING_Y - 0.2, 1.2);
+   for (let bl = 0; bl < 3; bl += 1) {
+     const ang = (bl / 3) * Math.PI * 2;
+-    b.box(wood, 0.9, 0.03, 0.18, Math.cos(ang) * 0.45, h - 0.32, 1.2 + Math.sin(ang) * 0.45);
++    b.box(wood, 0.9, 0.03, 0.18, Math.cos(ang) * 0.45, CEILING_Y - 0.36, 1.2 + Math.sin(ang) * 0.45);
+   }
+-  const roomLight = new THREE.PointLight(0xfff0d0, 26, 12, 2);
+-  roomLight.position.set(0, h - 0.7, 1.6);
++  // One warm pool over the tables, and two sconces on the side walls, instead
++  // of one light washing the whole room from the middle of the ceiling.
++  const roomLight = new THREE.PointLight(0xfff0d0, 15, 9, 2);
++  roomLight.position.set(0, CEILING_Y - 0.7, 1.9);
+   ctx.group.add(roomLight);
+-  for (const [lx3, lz3] of [[-w / 2 + 1.6, frontZ - 1.6], [w / 2 - 1.6, frontZ - 1.6]] as Array<[number, number]>) {
+-    b.cyl(dark, 0.22, 0.26, 0.06, 14, lx3, h - 0.08, lz3);
+-    b.sphere(glow, 0.13, 12, lx3, h - 0.2, lz3);
+-    const pl2 = new THREE.PointLight(0xffe9c4, 16, 9, 2);
+-    pl2.position.set(lx3, h - 0.4, lz3);
+-    ctx.group.add(pl2);
++  for (const [lx3, lz3, sx3] of [[leftX + 0.16, 1.2, 1], [rightX - 0.16, 1.2, -1]] as Array<[number, number, number]>) {
++    b.box(brass, 0.12, 0.26, 0.34, lx3, 2.1, lz3);
++    b.box(glow, 0.04, 0.18, 0.24, lx3 + sx3 * 0.07, 2.1, lz3);
++    const sconce = new THREE.PointLight(0xffdca8, 7, 6, 2);
++    sconce.position.set(lx3 + sx3 * 0.25, 2.1, lz3);
++    ctx.group.add(sconce);
+   }
+ 
+   b.flush(ctx.group);
+diff --git a/src/game/interiors/market.ts b/src/game/interiors/market.ts
+index 1b6e93f..0e147ab 100644
+--- a/src/game/interiors/market.ts
++++ b/src/game/interiors/market.ts
+@@ -66,13 +66,19 @@ function makePriceTexture(label: string): THREE.CanvasTexture {
+   });
+ }
+ 
++/** The market's own ceiling: the shell is 4.6 m, which is a barn. */
++const CEILING_Y = 3.15;
++
+ export function fitOutMarket(ctx: MarketFitOutCtx): void {
+   const b = new FitOutBatch();
+   const { w, d, h, wallThick } = ctx.dims;
+   const frontZ = d / 2;
+-  const backZ = -d / 2 + wallThick / 2;
+-  const leftX = -w / 2 + wallThick / 2;
+-  const rightX = w / 2 - wallThick / 2;
++  // The shell's wall boxes are centred on the wall line, so the face a player
++  // can see is half a wall thickness further in. Everything that hangs on a
++  // wall has to start from that face, or it is buried in the plaster.
++  const backZ = -d / 2 + wallThick;
++  const leftX = -w / 2 + wallThick;
++  const rightX = w / 2 - wallThick;
+   const cx = ctx.counter.x;
+   const cz = ctx.counter.z;
+   const cw = ctx.counter.w;
+@@ -105,6 +111,35 @@ export function fitOutMarket(ctx: MarketFitOutCtx): void {
+   floor.position.set(0, 0.145, 0);
+   ctx.group.add(floor);
+ 
++  // --- Tiled walls and a ceiling at shop height ---------------------------
++  // The shell is painted the street's olive inside and out, and its ceiling is
++  // 4.6 m up: a barn with a counter in it. A grocer's is white tile to shoulder
++  // height, paint above, and a boarded ceiling with strip lights in it.
++  const tileMat = new THREE.MeshStandardMaterial({ color: 0xe9edee, roughness: 0.55 });
++  const paintMat = new THREE.MeshStandardMaterial({ color: 0xe4dcc8, roughness: 0.95 });
++  const tileTop = 2.0;
++  const liner = (len: number, x: number, z: number, ry: number) => {
++    b.box(tileMat, len, tileTop, 0.03, x, tileTop / 2 + 0.14, z, ry);
++    b.box(paintMat, len, CEILING_Y - tileTop, 0.03, x, tileTop + (CEILING_Y - tileTop) / 2 + 0.14, z, ry);
++  };
++  liner(w - 0.1, 0, backZ + 0.02, 0);
++  liner(d - 0.1, leftX + 0.02, 0, Math.PI / 2);
++  liner(d - 0.1, rightX - 0.02, 0, Math.PI / 2);
++  const doorHalfW = 2.0;
++  const frontSegW = (w - doorHalfW * 2) / 2;
++  liner(frontSegW, -w / 2 + frontSegW / 2, frontZ - 0.02, 0);
++  liner(frontSegW, w / 2 - frontSegW / 2, frontZ - 0.02, 0);
++  // The ceiling, with a shadow gap at the wall.
++  const ceilingMat = new THREE.MeshStandardMaterial({
++    color: 0xece7da,
++    roughness: 0.95,
++    emissive: 0x2a2822,
++    emissiveIntensity: 0.5,
++  });
++  b.box(ceilingMat, w - 0.3, 0.1, d - 0.3, 0, CEILING_Y, 0);
++  b.box(new THREE.MeshStandardMaterial({ color: 0xc9c1ae, roughness: 0.9 }), w - 0.25, 0.14, 0.16, 0, CEILING_Y - 0.1, backZ + 0.1);
++  b.box(new THREE.MeshStandardMaterial({ color: 0xc9c1ae, roughness: 0.9 }), w - 0.25, 0.14, 0.16, 0, CEILING_Y - 0.1, frontZ - 0.1);
++
+   // --- Wall of goods behind the counter ----------------------------------
+   const wallW = Math.min(cw + 1.6, w - 1.0);
+   b.box(paleWood, wallW, 2.5, 0.3, cx, 1.4, backZ + 0.18);
+@@ -231,15 +266,15 @@ export function fitOutMarket(ctx: MarketFitOutCtx): void {
+ 
+   // --- Strip lights down the middle -------------------------------------
+   for (const lz of [-2.6, 0.5, 3.2]) {
+-    b.box(glow, 2.6, 0.08, 0.26, 0.2, h - 0.16, lz);
+-    b.box(steel, 2.7, 0.06, 0.32, 0.2, h - 0.09, lz);
+-    const pl = new THREE.PointLight(0xfff0cf, 22, 13, 2);
+-    pl.position.set(0.2, h - 0.5, lz);
++    b.box(glow, 2.6, 0.08, 0.26, 0.2, CEILING_Y - 0.16, lz);
++    b.box(steel, 2.7, 0.06, 0.32, 0.2, CEILING_Y - 0.09, lz);
++    const pl = new THREE.PointLight(0xfff0cf, 13, 8, 2);
++    pl.position.set(0.2, CEILING_Y - 0.45, lz);
+     ctx.group.add(pl);
+   }
+   // A cool light over the cold cases, so the steel and the bottles read.
+-  const coldLight = new THREE.PointLight(0xdbeafe, 14, 9, 2);
+-  coldLight.position.set(leftX + 1.2, h - 0.9, 0.6);
++  const coldLight = new THREE.PointLight(0xdbeafe, 9, 6, 2);
++  coldLight.position.set(leftX + 1.2, CEILING_Y - 0.7, 0.6);
+   ctx.group.add(coldLight);
+ 
+   // --- A wall clock and a hand-written "عروض" card -----------------------
+@@ -247,7 +282,7 @@ export function fitOutMarket(ctx: MarketFitOutCtx): void {
+   b.cyl(cream, 0.16, 0.16, 0.02, 16, rightX - 1.4, 2.7, backZ + 0.07, { x: Math.PI / 2 });
+   const offerTex = makePriceTexture('عرض');
+   const offer = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.35), new THREE.MeshBasicMaterial({ map: offerTex }));
+-  offer.position.set(leftX + 1.9, 2.9, backZ + 0.06);
++  offer.position.set(leftX + 1.9, 2.55, backZ + 0.04);
+   ctx.group.add(offer);
+ 
+   // A mat inside the door, and a stack of delivery crates by the entrance.
+diff --git a/src/game/interiors/police.ts b/src/game/interiors/police.ts
+index 18bdc26..f46d7d3 100644
+--- a/src/game/interiors/police.ts
++++ b/src/game/interiors/police.ts
+@@ -87,7 +87,7 @@ export function buildPolicePlan(ctx: PoliceFitOutCtx): void {
+   const T = POLICE_PLAN.wall;
+ 
+   const wallMat = new THREE.MeshStandardMaterial({ color: 0xd3cfc7, roughness: 0.94 });
+-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xe8e6e1, roughness: 0.97 });
++  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.97 });
+   const steelMat = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.42, metalness: 0.65 });
+   const floorMat = new THREE.MeshStandardMaterial({ color: 0x5f5546, roughness: 0.26, metalness: 0.2 });
+   const darkSteel = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.45, metalness: 0.6 });
+@@ -600,6 +600,39 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
+   poster.rotation.y = Math.PI / 2;
+   ctx.group.add(poster);
+ 
++  // Notice board: a cork board with real paper on it, between the cabinets and
++  // the cooler. The left wall was the emptiest run in the room and a station
++  // lobby always has one.
++  const corkMat = new THREE.MeshStandardMaterial({ color: 0xa8845a, roughness: 0.95 });
++  const frameMat = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.6 });
++  const boardZ = 6.55;
++  const boardW = 1.95;
++  const boardH = 1.08;
++  const boardY = 2.12;
++  b.box(frameMat, 0.05, boardH + 0.08, boardW + 0.08, lx + 0.03, boardY, boardZ);
++  b.box(corkMat, 0.03, boardH, boardW, lx + 0.06, boardY, boardZ);
++  const paperMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.9 });
++  const notices: Array<[number, number, number, number]> = [
++    [-0.62, 0.26, 0.34, 0.46], [-0.18, 0.3, 0.28, 0.36], [0.24, 0.27, 0.3, 0.44], [0.64, 0.3, 0.26, 0.34],
++    [-0.48, -0.2, 0.4, 0.3], [0.06, -0.22, 0.34, 0.28], [0.52, -0.2, 0.32, 0.32],
++  ];
++  for (const [dz, dy, w, h] of notices) {
++    b.box(paperMat, 0.012, h, w, lx + 0.08, boardY + dy, boardZ + dz);
++    // A pin at the top corner of each sheet.
++    b.box(brassMat, 0.016, 0.03, 0.03, lx + 0.09, boardY + dy + h / 2 - 0.04, boardZ + dz - w / 2 + 0.05);
++  }
++  // The header plate over the board.
++  const boardSign = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.24), new THREE.MeshBasicMaterial({ map: makePlateTexture('إعلانات') }));
++  boardSign.position.set(lx + 0.09, boardY + boardH / 2 + 0.26, boardZ);
++  boardSign.rotation.y = Math.PI / 2;
++  ctx.group.add(boardSign);
++
++  // Floor guide line from the door to the counter, worn navy.
++  const guide = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 4.6), new THREE.MeshStandardMaterial({ color: 0x22304a, roughness: 0.9 }));
++  guide.rotation.x = -Math.PI / 2;
++  guide.position.set(0, 0.142, frontZ - 3.0);
++  ctx.group.add(guide);
++
+   // Three-seat waiting bench.
+   const benchZ = 8.4;
+   b.box(darkSteel, 0.5, 0.06, 2.6, lx + 0.45, 0.42, benchZ);
+@@ -660,6 +693,24 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
+   plant(lx + 0.42, 9.9, 1.0);
+   plant(L.x1 - POLICE_PLAN.wall / 2 - 0.42, 9.6, 1.0);
+ 
++  // Right wall: the duty roster and the service charter, so the side the duty
++  // desk faces is not a blank white run.
++  const rx = L.x1 - POLICE_PLAN.wall / 2;
++  b.box(frameMat, 0.05, 1.0, 1.5, rx - 0.03, 2.05, 6.6);
++  b.box(whiteMat, 0.03, 0.9, 1.4, rx - 0.06, 2.05, 6.6);
++  for (let rr = 0; rr < 5; rr += 1) {
++    b.box(paperMat, 0.012, 0.11, 1.2, rx - 0.08, 2.36 - rr * 0.16, 6.6);
++  }
++  const rosterSign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.24), new THREE.MeshBasicMaterial({ map: makePlateTexture('جدول الخدمة') }));
++  rosterSign.position.set(rx - 0.09, 2.66, 6.6);
++  rosterSign.rotation.y = -Math.PI / 2;
++  ctx.group.add(rosterSign);
++  // Two framed certificates over the duty desk.
++  for (const [fz, fw, fh] of [[4.5, 0.62, 0.78], [5.35, 0.5, 0.62]] as Array<[number, number, number]>) {
++    b.box(frameMat, 0.04, fh, fw, rx - 0.02, 2.3, fz);
++    b.box(paperMat, 0.02, fh - 0.1, fw - 0.1, rx - 0.05, 2.3, fz);
++  }
++
+   // --- Queue rail ---------------------------------------------------------
+   const railPts: Array<[number, number]> = [[-1.5, 8.9], [-1.9, 7.4], [-2.3, 5.9]];
+   for (const [px, pz] of railPts) {
+@@ -681,9 +732,20 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
+   }
+ 
+   // --- Ceiling ------------------------------------------------------------
++  // The slab was the brightest surface in the room because seven lamps sat 30 cm
++  // under a white ceiling. The tiles are a warm grey and seam every 0.6 m, and
++  // the light comes from recessed troughs so the fittings glow, not the whole
++  // plane.
++  const seamMat = new THREE.MeshStandardMaterial({ color: 0x9b968d, roughness: 0.95 });
++  const ceilY = L.h - 0.04;
++  for (let sx = L.x0 + 0.6; sx < L.x1 - 0.3; sx += 0.6) b.box(seamMat, 0.014, 0.012, L.z1 - L.z0 - 0.1, sx, ceilY, (L.z0 + L.z1) / 2);
++  for (let sz2 = L.z0 + 0.6; sz2 < L.z1 - 0.3; sz2 += 0.6) b.box(seamMat, L.x1 - L.x0 - 0.1, 0.012, 0.014, (L.x0 + L.x1) / 2, ceilY, sz2);
+   for (const sz of [3.2, 6.4, 9.4]) {
+-    b.box(stripMat, 5.4, 0.06, 0.26, -0.4, L.h - 0.05, sz);
+-    b.box(darkSteel, 5.5, 0.05, 0.34, -0.4, L.h - 0.02, sz);
++    // A recessed trough with the strip sitting up inside it.
++    b.box(darkSteel, 5.66, 0.1, 0.42, -0.4, L.h - 0.05, sz);
++    b.box(ceilMat, 5.4, 0.04, 0.26, -0.4, L.h - 0.09, sz);
++    b.box(stripMat, 5.32, 0.05, 0.2, -0.4, L.h - 0.11, sz);
++    b.box(darkSteel, 5.5, 0.05, 0.3, -0.4, L.h - 0.02, sz);
+   }
+   for (const dx of [-4.2, 2.6]) {
+     for (const dz of [3.0, 5.6, 8.2]) b.cyl(whiteMat, 0.11, 0.11, 0.04, 12, dx, L.h - 0.03, dz);
+@@ -712,14 +774,21 @@ export function fitOutPoliceLobby(ctx: PoliceFitOutCtx): void {
+   ctx.group.add(matRing);
+ 
+   // --- Light --------------------------------------------------------------
++  // Hanging 0.28 m under the fittings lit the ceiling more than the room. They
++  // sit down at head height for a tall room (3.3 m) with a short range, so the
++  // floor and the counter pool instead of the whole room washing out.
+   for (const [px, pz, intensity] of [
+-    [-3.4, 8.6, 30], [2.6, 8.8, 26], [-0.4, 9.0, 24],
+-    [-3.2, 5.2, 26], [2.4, 5.4, 24], [-0.4, 4.2, 26], [0.2, 2.6, 20],
++    [-3.4, 8.6, 15], [2.6, 8.8, 13], [-0.4, 9.0, 12],
++    [-3.2, 5.2, 14], [2.4, 5.4, 12], [-0.4, 4.2, 13], [0.2, 2.6, 10],
+   ] as Array<[number, number, number]>) {
+-    const pl = new THREE.PointLight(0xffe8c4, intensity, 11, 2);
+-    pl.position.set(px, L.h - 0.28, pz);
++    const pl = new THREE.PointLight(0xffe8c4, intensity, 7.2, 2);
++    pl.position.set(px, L.h - 0.55, pz);
+     ctx.group.add(pl);
+   }
++  // A wash down the navy wall so the emblem reads from the door.
++  const wallWash = new THREE.PointLight(0xfff0d8, 9, 6.5, 2);
++  wallWash.position.set(0.15, L.h - 0.6, backZ + 1.5);
++  ctx.group.add(wallWash);
+ 
+   b.flush(ctx.group);
+ }
+diff --git a/src/game/interiors/rooms.ts b/src/game/interiors/rooms.ts
+index 7e27015..60f989d 100644
+--- a/src/game/interiors/rooms.ts
++++ b/src/game/interiors/rooms.ts
+@@ -152,10 +152,13 @@ function makeChartTexture(): THREE.CanvasTexture {
+ export function fitOutRoom(kind: RoomKind, ctx: RoomFitOutCtx): void {
+   const b = new FitOutBatch();
+   const { w, d, h, wallThick } = ctx.dims;
+-  const frontZ = d / 2;
+-  const backZ = -d / 2 + wallThick / 2;
+-  const leftX = -w / 2 + wallThick / 2;
+-  const rightX = w / 2 - wallThick / 2;
++  const frontZ = d / 2 - wallThick;
++  // The shell's wall boxes are centred on the wall line, so the face a player
++  // can see is half a wall thickness further in. Everything that hangs on a
++  // wall has to start from that face, or it is buried in the plaster.
++  const backZ = -d / 2 + wallThick;
++  const leftX = -w / 2 + wallThick;
++  const rightX = w / 2 - wallThick;
+   const cw = ctx.counter.w;
+   const cz = ctx.counter.z;
+   const cx = ctx.counter.x;
+diff --git a/src/game/models.ts b/src/game/models.ts
+index 5680fc6..4517044 100644
+--- a/src/game/models.ts
++++ b/src/game/models.ts
+@@ -2955,7 +2955,9 @@ export function createEnterableInteriorBuilding(cfg: {
+       minZ: cfg.cz - d / 2 + 0.35,
+       maxZ: cfg.cz + d / 2 - 0.35,
+     },
+-    ceilingY: isHospital ? KTA_HOSPITAL_CEILING_Y : h,
++    // Rooms that hang a ceiling under the shell report it, so the camera stays
++    // under it instead of looking at the back of the slab.
++    ceilingY: isHospital ? KTA_HOSPITAL_CEILING_Y : cfg.kind === 'cafe' || cfg.kind === 'market' ? 3.15 : h,
+     interactPoint: {
+       x: cfg.cx,
+       z: cfg.cz + (interactLocalZ + 1.0) * dirZ,
+diff --git a/src/game/newCity/printWorks.ts b/src/game/newCity/printWorks.ts
+index d944e74..dfbdb3e 100644
+--- a/src/game/newCity/printWorks.ts
++++ b/src/game/newCity/printWorks.ts
+@@ -254,6 +254,70 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
+     group.add(stack);
+   }
+ 
++  // --- the hall under the mezzanine ---------------------------------------
++  // The ground floor was the darkest box in the city: a 20.8 m shell with one
++  // lamp at roof level and nothing on its walls. Work lamps hang over the floor
++  // now, the press has its own light, and the walls carry the works' own output
++  // pinned up the way a shop floor always has it: sheets off the last run, the
++  // job board, and a colour strip off the press.
++  const shadeMat = new THREE.MeshStandardMaterial({ color: 0x3c4148, roughness: 0.6, metalness: 0.2 });
++  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffe9b8, emissive: 0xffd489, emissiveIntensity: 1.4, roughness: 0.4 });
++  const hangLamp = (lx: number, lz: number, intensity: number) => {
++    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8), shadeMat);
++    stem.position.set(lx, floorTop + 3.55, lz);
++    group.add(stem);
++    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.34, 16, 1, true), shadeMat);
++    shade.position.set(lx, floorTop + 3.12, lz);
++    shade.rotation.x = Math.PI;
++    group.add(shade);
++    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbMat);
++    bulb.position.set(lx, floorTop + 3.02, lz);
++    group.add(bulb);
++    const light = new THREE.PointLight(0xffe0b0, intensity, 12, 1.9);
++    light.position.set(lx, floorTop + 2.95, lz);
++    group.add(light);
++  };
++  hangLamp(cx - 3.5, cz + 5.5, 26);
++  hangLamp(cx + 4.0, cz + 3.0, 24);
++  hangLamp(cx + 3.5, cz - 3.5, 24);
++  hangLamp(cx - 6.0, cz + 0.5, 22);
++  // The press gets a warm lamp of its own, so the machine is the lit thing.
++  const pressLamp = new THREE.PointLight(0xffdca0, 20, 8.5, 1.9);
++  pressLamp.position.set(pressX, floorTop + 2.9, pressZ + 1.2);
++  group.add(pressLamp);
++
++  // Sheets off the last run, pinned along the east wall over the paper stacks.
++  const sheetCols = [0xf2ecdc, 0xe8d9b8, 0xd9e2ea, 0xefe0d6, 0xe6e0d2, 0xdce8dc];
++  const sheetMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 });
++  for (let i = 0; i < 6; i += 1) {
++    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.6), sheetMat(sheetCols[i % sheetCols.length]));
++    sh.position.set(cx + inner / 2 - 0.02, floorTop + 2.05, cz - 1.0 + i * 1.35);
++    sh.rotation.y = -Math.PI / 2;
++    group.add(sh);
++    // A band of ink across each sheet, so they read as printed and not blank.
++    const band = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.34), sheetMat([0x2f3439, 0x6b4a2f, 0x24405a][i % 3]));
++    band.position.set(cx + inner / 2 - 0.03, floorTop + 1.62, cz - 1.0 + i * 1.35);
++    band.rotation.y = -Math.PI / 2;
++    group.add(band);
++  }
++
++  // The job board by the press room door: a dark frame, paper jobs on it.
++  const boardW = 2.6;
++  const boardZ = cz + 3.2;
++  const boardX = cx - inner / 2 + 0.02;
++  const board = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, boardW), trimMat);
++  board.position.set(boardX, floorTop + 2.1, boardZ);
++  group.add(board);
++  const corkFace = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.0, boardW - 0.15), new THREE.MeshStandardMaterial({ color: 0x9d7a4f, roughness: 0.95 }));
++  corkFace.position.set(boardX + 0.05, floorTop + 2.1, boardZ);
++  group.add(corkFace);
++  for (let i = 0; i < 5; i += 1) {
++    const job = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.5), sheetMat(0xf4f0e2));
++    job.position.set(boardX + 0.08, floorTop + 2.1, boardZ - 1.0 + i * 0.5);
++    job.rotation.y = Math.PI / 2;
++    group.add(job);
++  }
++
+   // The room behind the press: north-west corner, its own door on its south
+   // side so the press stands between it and the hall.
+   const roomW = 9;
