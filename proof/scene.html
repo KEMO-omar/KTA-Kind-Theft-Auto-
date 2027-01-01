@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>KTA scene harness</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b1220; overflow: hidden; }
+      #mount { position: fixed; inset: 0; }
+      #stats { position: fixed; left: 8px; top: 8px; font: 12px/1.35 monospace; color: #a7f3d0; background: #000a; padding: 5px 8px; white-space: pre; z-index: 10; }
+    </style>
+  </head>
+  <body>
+    <div id="mount"></div>
+    <div id="stats">booting</div>
+    <script type="module" src="./scene.ts"></script>
+  </body>
+</html>

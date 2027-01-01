@@ -102,6 +102,15 @@ const CAFE_PARTS = {
   railEast: { dx: 10.2, dz: 1.8, w: 0.18, d: 15.4 },
   railBack: { dx: 2.35, dz: -5.9, w: 15.7, d: 0.18 },
 } as const;
+import { GUN_SPECS, MELEE } from './weaponSpecs';
+import {
+  COOL_PER_SECOND,
+  HEAT,
+  HEAT_SOURCE_COOLDOWN,
+  QUIET_BEFORE_COOLING,
+  heatFloorForStars,
+  starsForHeat,
+} from './wanted';
 import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
 import { MISSION_09, guardVision } from '../data/mission09NameInFile';
 import { CORNICHE_SPAWNS } from './cornicheSpawns';
@@ -620,6 +629,10 @@ export class KtaGameEngine {
   private currentLevel = 1;
   private wantedStars = 0;
   private crimeHeat = 0;
+  /** Seconds since the last crime; heat only comes off while this is long. */
+  private heatIdle = 0;
+  /** Per-kind gates, so a burst of bullets is not a burst of heat. */
+  private heatCooldowns: Record<string, number> = {};
   private wantedHideTimer = 0;
   private isWasted = false;
   private actionCooldown = 0;
@@ -4411,7 +4424,7 @@ export class KtaGameEngine {
 
     if (best.isTraffic) {
       best.isTraffic = false;
-      this.addCrimeHeat(55);
+      this.addCrimeHeat(HEAT.stealCar);
       this.speak(
         this.language === 'ar' ? 'سواق الغلابة' : 'Angry Driver',
         this.language === 'ar' ? 'يا عم انت بتسحب عربيتي كده عادي؟!' : 'Hey! You just took my ride!',
@@ -4539,7 +4552,7 @@ export class KtaGameEngine {
           false,
           false,
         );
-        this.addCrimeHeat(75);
+        this.addCrimeHeat(HEAT.tankShell);
         return;
       }
 
@@ -4580,7 +4593,7 @@ export class KtaGameEngine {
           false,
           false,
         );
-        this.addCrimeHeat(32);
+        this.addCrimeHeat(HEAT.heliGun, 'heliGun');
         return;
       }
 
@@ -4607,21 +4620,47 @@ export class KtaGameEngine {
     }
 
     if (this.activeWeapon === 'melee') {
-      this.actionCooldown = 0.34;
+      // A swing, not a shot. It used to be a radius with no direction and 38
+      // damage - enough to take three swings at a civilian who had already
+      // walked away, which is why it read as "مبتضربش حد". Now it is a cone in
+      // front of him, it hits everything inside it at once, it staggers what it
+      // hits, and a swing drops a civilian where he stands.
+      this.actionCooldown = MELEE.cd;
       playWeaponFire(this.playerRig.weaponMeshes.melee);
-      const reach = 2.75 * Math.max(1, this.currentPlayerScale * 0.78);
+      this.heroCharacter?.setPose('swing');
+      const reach = MELEE.reach * Math.max(1, this.currentPlayerScale * 0.78);
+      const facingX = Math.sin(this.playerYaw);
+      const facingZ = Math.cos(this.playerYaw);
+      const arcCos = Math.cos(MELEE.arc / 2);
+      let landed = false;
       for (const ped of this.peds) {
-        if (ped.dead) continue;
-        const d = Math.hypot(ped.x - this.playerX, ped.z - this.playerZ);
-        if (d < reach) {
-          this.damagePed(
-            ped,
-            Math.round(38 * dmgMul),
-            Math.sin(this.playerYaw) * (this.activeCheats.has('superpunch') ? 5.0 : 1.0),
-            Math.cos(this.playerYaw) * (this.activeCheats.has('superpunch') ? 5.0 : 1.0),
-          );
-        }
+        if (ped.dead || ped.isPartner || ped.isBuddy) continue;
+        const dx = ped.x - this.playerX;
+        const dz = ped.z - this.playerZ;
+        const d = Math.hypot(dx, dz);
+        if (d > reach) continue;
+        // Behind him is not in the swing. A body standing on top of him has no
+        // usable direction, so that one always counts.
+        if (d > 0.4 && (dx * facingX + dz * facingZ) / d < arcCos) continue;
+        const push = this.activeCheats.has('superpunch') ? 5.0 : 1.15;
+        this.damagePed(ped, Math.round(MELEE.dmg * dmgMul), (dx / (d || 1)) * push, (dz / (d || 1)) * push);
+        // He has to be able to see that the swing connected.
+        this.pedInstances.get(ped)?.setPose('hit');
+        landed = true;
       }
+      // A car takes a dent from a swing; it does not shrug it off entirely.
+      for (const v of this.vehicles) {
+        if (v === this.drivenVehicle || v.exploded) continue;
+        const dx = v.x - this.playerX;
+        const dz = v.z - this.playerZ;
+        const d = Math.hypot(dx, dz);
+        if (d > MELEE.vehicleReach) continue;
+        if (d > 0.4 && (dx * facingX + dz * facingZ) / d < arcCos) continue;
+        this.damageVehicle(v, MELEE.vehicleDmg);
+        this.spawnBurst(v.x, v.y + 1, v.z, 0xfbbf24, 4, 6);
+        landed = true;
+      }
+      if (landed) soundEngine.playAction('crash');
       if (this.activeCheats.has('superpunch')) {
         for (const v of this.vehicles) {
           if (v === this.drivenVehicle || v.exploded) continue;
@@ -4650,18 +4689,7 @@ export class KtaGameEngine {
       }
     }
 
-    const specs: Record<
-      Exclude<WeaponId, 'melee'>,
-      { cd: number; speed: number; dmg: number; pellets: number; spread: number; color: number; explosive: boolean }
-    > = {
-      pistol: { cd: 0.26, speed: 56, dmg: 26, pellets: 1, spread: 0.02, color: 0xfef08a, explosive: false },
-      smg: { cd: 0.1, speed: 58, dmg: 16, pellets: 1, spread: 0.06, color: 0xfbbf24, explosive: false },
-      shotgun: { cd: 0.62, speed: 50, dmg: 22, pellets: 5, spread: 0.2, color: 0xf97316, explosive: false },
-      rifle: { cd: 0.13, speed: 68, dmg: 24, pellets: 1, spread: 0.025, color: 0x38bdf8, explosive: false },
-      rpg: { cd: 1.05, speed: 36, dmg: 120, pellets: 1, spread: 0, color: 0xef4444, explosive: true },
-    };
-
-    const s = specs[this.activeWeapon];
+    const s = GUN_SPECS[this.activeWeapon];
     this.actionCooldown = s.cd;
     playWeaponFire(this.playerRig.weaponMeshes[this.activeWeapon]);
     this.muzzleFlashTimer = 0.06;
@@ -4706,7 +4734,10 @@ export class KtaGameEngine {
         vy,
         Math.cos(yaw) * horizSpeed,
         yaw,
-        s.explosive ? 2.4 : 1.85,
+        // Flight time is the weapon's reach, in seconds: a pistol bullet dies
+        // at 55 m and a rifle bullet carries to 95 m. Every gun used to get the
+        // same 1.85 s, which put a pistol round 100 m down the street.
+        s.range / s.speed,
         Math.round(s.dmg * dmgMul),
         s.color,
         s.explosive || this.activeCheats.has('explosiveammo'),
@@ -4716,7 +4747,7 @@ export class KtaGameEngine {
     }
 
     if (this.activeWeapon === 'rpg' || this.activeCheats.has('explosiveammo')) {
-      this.addCrimeHeat(65);
+      this.addCrimeHeat(HEAT.rpgShot);
     }
   }
 
@@ -4750,9 +4781,9 @@ export class KtaGameEngine {
       this.stats.takedowns += 1;
       this.addRespect(ped.isHostile || ped.isPolice ? 55 : 15);
       if (ped.isPolice) {
-        this.addCrimeHeat(130);
+        this.addCrimeHeat(HEAT.killPolice);
       } else if (!ped.isHostile) {
-        this.addCrimeHeat(75);
+        this.addCrimeHeat(HEAT.killCivilian);
       }
 
       const dropMesh = createPickupMesh('cash');
@@ -4790,11 +4821,11 @@ export class KtaGameEngine {
       ped.x += dirX * 0.45;
       ped.z += dirZ * 0.45;
       if (ped.isPolice) {
-        this.addCrimeHeat(55);
+        this.addCrimeHeat(HEAT.hitPolice, 'hitPolice');
       } else if (!ped.isHostile) {
         ped.fleeTimer = 5.0;
         ped.yaw = Math.atan2(ped.x - this.playerX, ped.z - this.playerZ);
-        this.addCrimeHeat(35);
+        this.addCrimeHeat(HEAT.hitCivilian, 'hitCivilian');
       }
     }
   }
@@ -4819,9 +4850,9 @@ export class KtaGameEngine {
         v.trafficRider = undefined;
       }
       if (v.isPolice) {
-        this.addCrimeHeat(v.isTank ? 220 : 120);
+        this.addCrimeHeat(v.isTank ? HEAT.destroyTank : HEAT.destroyPoliceVehicle);
       } else {
-        this.addCrimeHeat(70);
+        this.addCrimeHeat(HEAT.destroyCivilianVehicle);
       }
       this.triggerExplosion(v.x, v.z, v.y + 1.0);
       if (this.drivenVehicle === v) {
@@ -4889,18 +4920,29 @@ export class KtaGameEngine {
     }
   }
 
-  private addCrimeHeat(heatDelta: number) {
+  /**
+   * Add police heat for a crime.
+   *
+   * `source` names a kind of crime that can repeat faster than it should count:
+   * a burst of bullets into one car used to add 75 heat per bullet, so nine
+   * bullets - under a second of SMG fire - were a five-star lockdown. A source
+   * with an entry in HEAT_SOURCE_COOLDOWN cannot add heat again until its gate
+   * has run out.
+   */
+  private addCrimeHeat(heatDelta: number, source?: string) {
     if (heatDelta <= 0) return;
+    if (source) {
+      const gate = HEAT_SOURCE_COOLDOWN[source] ?? 0;
+      if (gate > 0) {
+        if ((this.heatCooldowns[source] ?? 0) > 0) return;
+        this.heatCooldowns[source] = gate;
+      }
+    }
     this.crimeHeat = Math.min(1000, this.crimeHeat + heatDelta);
+    this.heatIdle = 0;
     this.wantedHideTimer = 0;
 
-    let targetStars = 0;
-    if (this.crimeHeat >= 650) targetStars = 5;
-    else if (this.crimeHeat >= 420) targetStars = 4;
-    else if (this.crimeHeat >= 240) targetStars = 3;
-    else if (this.crimeHeat >= 100) targetStars = 2;
-    else if (this.crimeHeat >= 1) targetStars = 1;
-
+    const targetStars = starsForHeat(this.crimeHeat);
     if (targetStars > this.wantedStars) {
       this.addWanted(targetStars - this.wantedStars);
     }
@@ -4910,8 +4952,7 @@ export class KtaGameEngine {
     if (delta <= 0) return;
     const prev = this.wantedStars;
     const next = Math.min(5, this.wantedStars + delta);
-    const minHeat = [0, 40, 120, 260, 440, 680][next] ?? 0;
-    this.crimeHeat = Math.max(this.crimeHeat, minHeat);
+    this.crimeHeat = Math.max(this.crimeHeat, heatFloorForStars(next));
     if (next > prev) {
       this.wantedStars = next;
       this.wantedHideTimer = 0;
@@ -5044,7 +5085,7 @@ export class KtaGameEngine {
       h.rig.bodyMat.color.setHex(0x18181b);
       this.cash += 500;
       this.addRespect(120);
-      this.addCrimeHeat(180);
+      this.addCrimeHeat(HEAT.chopperDown);
       soundEngine.playExplosion();
       this.spawnBurst(h.x, h.y + 1.4, h.z, 0xf97316, 18, 15, 6);
       this.showBanner(
@@ -5053,7 +5094,7 @@ export class KtaGameEngine {
         3.2,
       );
     } else {
-      this.addCrimeHeat(45);
+      this.addCrimeHeat(HEAT.hitChopper, 'hitChopper');
     }
   }
 
@@ -7138,6 +7179,14 @@ export class KtaGameEngine {
 
   public respawnPlayer() {
     this.isWasted = false;
+    // The death clip clamps on its last frame and holds it. Nothing cleared it
+    // on respawn, so he came back lying on the ground and only stood up when a
+    // jump cleared the pose: "بيرجع نايم على الأرض ... مش بيتحرك الا لما اخليه
+    // ينط". Every held pose goes, so the first frame back is a standing body.
+    this.heroCharacter?.clearPose();
+    this.heroCharacter?.setSeated(false);
+    this.heatIdle = 0;
+    this.heatCooldowns = {};
     this.health = this.maxHealth;
     this.armor = 50;
     this.wantedStars = 0;
@@ -7340,7 +7389,7 @@ export class KtaGameEngine {
                 driven.speed *= 0.88;
                 this.triggerCameraShake(0.24, 0.16);
                 this.damageVehicle(other, 145);
-                this.addCrimeHeat(other.isPolice ? 90 : 45);
+                this.addCrimeHeat(other.isPolice ? HEAT.ramPolice : HEAT.ramCivilian, 'ram');
               } else {
                 a.speed *= 0.45 * (1 - pushA * 0.35);
                 b.speed *= 0.45 * (1 - pushB * 0.35);
@@ -7364,7 +7413,7 @@ export class KtaGameEngine {
                     1.8,
                   );
                 }
-                if (a.isPolice || b.isPolice) this.addCrimeHeat(65);
+                if (a.isPolice || b.isPolice) this.addCrimeHeat(HEAT.ramPolice, 'ram');
               }
             } else {
               a.speed *= 0.45 * (1 - pushA * 0.35);
@@ -8231,10 +8280,21 @@ export class KtaGameEngine {
       this.playerVy = 0;
     }
 
-    // Falling has a clip of its own; it holds while the player is off the ground
-    // and coming down, and hands back to the locomotion pose on landing.
-    if (this.playerY > groundY + 0.25 && this.playerVy < -1.0) this.heroCharacter?.setPose('fall');
-    else this.heroCharacter?.clearPose('fall');
+    // A jump is a jump. It used to play `fall` on the way down - a body going
+    // over onto its back - which is Kareem's "كيمو لما ببنط بيتقلب على ضهرو".
+    // The tucked jump pose covers the arc; `fall` is kept for a long drop, where
+    // the body really is falling and not coming back up.
+    const airborne = this.playerY > groundY + 0.25;
+    if (airborne && this.playerVy < -16) {
+      this.heroCharacter?.clearPose('jump');
+      this.heroCharacter?.setPose('fall');
+    } else if (airborne) {
+      this.heroCharacter?.clearPose('fall');
+      this.heroCharacter?.setPose('jump');
+    } else {
+      this.heroCharacter?.clearPose('fall');
+      this.heroCharacter?.clearPose('jump');
+    }
 
     // Water channel safety rescue (keeps player safely on bridges or beach!)
     if (this.isInWaterChannel(this.playerX, this.playerZ, this.playerY)) {
@@ -9375,7 +9435,7 @@ export class KtaGameEngine {
               hit = true;
               this.spawnBurst(p.x, p.y, p.z, 0xfbbf24, 4, 7);
               this.damageVehicle(v, p.damage);
-              if (v.isPolice) this.addCrimeHeat(75);
+              if (v.isPolice) this.addCrimeHeat(HEAT.bulletOnPoliceVehicle, 'bulletOnPoliceVehicle');
               break;
             }
           }
@@ -9652,6 +9712,23 @@ export class KtaGameEngine {
 
   private updateWantedSystem(dt: number) {
     soundEngine.setPoliceSiren(this.wantedStars > 0 && !this.isWasted);
+
+    // Repeat gates run down, and heat cools once the street has been quiet for a
+    // few seconds. Without this a single burst stayed at five stars forever:
+    // nothing in the old system ever took heat away.
+    for (const key of Object.keys(this.heatCooldowns)) {
+      if (this.heatCooldowns[key] > 0) this.heatCooldowns[key] = Math.max(0, this.heatCooldowns[key] - dt);
+    }
+    this.heatIdle += dt;
+    if (this.heatIdle > QUIET_BEFORE_COOLING && this.crimeHeat > 0) {
+      this.crimeHeat = Math.max(0, this.crimeHeat - COOL_PER_SECOND * dt);
+      const cooledTo = starsForHeat(this.crimeHeat);
+      if (cooledTo < this.wantedStars) {
+        this.wantedStars = cooledTo;
+        this.emitHud();
+      }
+    }
+
     if (this.wantedStars <= 0) {
       this.wantedHideTimer = 0;
       return;

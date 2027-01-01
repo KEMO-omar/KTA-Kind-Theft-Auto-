@@ -48,7 +48,20 @@ export type CharacterPose =
   | 'hit'
   | 'interaction'
   | 'punch'
-  | 'shoot';
+  | 'shoot'
+  /**
+   * A body through a jump's arc, tucked. No clip ships a jump - the rigs carry
+   * `fall`, which is a body going down backwards - so this pose is posed on the
+   * bones instead (see applyProcedural). It was Kareem's "كيمو لما ببنط بيتقلب
+   * على ضهرو": a jump used to play the fall clip on the way down.
+   */
+  | 'jump'
+  /**
+   * The melee swing: one arm sweeping across the body over a third of a second.
+   * The rig's `punch` clip is a straight jab and leaves a bat hanging at the
+   * hip, so the swing is posed here too.
+   */
+  | 'swing';
 
 /**
  * Ground speed each locomotion cycle covers, measured off the clips themselves as
@@ -469,6 +482,87 @@ export function createCharacterInstance(
   if (walkClip) strideSpeeds.walk = measureClipSpeed(body, walkClip);
   if (runClip) strideSpeeds.run = measureClipSpeed(body, runClip);
 
+  // ---- Procedural poses: the jump and the melee swing
+  //
+  // Neither ships a clip. `fall` is a body going down backwards, which is why a
+  // jump read as landing on his back, and `punch` is a straight jab that leaves
+  // a bat at the hip. Both are posed here on top of whatever clip is running:
+  // the mixer writes the clip pose, then these offsets are added to it, so a
+  // walk, a run or an idle keeps breathing underneath.
+  const jumpBones = {
+    thighL: boneNamed(root, 'thigh_l', 'Thigh.L', 'ThighL', 'UpperLeg.L'),
+    thighR: boneNamed(root, 'thigh_r', 'Thigh.R', 'ThighR', 'UpperLeg.R'),
+    calfL: boneNamed(root, 'calf_l', 'Calf.L', 'CalfL', 'LowerLeg.L'),
+    calfR: boneNamed(root, 'calf_r', 'Calf.R', 'CalfR', 'LowerLeg.R'),
+    upperArmL: boneNamed(root, 'upperarm_l', 'UpperArm.L', 'Arm.L', 'LeftArm'),
+    upperArmR: boneNamed(root, 'upperarm_r', 'UpperArm.R', 'Arm.R', 'RightArm'),
+    lowerArmR: boneNamed(root, 'lowerarm_r', 'LowerArm.R', 'Forearm.R', 'RightForearm'),
+    spine: boneNamed(root, 'spine_02', 'Spine2', 'Spine_02', 'Spine'),
+  };
+
+  /** How long the swing takes, and how far into it the arm is fully across. */
+  const SWING_SECONDS = 0.34;
+  let jumping = false;
+  let jumpBlend = 0;
+  /** Seconds into a swing, or -1 when no swing is playing. */
+  let swingTime = -1;
+
+  const addRotation = (bone: THREE.Object3D | null, x: number, y: number, z: number) => {
+    if (!bone) return;
+    bone.rotation.x += x;
+    bone.rotation.y += y;
+    bone.rotation.z += z;
+  };
+
+  /**
+   * The jump's shape: knees drawn up and out, arms carried slightly back, a
+   * small forward lean. Applied as an offset, so it rides over the walk cycle
+   * and the body still moves while it is in the air.
+   */
+  const poseJump = (blend: number) => {
+    addRotation(jumpBones.thighL, -0.95 * blend, 0, 0.1 * blend);
+    addRotation(jumpBones.thighR, -0.62 * blend, 0, -0.08 * blend);
+    addRotation(jumpBones.calfL, 1.35 * blend, 0, 0);
+    addRotation(jumpBones.calfR, 0.95 * blend, 0, 0);
+    addRotation(jumpBones.upperArmL, -0.55 * blend, 0, -0.22 * blend);
+    addRotation(jumpBones.upperArmR, -0.4 * blend, 0, 0.22 * blend);
+    addRotation(jumpBones.spine, 0.14 * blend, 0, 0);
+  };
+
+  /**
+   * The swing's shape over its third of a second: the right arm lifts behind
+   * the shoulder and then sweeps down and across the body, which is what a bat
+   * or a stick does when it hits something.
+   */
+  const poseSwing = (t: number) => {
+    const phase = THREE.MathUtils.clamp(t / SWING_SECONDS, 0, 1);
+    // Wind up quickly, swing through, then settle: sin(pi * phase) peaks at the
+    // middle, so the arm is fully across exactly when the hit lands.
+    const arc = Math.sin(Math.PI * Math.min(1, phase * 1.15));
+    const windUp = Math.max(0, 1 - phase * 3.2);
+    addRotation(jumpBones.upperArmR, -2.35 * arc + 0.55 * windUp, 0, -0.35 * arc);
+    addRotation(jumpBones.lowerArmR, -0.5 * arc, 0, 0);
+    addRotation(jumpBones.upperArmL, -0.25 * arc, 0, 0.1 * arc);
+    addRotation(jumpBones.spine, 0.06 * arc, -0.42 * arc, 0);
+  };
+
+  const applyProcedural = (dt: number) => {
+    jumpBlend = THREE.MathUtils.damp(jumpBlend, jumping ? 1 : 0, 16, dt);
+    if (jumpBlend > 0.002) poseJump(jumpBlend);
+    else jumpBlend = 0;
+    if (swingTime >= 0) {
+      swingTime += dt;
+      if (swingTime > SWING_SECONDS) swingTime = -1;
+      else poseSwing(swingTime);
+    }
+  };
+
+  /** Every animation step goes through here, so the procedural layer always runs. */
+  const advance = (dt: number) => {
+    mixer.update(dt);
+    applyProcedural(dt);
+  };
+
   let current: CharacterPose = 'idle';
   // punch, shoot, hit and interaction play once and hand control back. death plays
   // once and clamps on its settled frame, because looping it reads as dying over and
@@ -501,6 +595,15 @@ export function createCharacterInstance(
   actions.idle?.play();
 
   const setPose = (pose: CharacterPose) => {
+    // The two procedural poses have no clip to look up.
+    if (pose === 'jump') {
+      jumping = true;
+      return;
+    }
+    if (pose === 'swing') {
+      swingTime = 0;
+      return;
+    }
     const action = actions[pose];
     if (!action) return;
     if (ONE_SHOT.includes(pose) || CLAMPED_HOLD.includes(pose)) {
@@ -532,6 +635,14 @@ export function createCharacterInstance(
   };
 
   const clearPose = (pose?: CharacterPose) => {
+    if (pose === 'jump') {
+      jumping = false;
+      return;
+    }
+    if (pose === 'swing') {
+      swingTime = -1;
+      return;
+    }
     if (pose && hold !== pose) return;
     hold = null;
     // Only a blanket clear cancels a swing that is still playing.
@@ -543,7 +654,7 @@ export function createCharacterInstance(
     if (oneShot) {
       const action = actions[oneShot];
       play(oneShot);
-      mixer.update(dt);
+      advance(dt);
       // LoopOnce + clampWhenFinished parks the action on its last frame, so the
       // finished pose shows for exactly one update and is then handed back.
       if (action && action.time >= action.getClip().duration - 0.001) oneShot = null;
@@ -551,7 +662,7 @@ export function createCharacterInstance(
     }
     if (hold) {
       play(hold);
-      mixer.update(dt);
+      advance(dt);
       const held = actions[hold];
       if (hold === 'aim' && held) {
         const freezeAt = held.getClip().duration * AIM_HOLD_FRACTION;
@@ -574,7 +685,7 @@ export function createCharacterInstance(
     }
     if (seated) {
       play('seated');
-      mixer.update(dt);
+      advance(dt);
       return;
     }
     const pose: CharacterPose = canRun && speed > RUN_ABOVE ? 'run' : speed > 0.35 ? 'walk' : 'idle';
@@ -589,7 +700,7 @@ export function createCharacterInstance(
       const measured = strideSpeeds[pose] ?? (pose === 'run' ? RUN_CLIP_SPEED : WALK_CLIP_SPEED);
       action.timeScale = THREE.MathUtils.clamp(speed / Math.max(0.05, measured), 0.65, STRIDE_TIME_SCALE_MAX);
     }
-    mixer.update(dt);
+    advance(dt);
   };
 
   const primitiveMeshes: THREE.Mesh[] = [];
