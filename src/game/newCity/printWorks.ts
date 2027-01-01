@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BuildingCollider, RooftopSurface } from '../city';
+import { makeCanvasTexture } from '../interiors/fitout';
 
 /**
  * The print works: missions 2, 6 and 7 all stand in this building, so it is the
@@ -134,7 +135,10 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   // reflect. 0.1 with a rougher surface reads as painted plant under the roof
   // lamp. This material is local to the print works, so it changes nothing else.
   const steelMat = new THREE.MeshStandardMaterial({ color: STEEL, roughness: 0.72, metalness: 0.1 });
-  const pressMat = new THREE.MeshStandardMaterial({ color: PRESS, roughness: 0.5, metalness: 0.55 });
+  // Painted cast iron, not chrome: at 0.55 metalness with no environment map
+  // the machine rendered as a black slab from every angle, which is the same
+  // trap the steel material above already documents.
+  const pressMat = new THREE.MeshStandardMaterial({ color: 0x3d4a57, roughness: 0.62, metalness: 0.12 });
   const paperMat = new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.95 });
   const trimMat = new THREE.MeshStandardMaterial({ color: TRIM, roughness: 0.8 });
 
@@ -243,8 +247,68 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   const pressFeed = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.7), steelMat);
   pressFeed.position.set(pressX + 2.4, floorTop + 0.45, pressZ);
   group.add(pressFeed);
+  // The machine reads as a press only with its stations on it: a feeder pile at
+  // one end, a delivery table at the other with the run coming off, guards over
+  // the rollers, and a control panel on the side the operator stands.
+  const guardMat = new THREE.MeshStandardMaterial({ color: 0xc4a13c, roughness: 0.6, metalness: 0.1 });
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x23282e, roughness: 0.5, metalness: 0.2 });
+  const workLampMat = new THREE.MeshStandardMaterial({ color: 0xffe9b8, emissive: 0xffd489, emissiveIntensity: 1.3, roughness: 0.4 });
+  // Feeder pile: unwrapped paper going in at the west end.
+  const feedPile = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.75, 1.5), paperMat);
+  feedPile.position.set(pressX - 2.6, floorTop + 0.38, pressZ);
+  group.add(feedPile);
+  // Delivery table at the east end, with the run stacked on it.
+  const delivery = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.5), steelMat);
+  delivery.position.set(pressX + 2.9, floorTop + 0.9, pressZ);
+  group.add(delivery);
+  for (const dl of [-0.6, 0.6]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), steelMat);
+    leg.position.set(pressX + 2.9 + dl, floorTop + 0.45, pressZ);
+    group.add(leg);
+  }
+  const runOut = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 1.3), paperMat);
+  runOut.position.set(pressX + 2.9, floorTop + 1.05, pressZ);
+  group.add(runOut);
+  // The sheet coming off the rollers, bridging machine and table.
+  const web = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.02, 1.1), paperMat);
+  web.position.set(pressX + 2.1, floorTop + 1.18, pressZ);
+  web.rotation.z = 0.06;
+  group.add(web);
+  // Guards over the roller line and a colour bar on the machine's face.
+  for (let gi = 0; gi < 4; gi += 1) {
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 1.9), guardMat);
+    guard.position.set(pressX - 1.35 + gi * 0.9, floorTop + 2.72, pressZ);
+    group.add(guard);
+  }
+  for (let ci = 0; ci < 4; ci += 1) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.02), new THREE.MeshStandardMaterial({ color: [0x1c1f24, 0x1b3a5c, 0x6d1f26, 0xb08a2e][ci], roughness: 0.6 }));
+    bar.position.set(pressX - 1.35 + ci * 0.9, floorTop + 1.5, pressZ + 0.91);
+    group.add(bar);
+  }
+  // Control panel on the operator's side, with the stack light above it.
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 0.12), panelMat);
+  panel.position.set(pressX + 1.2, floorTop + 1.7, pressZ + 0.95);
+  group.add(panel);
+  for (let bi = 0; bi < 3; bi += 1) {
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), new THREE.MeshStandardMaterial({ color: [0x3f8f4a, 0xc4a13c, 0xb5352f][bi], emissive: [0x1d4a24, 0x5a4a12, 0x5a1a16][bi], emissiveIntensity: 0.6, roughness: 0.5 }));
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(pressX + 0.95 + bi * 0.24, floorTop + 1.62, pressZ + 1.02);
+    group.add(btn);
+  }
+  // A strip of light along the machine's top edge, so from the hall it reads as
+  // the lit object past the threshold and not as furniture in a lit room.
+  const edgeStrip = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.05, 0.06), new THREE.MeshBasicMaterial({ color: 0xffeecb }));
+  edgeStrip.position.set(pressX, floorTop + 2.62, pressZ + 0.92);
+  group.add(edgeStrip);
+  // The machine's own work lamp, on a short arm over the delivery end.
+  const machineLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 0.2, 12), workLampMat);
+  machineLamp.position.set(pressX + 1.9, floorTop + 2.9, pressZ + 0.4);
+  group.add(machineLamp);
+
   // Colliders for the press, so a fight does not walk through the machine.
   colliders.push({ x: pressX, z: pressZ, w: 4.2, d: 1.8, h: floorTop + 2.6 });
+  colliders.push({ x: pressX + 2.9, z: pressZ, w: 1.6, d: 1.5, h: floorTop + 1.0 });
+  colliders.push({ x: pressX - 2.6, z: pressZ, w: 1.3, d: 1.5, h: floorTop + 0.8 });
 
   // Stacks of paper along the east wall.
   for (let i = 0; i < 4; i += 1) {
@@ -282,9 +346,19 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   hangLamp(cx + 3.5, cz - 3.5, 24);
   hangLamp(cx - 6.0, cz + 0.5, 22);
   // The press gets a warm lamp of its own, so the machine is the lit thing.
-  const pressLamp = new THREE.PointLight(0xffdca0, 20, 8.5, 1.9);
+  const pressLamp = new THREE.PointLight(0xffdca0, 42, 10, 1.9);
   pressLamp.position.set(pressX, floorTop + 2.9, pressZ + 1.2);
   group.add(pressLamp);
+  // A second lamp straight over the machine, so it is the brightest object past
+  // the opening from the hall rather than a shape in a lit room.
+  const pressKey = new THREE.PointLight(0xffe6b8, 46, 8.5, 1.8);
+  pressKey.position.set(pressX - 0.4, floorTop + 3.3, pressZ - 0.4);
+  group.add(pressKey);
+  // A dull warm bounce off the press room's back wall, so the machine has a
+  // background instead of open dark.
+  const pressWall = new THREE.PointLight(0xffcf94, 10, 6, 2);
+  pressWall.position.set(pressX - 1.6, floorTop + 1.7, pressZ - 2.2);
+  group.add(pressWall);
 
   // Sheets off the last run, pinned along the east wall over the paper stacks.
   const sheetCols = [0xf2ecdc, 0xe8d9b8, 0xd9e2ea, 0xefe0d6, 0xe6e0d2, 0xdce8dc];
@@ -328,13 +402,34 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   // 2.6 m, not 1.6: with a 0.65 m player radius a 1.6 m door leaves a 0.3 m band
   // through the middle, and the press room read as a sealed box to anyone who
   // did not thread it exactly. Same trap as the internal stair.
-  const roomDoor = 2.6;
-  addWall(roomCX + roomW / 2, roomCZ, 0.4, roomD, roomH, floorTop);
+  // The press room opens onto the hall through a 5.6 m opening rather than a
+  // 2.6 m door: the machine is what the room exists for and it has to be what
+  // you see past the threshold from the hall. The opening is floor to 2.9 m
+  // with a header above it, and the header is drawn and not collided so the
+  // floor through it stays walkable. Nothing inside the room moves: the press
+  // stays where PRINT_WORKS_SPOTS says it is, because missions 2, 6, 7 and 8
+  // aim at that spot.
+  const roomDoor = 5.6;
+  const roomHead = 2.9;
+  // The east wall opens too, and that is the opening the hall actually looks
+  // through: the press stands in the room's north-west quarter, so a viewer at
+  // the main door sees it past this threshold and not past the south one.
+  const roomEastGap = 4.6;
+  const roomEastPiece = (roomD - roomEastGap) / 2;
+  addWall(roomCX + roomW / 2, roomCZ - roomEastGap / 2 - roomEastPiece / 2, 0.4, roomEastPiece, roomH, floorTop);
+  addWall(roomCX + roomW / 2, roomCZ + roomEastGap / 2 + roomEastPiece / 2, 0.4, roomEastPiece, roomH, floorTop);
+  addWall(roomCX + roomW / 2, roomCZ, 0.4, roomEastGap, roomH - roomHead, floorTop + roomHead, trimMat, false);
   addWall(roomCX - roomW / 2, roomCZ, 0.4, roomD, roomH, floorTop);
   addWall(roomCX, roomCZ - roomD / 2, roomW, 0.4, roomH, floorTop);
   const roomSouthPiece = (roomW - roomDoor) / 2;
   addWall(roomCX - roomDoor / 2 - roomSouthPiece / 2, roomCZ + roomD / 2, roomSouthPiece, 0.4, roomH, floorTop);
   addWall(roomCX + roomDoor / 2 + roomSouthPiece / 2, roomCZ + roomD / 2, roomSouthPiece, 0.4, roomH, floorTop);
+  // The header over the opening, and the jambs that make it read as an opening
+  // and not as a missing wall.
+  addWall(roomCX, roomCZ + roomD / 2, roomDoor, 0.4, roomH - roomHead, floorTop + roomHead, trimMat, false);
+  for (const sx of [-1, 1]) {
+    addWall(roomCX + sx * (roomDoor / 2 + 0.09), roomCZ + roomD / 2, 0.18, 0.5, roomHead, floorTop, trimMat, false);
+  }
   // A desk and a light in the room, so it is a room and not a box.
   const desk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 1.0), trimMat);
   desk.position.set(roomCX - 2.4, floorTop + 0.38, roomCZ - 2.2);
@@ -344,11 +439,195 @@ export function buildPrintWorks(scene: THREE.Scene): PrintWorksResult {
   lamp.position.set(roomCX, floorTop + roomH - 0.2, roomCZ);
   group.add(lamp);
 
+  // --- what the works is, in the hall -------------------------------------
+  // The room has to say what happens in it from the doorway, and a lamp does
+  // not. Paper comes in on pallets, ink in drums, the run comes off the press
+  // and hangs on a rack to dry, and the counter by the door is where a job is
+  // taken in and a cut is made.
+  const inkMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.15 });
+  const inkCols = [0x1c1f24, 0x1b3a5c, 0x6d1f26, 0x1f4a33, 0xb08a2e];
+  // Ink drums along the south wall, lids colour-coded to the ink inside.
+  for (let i = 0; i < 5; i += 1) {
+    const dx = cx - 7.4 + i * 1.15;
+    const dz = cz + 8.6;
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.95, 14), steelMat);
+    drum.position.set(dx, floorTop + 0.48, dz);
+    drum.castShadow = true;
+    group.add(drum);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.06, 14), inkMat(inkCols[i]));
+    lid.position.set(dx, floorTop + 0.97, dz);
+    group.add(lid);
+    // The ink itself, wiped down the side of the drum.
+    const smear = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.5), inkMat(inkCols[i]));
+    smear.position.set(dx, floorTop + 0.55, dz + 0.345);
+    group.add(smear);
+    colliders.push({ x: dx, z: dz, w: 0.7, d: 0.7, h: floorTop + 1.0 });
+  }
+  // Paper in on pallets: wrapped reams, banded, stacked waist high.
+  for (let i = 0; i < 3; i += 1) {
+    const px = cx + 6.2;
+    const pz = cz + 6.0 - i * 2.2;
+    const pallet = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.2), trimMat);
+    pallet.position.set(px, floorTop + 0.08, pz);
+    group.add(pallet);
+    for (let r = 0; r < 3; r += 1) {
+      const ream = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.34, 1.05), paperMat);
+      ream.position.set(px, floorTop + 0.34 + r * 0.36, pz);
+      ream.castShadow = true;
+      group.add(ream);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(1.27, 0.08, 0.16), trimMat);
+      band.position.set(px, floorTop + 0.34 + r * 0.36, pz);
+      group.add(band);
+    }
+    colliders.push({ x: px, z: pz, w: 1.5, d: 1.3, h: floorTop + 1.3 });
+  }
+  // The drying rack: a steel frame with the last run hanging off it.
+  const rackX = cx + 1.6;
+  const rackZ = cz + 1.4;
+  const rackW = 4.4;
+  for (const sxe of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.95, 0.1), steelMat);
+    leg.position.set(rackX + sxe * rackW / 2, floorTop + 0.98, rackZ);
+    group.add(leg);
+  }
+  const rackTop = new THREE.Mesh(new THREE.BoxGeometry(rackW + 0.2, 0.1, 0.1), steelMat);
+  rackTop.position.set(rackX, floorTop + 1.95, rackZ);
+  group.add(rackTop);
+  for (let i = 0; i < 7; i += 1) {
+    const shx = rackX - rackW / 2 + 0.35 + i * 0.62;
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 1.2), sheetMat(sheetCols[i % sheetCols.length]));
+    sheet.position.set(shx, floorTop + 1.33, rackZ);
+    group.add(sheet);
+    const ink = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.28), inkMat(inkCols[(i + 2) % inkCols.length]));
+    ink.position.set(shx, floorTop + 0.9, rackZ + 0.006);
+    group.add(ink);
+  }
+  colliders.push({ x: rackX, z: rackZ, w: rackW, d: 0.2, h: floorTop + 1.95 });
+
+  // The counter by the door: a job is taken in here and a cut is made here.
+  // The counter sits on the east side of the door. It was on the west, in the
+  // sightline from the door to the press room's opening, and it blocked the one
+  // thing the room exists for.
+  const counterX = cx + 3.2;
+  const counterZ = cz + 7.4;
+  const counterBody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.95, 0.85), trimMat);
+  counterBody.position.set(counterX, floorTop + 0.48, counterZ);
+  counterBody.castShadow = true;
+  group.add(counterBody);
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.07, 0.95), new THREE.MeshStandardMaterial({ color: 0x2b2f34, roughness: 0.4, metalness: 0.3 }));
+  counterTop.position.set(counterX, floorTop + 0.99, counterZ);
+  group.add(counterTop);
+  colliders.push({ x: counterX, z: counterZ, w: 3.5, d: 0.9, h: floorTop + 1.0 });
+  // The guillotine cutter on the counter, and a stack waiting to be cut.
+  const cutter = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.7), steelMat);
+  cutter.position.set(counterX - 0.9, floorTop + 1.28, counterZ);
+  group.add(cutter);
+  const cutterArm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.08), pressMat);
+  cutterArm.position.set(counterX - 0.5, floorTop + 1.5, counterZ - 0.28);
+  cutterArm.rotation.z = 0.5;
+  group.add(cutterArm);
+  for (let i = 0; i < 2; i += 1) {
+    const jobStack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26 + i * 0.1, 0.32), paperMat);
+    jobStack.position.set(counterX + 0.9 + i * 0.55, floorTop + 1.15, counterZ);
+    group.add(jobStack);
+  }
+  // The docket rail over the counter: the jobs in, in order.
+  const railBar = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 0.05), steelMat);
+  railBar.position.set(counterX, floorTop + 1.9, counterZ);
+  group.add(railBar);
+  for (let i = 0; i < 6; i += 1) {
+    const docket = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.36), sheetMat(0xf6f2e4));
+    docket.position.set(counterX - 1.35 + i * 0.52, floorTop + 1.7, counterZ);
+    group.add(docket);
+  }
+
+  // --- floor bays and the sign over the hall -------------------------------
+  // The middle of the hall was an empty grey run. A works has its floor marked:
+  // a walkway in from the door, bays round the pallets, the drums and the rack.
+  const bayMat = new THREE.MeshStandardMaterial({ color: 0xb9a05a, roughness: 0.9 });
+  const lineZ = (x: number, z0: number, z1: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.09, Math.abs(z1 - z0)), bayMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, floorTop + 0.006, (z0 + z1) / 2);
+    group.add(m);
+  };
+  const lineX = (z: number, x0: number, x1: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0), 0.09), bayMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set((x0 + x1) / 2, floorTop + 0.006, z);
+    group.add(m);
+  };
+  // Walkway in from the main door to the counter.
+  lineZ(cx + 2.2, cz + 9.9, cz + 5.6);
+  lineZ(cx + 4.2, cz + 9.9, cz + 5.6);
+  // Bay round the paper pallets.
+  lineZ(cx + 5.1, cz + 7.2, cz + 3.5);
+  lineZ(cx + 7.3, cz + 7.2, cz + 3.5);
+  lineX(cz + 7.2, cx + 5.1, cx + 7.3);
+  lineX(cz + 3.5, cx + 5.1, cx + 7.3);
+  // Bay round the ink drums.
+  lineZ(cx - 8.0, cz + 9.3, cz + 8.1);
+  lineZ(cx - 2.5, cz + 9.3, cz + 8.1);
+  lineX(cz + 9.3, cx - 8.0, cx - 2.5);
+  // Bay round the drying rack, kept clear.
+  lineZ(cx - 0.8, cz + 2.4, cz + 0.4);
+  lineZ(cx + 4.0, cz + 2.4, cz + 0.4);
+  lineX(cz + 2.4, cx - 0.8, cx + 4.0);
+  lineX(cz + 0.4, cx - 0.8, cx + 4.0);
+
+  // The sign over the hall, on the north wall facing the door: the works' name
+  // and what it does, so the room says what it is from the threshold.
+  const worksSign = makeCanvasTexture(1024, 256, (g, w, h) => {
+    g.fillStyle = '#1d2836';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#b99247';
+    g.lineWidth = 10;
+    g.strokeRect(14, 14, w - 28, h - 28);
+    g.fillStyle = '#f2ecdc';
+    g.font = 'bold 108px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('مطبعة النور', w / 2, h * 0.42);
+    g.fillStyle = '#c9bda4';
+    g.font = '54px system-ui, sans-serif';
+    g.fillText('أوفست · تجليد · لوحات', w / 2, h * 0.76);
+  });
+  const worksSignMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.2, 1.15),
+    new THREE.MeshBasicMaterial({ map: worksSign }),
+  );
+  // High on the wall, so the drying rack does not sit in front of it from the door.
+  worksSignMesh.position.set(cx + 4.5, floorTop + 2.95, cz - inner / 2 + 0.02);
+  group.add(worksSignMesh);
+
   // --- mezzanine, the room under the roof --------------------------------
   const mezzD = 13;
   const mezzZ = cz - inner / 2 + mezzD / 2;
   addSlab(cx, mezzZ, inner, mezzD, mezzY, 0.25, floorMat);
   rooftops.push({ x: cx, z: mezzZ, w: inner - 0.2, d: mezzD - 0.2, y: mezzY });
+  // The slab underside was the darkest surface in the hall: a black band across
+  // the top of every frame. A soffit hangs 0.1 m under it, lighter than the
+  // walls and inset so there is a shadow gap at its edge rather than a hard
+  // joint with the deck.
+  const soffitMat = new THREE.MeshStandardMaterial({ color: 0xdedacf, roughness: 0.95 });
+  addSlab(cx, mezzZ, inner - 0.5, mezzD - 0.5, mezzY - 0.25 - 0.02, 0.1, soffitMat);
+  // The front of the hall had the roof's underside for a ceiling, and that is
+  // the dark band that sat across the top of every frame from the door. A
+  // ceiling at the soffit's height closes the hall into one room.
+  const hallCeilZ0 = mezzZ + mezzD / 2;
+  const hallCeilD = (cz + outer / 2) - hallCeilZ0;
+  addSlab(cx, hallCeilZ0 + hallCeilD / 2, inner - 0.5, hallCeilD - 0.4, mezzY - 0.25, 0.12, soffitMat);
+  for (const bz3 of [hallCeilZ0 + hallCeilD * 0.35, hallCeilZ0 + hallCeilD * 0.7]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(inner - 0.6, 0.14, 0.16), soffitMat);
+    beam.position.set(cx, mezzY - 0.25 - 0.13, bz3);
+    group.add(beam);
+  }
+  for (let i = 0; i < 5; i += 1) {
+    const bz2 = mezzZ - mezzD / 2 + 1.4 + i * 2.6;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(inner - 0.6, 0.14, 0.16), soffitMat);
+    beam.position.set(cx, mezzY - 0.25 - 0.14, bz2);
+    group.add(beam);
+  }
 
   // Its room: the top floor, under the roof deck, at the north end.
   const topRoomW = 9;
