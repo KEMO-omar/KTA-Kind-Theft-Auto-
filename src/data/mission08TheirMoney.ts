@@ -153,6 +153,7 @@ export const MISSION_08_STATION: ScriptLine[] = [
 export const MISSION_08: CampaignMission = {
   id: 'their-money',
   title: { en: 'Their Money', ar: 'الفلوس اللي مش بتاعتهم' },
+  place: { en: 'Downtown · opposite the bank · after dark', ar: 'وسط البلد · قصاد البنك · بعد المغرب' },
   objective: {
     en: 'The bag outside the bank in Downtown. Take it and run.',
     ar: 'الشنطة قصاد البنك في وسط البلد. خدها واجري.',

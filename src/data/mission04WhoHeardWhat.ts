@@ -75,6 +75,7 @@ export const MISSION_04_WITNESSES = [
 export const MISSION_04: CampaignMission = {
   id: 'who-heard-what',
   title: { en: 'Who Heard What', ar: 'مين سمع إيه' },
+  place: { en: 'The residential alley · night', ar: 'مدخل الحارة السكنية · بالليل' },
   objective: {
     en: 'Ask the four people who were awake: the bawab, the woman on the ground floor, the man at the coffee shop, the one at the end of the alley.',
     ar: 'اسأل الأربعة اللي كانوا صاحيين: البواب، والست اللي في الدور الأرضي، والراجل اللي على القهوة، واللي في آخر الحارة.',

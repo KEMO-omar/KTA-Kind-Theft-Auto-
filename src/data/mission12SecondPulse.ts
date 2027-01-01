@@ -231,6 +231,7 @@ export const MISSION_12_STAGING = {
 export const MISSION_12: CampaignMission = {
   id: 'second-pulse',
   title: { en: 'The Second Pulse', ar: 'النبضة التانية' },
+  place: { en: 'The City Hospital · before dawn', ar: 'مستشفى المدينة · قبل الفجر' },
   objective: {
     en: 'Stand and listen: the reception, then the room, then the way out.',
     ar: 'اقف اتفرج: الاستقبال، وبعدها الأوضة، وبعدها الخروج.',

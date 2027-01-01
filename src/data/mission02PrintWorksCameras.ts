@@ -86,6 +86,7 @@ export const MISSION_02_DOOR: ScriptLine[] = [
 export const MISSION_02: CampaignMission = {
   id: 'print-works-cameras',
   title: { en: 'The Print Works Cameras', ar: 'كاميرات المطبعة' },
+  place: { en: 'The alley behind the print works · downtown · night', ar: 'ورا مطبعة وسط البلد · بالليل' },
   objective: {
     en: 'Get onto the print works line and pull the camera feed',
     ar: 'ادخل على خط المطبعة واسحب الكاميرات',

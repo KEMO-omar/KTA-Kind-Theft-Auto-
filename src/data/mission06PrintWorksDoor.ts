@@ -163,6 +163,7 @@ export const MISSION_06_AFTER: ScriptLine[] = [
 export const MISSION_06: CampaignMission = {
   id: 'print-works-door',
   title: { en: 'The Print Works Door', ar: 'باب المطبعة' },
+  place: { en: 'The print works door · downtown · night', ar: 'باب المطبعة · وسط البلد · بالليل' },
   objective: {
     en: 'Stand and listen: the door, then the storeroom, then the room under the roof.',
     ar: 'اقف اتفرج: الباب، وبعدها المخزن، وبعدها الأوضة اللي تحت السطح.',

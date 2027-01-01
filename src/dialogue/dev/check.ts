@@ -4,7 +4,20 @@
  * ends of every branch reach an ending with the flags intact.
  */
 
-import { DIALOGUE_SCRIPTS, resolveMissionGameplay } from '../missions';
+import {
+  DIALOGUE_SCRIPTS,
+  dialogueForMission,
+  registerDialogueScript,
+  resolveMissionGameplay,
+  scriptFromLines,
+} from '../missions';
+import { PRELUDE_CAFE } from '../../data/preludeCafe';
+import { MISSION_01 } from '../../data/mission01LeftOfTheCafe';
+import { MISSION_02 } from '../../data/mission02PrintWorksCameras';
+import { MISSION_03 } from '../../data/mission03ExpressDelivery';
+import { MISSION_04 } from '../../data/mission04WhoHeardWhat';
+import { MISSION_05 } from '../../data/mission05ClearTheNeighbourhood';
+import { MISSION_06 } from '../../data/mission06PrintWorksDoor';
 import { DialogueRunner } from '../runner';
 import { validateAll } from '../validate';
 import { MISSION_10 } from '../../data/mission10TowerKeeper';
@@ -15,6 +28,62 @@ import { MISSION_08 } from '../../data/mission08TheirMoney';
 
 declare const process: { exit(code?: number): never };
 
+/**
+ * The scenes the game builds for itself.
+ *
+ * A campaign mission with lines and no hand-written script is played through a
+ * scene `scriptFromLines` makes at run time. Until this block existed, those
+ * scenes were the only dialogue in the game this check never looked at: a line
+ * naming a speaker the voice cast does not have, or a mission whose two
+ * characters get different lines, went out unexamined. They are built here the
+ * way the engine builds them and put in the same registry, so they are held to
+ * the same rules as the five written ones.
+ *
+ * Each mission is built once per character, because 02 and 06 write different
+ * lines for Kimo and Abqarino. Where both characters get the same scene it is
+ * registered once. The id carries the character (`…-scene@kimo`) so the two
+ * variants do not overwrite each other in this registry; at run time the id is
+ * the plain `…-scene`, since only one of them ever plays in a run.
+ */
+const CAMPAIGN_SCENES = [
+  PRELUDE_CAFE,
+  MISSION_01,
+  MISSION_02,
+  MISSION_03,
+  MISSION_04,
+  MISSION_05,
+  MISSION_06,
+  MISSION_07,
+  MISSION_08,
+  MISSION_10,
+  MISSION_11,
+  MISSION_12,
+] as const;
+
+const generated: Array<{ id: string; missionId: string; place: string; lines: number }> = [];
+const seenBodies = new Set<string>();
+
+for (const mission of CAMPAIGN_SCENES) {
+  // A hand-written scene is already in the registry and wins at run time.
+  if (dialogueForMission(mission.id)) continue;
+  for (const characterId of ['kimo', 'abqarino'] as const) {
+    const lines = mission.lines({ characterId });
+    const scene = scriptFromLines(mission.id, mission, lines);
+    if (!scene) continue;
+    const body = JSON.stringify(scene.nodes);
+    const id = `${scene.id}@${characterId}`;
+    if (seenBodies.has(body)) continue;
+    seenBodies.add(body);
+    registerDialogueScript({ ...scene, id });
+    generated.push({
+      id,
+      missionId: mission.id,
+      place: mission.place ? mission.place.ar : '(no place)',
+      lines: lines.length,
+    });
+  }
+}
+
 const { issues, stats } = validateAll();
 
 console.log('Dialogue scripts');
@@ -22,6 +91,13 @@ console.log('---------------');
 for (const stat of stats) {
   console.log(
     `${stat.scriptId.padEnd(28)} lines ${String(stat.lines).padStart(3)}  choices ${String(stat.choices).padStart(2)}  longest walk ${String(stat.longestPath).padStart(3)}`,
+  );
+}
+
+console.log('\nScenes built at run time (one per character the mission writes for)');
+for (const entry of generated) {
+  console.log(
+    `  ${entry.missionId.padEnd(22)} ${String(entry.lines).padStart(3)} lines  ${entry.place}  [${entry.id}]`,
   );
 }
 

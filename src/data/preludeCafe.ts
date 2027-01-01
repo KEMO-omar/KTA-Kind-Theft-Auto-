@@ -64,6 +64,7 @@ export const PRELUDE_CAFE_LINES: ScriptLine[] = [
 export const PRELUDE_CAFE: CampaignMission = {
   id: 'prelude-cafe',
   title: { en: 'Before the Café Closes', ar: 'قبل ما الكافيه يقفل' },
+  place: { en: 'Aseela Cafe · the Corniche · night', ar: 'كافيه أصيلة · الكورنيش · بالليل' },
   objective: {
     en: 'Sit with Aseela before the café closes',
     ar: 'اقعد مع أصيلة قبل ما الكافيه يقفل',

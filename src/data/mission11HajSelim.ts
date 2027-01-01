@@ -102,6 +102,7 @@ export const MISSION_11_AFTER_HELI: ScriptLine[] = [
 export const MISSION_11: CampaignMission = {
   id: 'haj-selim',
   title: { en: 'Haj Abdel Ghaffar El-Barai', ar: 'الحاج عبد الغفور البرعي' },
+  place: { en: 'The Palm Tower · entrance, lift, top floor · before dawn', ar: 'برج النخيل · المدخل والمصعد وآخر دور · قبل الفجر' },
   objective: {
     en: 'Stand and listen: the entrance, the service lift, then the top floor.',
     ar: 'اقف اتفرج: المدخل، وبعده المصعد، وبعده آخر دور.',

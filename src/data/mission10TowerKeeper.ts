@@ -102,6 +102,7 @@ export const MISSION_10_BREACH: ScriptLine[] = [
 export const MISSION_10: CampaignMission = {
   id: 'tower-keeper',
   title: { en: 'The Tower Keeper', ar: 'اللي بيحمي البرج' },
+  place: { en: 'Palm Island · the bridge and the tower gate', ar: 'جزيرة النخيل · كوبري البرج والبوابة' },
   objective: {
     en: 'Stand and listen: the bridge, then the gate, then the courtyard.',
     ar: 'اقف اتفرج: الكوبري، وبعدها البوابة، وبعدها الحوش.',

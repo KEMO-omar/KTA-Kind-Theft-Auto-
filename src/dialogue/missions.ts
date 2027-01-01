@@ -87,6 +87,9 @@ export function scriptFromLines(
     id: `${missionId}-scene`,
     missionId,
     title: mission?.title ?? { ar: missionId, en: missionId },
+    // The place comes off the mission, so a scene built here says where it is
+    // playing exactly as a hand-written one does.
+    place: mission?.place,
     nodes: lines.map((line) => ({
       who: line.speaker as SpeakerId,
       ar: line.text,

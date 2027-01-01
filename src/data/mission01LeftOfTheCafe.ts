@@ -54,6 +54,7 @@ export const MISSION_01_CAFE: ScriptLine[] = [
 export const MISSION_01: CampaignMission = {
   id: 'left-of-the-cafe',
   title: { en: 'What’s Left of the Café', ar: 'اللي فضل من الكافيه' },
+  place: { en: 'Aseela Cafe · the last block on the Corniche · night', ar: 'كافيه أصيلة · آخر بلوك في الكورنيش · بالليل' },
   objective: {
     en: 'Get in and take the phone from the cashier’s drawer',
     ar: 'ادخل خد الموبايل من درج الكاشير',

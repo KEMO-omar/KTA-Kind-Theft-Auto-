@@ -84,6 +84,7 @@ export const MISSION_03_ROUTE = {
 export const MISSION_03: CampaignMission = {
   id: 'fast-delivery',
   title: { en: 'Express Delivery', ar: 'توصيلة على السريع' },
+  place: { en: 'The Corniche · night', ar: 'الكورنيش · بالليل' },
   objective: {
     en: 'Take the drive from Abqarino on the Corniche',
     ar: 'خد الهارد من عبقرينو على الكورنيش',

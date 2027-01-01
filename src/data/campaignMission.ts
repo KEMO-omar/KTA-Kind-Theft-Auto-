@@ -12,6 +12,15 @@ export interface CampaignMission {
   /** Mission id, the same string the city spot and engine.startMission use. */
   id: string;
   title: { en: string; ar: string };
+  /**
+   * Where the scene happens, shown above the title in the dialogue box.
+   *
+   * It lives here, on the mission, and not in the dialogue code, because the
+   * mission document already says where every mission takes place and that is
+   * the only place it can be kept true. A mission without one simply has no
+   * place line: the box falls back to the title alone.
+   */
+  place?: { en: string; ar: string };
   objective: { en: string; ar: string };
   /** Cash paid by completeMission(). 0 is a real value, not a missing one. */
   rewardCash: number;

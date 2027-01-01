@@ -103,6 +103,7 @@ export const MISSION_05_GROCER: ScriptLine[] = [
 export const MISSION_05: CampaignMission = {
   id: 'neighbourhood-clear',
   title: { en: 'Clearing the Neighbourhood', ar: 'تطهير الحارة' },
+  place: { en: 'The grocery street · the neighbourhood · night', ar: 'شارع البقالة · الحارة · بالليل' },
   objective: {
     en: 'Stand and listen: the street, then the alley, then the grocer.',
     ar: 'اقف اتفرج: الشارع، وبعدها الزقاق، وبعدها البقال.',

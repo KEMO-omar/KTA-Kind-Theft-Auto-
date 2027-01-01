@@ -126,6 +126,7 @@ export const MISSION_07_AFTER: ScriptLine[] = [
 export const MISSION_07: CampaignMission = {
   id: 'big-bilal',
   title: { en: 'Big Bilal', ar: 'بلال الكبير' },
+  place: { en: 'The print works roof · after dark', ar: 'سطح المطبعة · بعد المغرب' },
   objective: {
     en: 'Climb to the print works roof. He is up there.',
     ar: 'اطلع سطح المطبعة. هو فوق.',
