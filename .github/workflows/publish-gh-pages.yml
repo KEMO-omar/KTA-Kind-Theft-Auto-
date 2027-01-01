@@ -33,12 +33,24 @@ jobs:
       - name: Build
         env:
           VITE_BASE: /KTA-Kind-Theft-Auto-/
+          # The bundle carries the id of the build it is, so a running page can
+          # tell whether the site has moved past it.
+          VITE_BUILD_ID: ${{ github.sha }}
         run: |
           set -euo pipefail
           npm ci
           npm run build
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
+
+      - name: Write the build id a running page compares itself against
+        # This file cannot come out of the bundle: it has to be a separate file
+        # that names the build the site is serving right now, so a page that was
+        # opened before this publish can see that it is behind.
+        run: |
+          set -euo pipefail
+          printf '{"build":"%s"}\n' "${GITHUB_SHA}" > dist/version.json
+          cat dist/version.json
 
       - name: Write the app update manifest (stable=false)
         # The manifest is generated from the very dist this job publishes, so it
@@ -54,6 +66,32 @@ jobs:
           if [ "$PUBLISHED" -ge "$COMMITS" ]; then SEQ=$((PUBLISHED + 1)); else SEQ=$COMMITS; fi
           python3 tools/publish_manifest.py dist dist/apk/app-manifest.json --seq "$SEQ" \
             --approved-file release/approved-build.json
+
+      - name: Carry the previous build's assets forward
+        # gh-pages is replaced whole on every publish, so the hashed asset files
+        # of the build before it disappear the moment the new one lands - while a
+        # page opened earlier is still asking for them. That is exactly how it is
+        # played: one tab, open all day, across several publishes. So the
+        # previous build's assets/ are copied into the new dist before it goes
+        # out, and the new build wins on any name it produced itself. Carried
+        # files older than a week are dropped, so the tree cannot grow forever.
+        run: |
+          set -euo pipefail
+          if ! git fetch -q --depth=1 origin gh-pages; then
+            echo "no gh-pages branch yet: nothing to carry forward"
+            exit 0
+          fi
+          rm -rf /tmp/prev-assets && mkdir -p /tmp/prev-assets
+          git archive FETCH_HEAD assets | tar -x -C /tmp/prev-assets
+          if [ ! -d /tmp/prev-assets/assets ]; then
+            echo "previous build carries no assets/: nothing to carry forward"
+            exit 0
+          fi
+          THIS_BUILD=$(find dist/assets -type f | wc -l)
+          cp -Rnp /tmp/prev-assets/assets/. dist/assets/ 2>/dev/null || true
+          find dist/assets -type f -mtime +7 -delete
+          AFTER=$(find dist/assets -type f | wc -l)
+          echo "assets: ${THIS_BUILD} built here, ${AFTER} in the published tree after carrying the previous build forward"
 
       - name: Publish dist to gh-pages
         env:
