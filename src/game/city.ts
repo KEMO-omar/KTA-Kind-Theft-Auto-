@@ -58,6 +58,7 @@ import {
 import { applyGlbBuildings } from './glbBuildingTable';
 import { POLICE_COUNTER } from './interiors/police';
 import { buildStreetFaces } from './streetFaces';
+import { buildStreetFloor } from './streetFloor';
 
 /**
  * Mission 11's climb: the service lift door on the Palm Tower's west face, the
@@ -429,6 +430,34 @@ export async function buildCityWorld(
   const glowMeshes: THREE.Object3D[] = [];
   await maybeYield();
   const useNormals = options.normalMaps;
+
+  await maybeYield();
+  // Block 87's mission hall is a closed 86 by 26 m shell that was dropped onto
+  // the old town grid after these blocks were laid out, so two of their
+  // buildings stand inside its walls. They are moved, not deleted: this slides
+  // one south to the nearest lot that clears the shell's footprint and lands on
+  // nothing else. The shell's own walls are the only thing it tests for.
+  const SHELL_FOOTPRINT = { x0: -51, x1: 35, z0: 39.5, z1: 65.5 };
+  const freeLot = (x: number, z: number, w: number, d: number): { x: number; z: number } => {
+    const shellX = (SHELL_FOOTPRINT.x0 + SHELL_FOOTPRINT.x1) / 2;
+    const shellZ = (SHELL_FOOTPRINT.z0 + SHELL_FOOTPRINT.z1) / 2;
+    const shellW = SHELL_FOOTPRINT.x1 - SHELL_FOOTPRINT.x0;
+    const shellD = SHELL_FOOTPRINT.z1 - SHELL_FOOTPRINT.z0;
+    const hitsShell = (cx: number, cz: number) =>
+      Math.abs(cx - shellX) < (shellW + w) / 2 + 1 && Math.abs(cz - shellZ) < (shellD + d) / 2 + 1;
+    const hitsNeighbour = (cx: number, cz: number) =>
+      buildings.some(
+        (b) =>
+          b.h > 2.5 &&
+          Math.abs(cx - b.x) < (b.w + w) / 2 + 1 &&
+          Math.abs(cz - b.z) < (b.d + d) / 2 + 1,
+      );
+    for (let step = 0; step < 60; step += 1) {
+      const cz = z - step;
+      if (!hitsShell(x, cz) && !hitsNeighbour(x, cz)) return { x, z: cz };
+    }
+    return { x, z };
+  };
 
   await maybeYield();
   const addBuilding = (b: BuildingCollider) => {
@@ -2685,15 +2714,16 @@ export async function buildCityWorld(
           ringMesh: ring,
         });
 
-        placeGenerated(15, 22, 24, bx - 10, bz + 3, bx * 5 + bz * 11 + 2, 'wallOchre', 'shops');
-        addBuilding({ x: bx - 10, z: bz + 3, w: 15, d: 24, h: 22, roofY: 22.8 });
+        const towerLot = freeLot(bx - 10, bz + 3, 15, 24);
+        placeGenerated(15, 22, 24, towerLot.x, towerLot.z, bx * 5 + bz * 11 + 2, 'wallOchre', 'shops');
+        addBuilding({ x: towerLot.x, z: towerLot.z, w: 15, d: 24, h: 22, roofY: 22.8 });
 
         // Festive Banner + Poster 2 on Tower Wall
         const wallFest = createAspectTexturedPlane(textures.brandAssets.festiveBanner, 4.5, { polygonOffset: true });
-        wallFest.position.set(bx - 2.4, 8, bz + 3);
+        wallFest.position.set(towerLot.x + 7.6, 8, towerLot.z);
         wallFest.rotation.y = Math.PI / 2;
         const wallPoster2 = createAspectTexturedPlane(textures.brandAssets.poster2, 4.2, { polygonOffset: true });
-        wallPoster2.position.set(bx - 10, 7, bz - 9.08);
+        wallPoster2.position.set(towerLot.x, 7, towerLot.z - 12.08);
         wallPoster2.rotation.y = Math.PI;
         scene.add(wallFest, wallPoster2);
         return;
@@ -2771,17 +2801,18 @@ export async function buildCityWorld(
           }),
         );
 
-        placeGenerated(30, 28, 15, bx, bz + 9, bx * 3 + bz * 13 + 3, 'wallClay', 'apartments');
-        addBuilding({ x: bx, z: bz + 9, w: 30, d: 15, h: 28, roofY: 28.8 });
+        const mallLot = freeLot(bx, bz + 9, 30, 15);
+        placeGenerated(30, 28, 15, mallLot.x, mallLot.z, bx * 3 + bz * 13 + 3, 'wallClay', 'apartments');
+        addBuilding({ x: mallLot.x, z: mallLot.z, w: 30, d: 15, h: 28, roofY: 28.8 });
 
         const mallAlarabiya = createWallBanner(textures.brandAssets.alarabiyaAd, 4.4, false);
-        mallAlarabiya.position.set(bx - 7, 10, bz + 1.4);
+        mallAlarabiya.position.set(mallLot.x - 7, 10, mallLot.z - 7.6);
         mallAlarabiya.rotation.y = Math.PI;
         const mallFb1 = createWallBanner(textures.brandAssets.fbBanner1, 4.0, false);
-        mallFb1.position.set(bx + 7, 10, bz + 1.4);
+        mallFb1.position.set(mallLot.x + 7, 10, mallLot.z - 7.6);
         mallFb1.rotation.y = Math.PI;
         const mallAmazon = createWallBanner(textures.brandAssets.amazonPoster, 4.0, false);
-        mallAmazon.position.set(bx + 15.1, 8, bz + 9);
+        mallAmazon.position.set(mallLot.x + 15.1, 8, mallLot.z);
         mallAmazon.rotation.y = Math.PI / 2;
         scene.add(mallAlarabiya, mallFb1, mallAmazon);
         return;
@@ -2790,10 +2821,14 @@ export async function buildCityWorld(
       // 8c. Enterable City Hospital ("مستشفى المدينة العام") at (-84, 28)
       if (bx === -84 && bz === 28) {
         const plaza = new THREE.Mesh(
-          new THREE.BoxGeometry(40, 0.08, 40),
-          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }),
+          // 42 wide, not 40: the slab's east edge stopped 2 m short of the lane's
+          // carriageway and left a bare strip of district ground along it.
+          // Warm grey, not the near-white it was: a forecourt brighter than the
+          // sky takes the bottom half of every lane frame.
+          new THREE.BoxGeometry(42, 0.08, 40),
+          new THREE.MeshStandardMaterial({ color: 0xa19a8d, roughness: 0.7 }),
         );
-        plaza.position.set(bx, 0.22, bz);
+        plaza.position.set(bx + 1, 0.22, bz);
         plaza.receiveShadow = true;
         scene.add(plaza);
 
@@ -3560,21 +3595,11 @@ export async function buildCityWorld(
   // the street in front of each is a carriageway or a 3 m lane, with no
   // pavement for one to hang over.
   {
-    // The street in front of the shell's west wall: a pavement and a kerb, so
-    // the frontage stands on a street rather than on the district's lawn. The
-    // wall itself renders (proved from the follow camera), so no skin is needed.
-    const paveMat = new THREE.MeshStandardMaterial({ color: 0xb9b3a4, roughness: 0.94 });
-    const kerbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.9 });
-    {
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.24, 26), paveMat);
-      walk.position.set(-53.4, 0.08, 52.5);
-      walk.receiveShadow = true;
-      scene.add(walk);
-      const kerb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 26), kerbMat);
-      kerb.position.set(-55.6, 0.1, 52.5);
-      kerb.receiveShadow = true;
-      scene.add(kerb);
-    }
+    // The street floors around the shell - its west frontage, the lane along its
+    // north side and the cap at the entrance alley - live in streetFloor.ts.
+    // Pavement is warm grey, not white: a slab brighter than the sky takes the
+    // bottom half of every street frame and reads as a lightbox.
+    buildStreetFloor(scene);
 
     const faces = buildStreetFaces([
       // Block 87's west wall: outer face at x -51, running the shell's 26 m.
