@@ -4,7 +4,8 @@ import { PLAN_CITY, PLAN_SEA, PLAN_WATERFRONT } from './planFrame';
 import { WALL_TINTS, CITY_PALETTE, hash01 } from './palette';
 import { DISTRICTS, districtAt, DISTRICT_HEIGHT_SCALE, MIN_BUILDING_HEIGHT, type DistrictId } from './districts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CityTextures, withRepeat } from './textures';
+import { CityTextures, withRepeat, type BrandAssetSlot } from './textures';
+import { buildSignBoard } from './signBoards';
 import { createWaterMaterial, WaterUniforms } from './water';
 import { buildingMaterial, buildLowPolyBuilding, buildSittableChair } from './lowPolyBuildings';
 import { makeRng } from './noise';
@@ -465,6 +466,213 @@ export async function buildCityWorld(
     const entry: BuildingCollider = { ...b, roofY };
     buildings.push(entry);
     rooftops.push({ x: b.x, z: b.z, w: b.w + 0.4, d: b.d + 0.4, y: roofY });
+  };
+
+  await maybeYield();
+  /**
+   * A dealer's yard, not a shop.
+   *
+   * Three of the eight signs belong to men who trade in scrap, steel and
+   * contracting, and a yard is a different building from a shopfront: no glass,
+   * no awning, no window. What it has is a low wall, a gate you can see through,
+   * stock stacked behind it, and the owner's face framed on the back wall over
+   * the yard.
+   *
+   * Everything is laid out in the yard's own space with the gate at local +z,
+   * then the group is turned, so a gate can face the street or face another
+   * dealer across the road without a second layout.
+   */
+  const buildDealerYard = (opts: {
+    x: number;
+    z: number;
+    w: number;
+    d: number;
+    gate: 'south' | 'east' | 'west';
+    sign: BrandAssetSlot;
+    portrait: BrandAssetSlot;
+    portraitH: number;
+    stock: 'scrap' | 'steel' | 'wood';
+    signFrame: number;
+  }) => {
+    const { x, z, w, d } = opts;
+    const steel = opts.stock === 'steel';
+    const wood = opts.stock === 'wood';
+    const g = new THREE.Group();
+    g.name = `dealer-yard-${opts.sign.key}`;
+    g.position.set(x, 0, z);
+    // Local +z is the gate. Turning +90 degrees about y swings that axis to +x.
+    g.rotation.y = opts.gate === 'east' ? Math.PI / 2 : opts.gate === 'west' ? -Math.PI / 2 : 0;
+
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.06, d),
+      new THREE.MeshStandardMaterial({ color: 0x6f6a62, roughness: 0.95 }),
+    );
+    slab.position.set(0, 0.23, 0);
+    slab.receiveShadow = true;
+    g.add(slab);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: wood ? 0x8d7a58 : steel ? 0x767a7d : 0x8a8478,
+      roughness: 0.92,
+    });
+    const wallH = 1.15;
+    const t = 0.24;
+    const wall = (cx: number, cz: number, cw: number, cd: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(cw, wallH, cd), wallMat);
+      m.position.set(cx, 0.23 + wallH / 2, cz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+    };
+    wall(0, -d / 2 + t / 2, w, t);
+    wall(-w / 2 + t / 2, 0, t, d);
+    wall(w / 2 - t / 2, 0, t, d);
+    const pierW = 1.0;
+    wall(-w / 2 + pierW / 2, d / 2 - t / 2, pierW, t);
+    wall(w / 2 - pierW / 2, d / 2 - t / 2, pierW, t);
+
+    const gateW = w - pierW * 2;
+    const barMat = new THREE.MeshStandardMaterial({
+      color: steel ? 0x50565b : 0x4a463f,
+      roughness: 0.55,
+      metalness: steel ? 0.65 : 0.3,
+    });
+    const bars = Math.max(5, Math.round(gateW / 0.36));
+    for (let i = 0; i < bars; i += 1) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.45, 0.05), barMat);
+      bar.position.set(-gateW / 2 + 0.08 + (i * (gateW - 0.16)) / (bars - 1), 0.95, d / 2 - t / 2);
+      g.add(bar);
+    }
+    for (const railY of [0.33, 1.6]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(gateW - 0.08, 0.06, 0.06), barMat);
+      rail.position.set(0, railY, d / 2 - t / 2);
+      g.add(rail);
+    }
+
+    const postMat = new THREE.MeshStandardMaterial({
+      color: steel ? 0x4d5357 : wood ? 0x6b5638 : 0x5b554c,
+      roughness: 0.7,
+      metalness: steel ? 0.6 : 0.15,
+    });
+    for (const px of [-w / 2 + pierW / 2, w / 2 - pierW / 2]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.7, 0.16), postMat);
+      post.position.set(px, 1.58, d / 2 - t / 2);
+      g.add(post);
+    }
+
+    const board = buildSignBoard(opts.sign, { width: w * 0.94, height: 1.5, depth: 0.16, frame: opts.signFrame });
+    board.group.position.set(0, 2.62, d / 2 + 0.02);
+    g.add(board.group);
+    neonMats.push(board.material);
+
+    const portrait = buildSignBoard(opts.portrait, {
+      width: opts.portraitH * 1.7,
+      height: opts.portraitH,
+      depth: 0.1,
+      frame: 0xb08d3a,
+      border: 0.09,
+      emissiveIntensity: 0.3,
+    });
+    portrait.group.position.set(0, 2.05, -d / 2 + t + 0.06);
+    g.add(portrait.group);
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: 0x2a2018,
+      emissive: new THREE.Color(0xffd9a0),
+      emissiveIntensity: 0.5,
+      roughness: 0.9,
+    });
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(opts.portraitH * 0.95, 0.05, 0.1), lampMat);
+    lamp.position.set(0, 2.05 + opts.portraitH / 2 + 0.12, -d / 2 + t + 0.16);
+    g.add(lamp);
+    neonMats.push(lampMat);
+
+    const crateMat = new THREE.MeshStandardMaterial({ color: wood ? 0x8a6a44 : 0xb9a184, roughness: 0.92 });
+    const crateDark = new THREE.MeshStandardMaterial({ color: wood ? 0x6d5233 : 0x8d7a62, roughness: 0.92 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x6e6a63, roughness: 0.55, metalness: 0.6 });
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x7a4a32, roughness: 0.85, metalness: 0.25 });
+    const stock = (bw: number, bh: number, bd: number, mat: THREE.Material, sx: number, sy: number, sz: number, ry = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
+      m.position.set(sx, sy, sz);
+      m.rotation.y = ry;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+      return m;
+    };
+
+    if (steel) {
+      // I-beams and a crane hook: hard edges, nothing warm.
+      for (const colX of [-w / 2 + 1.5, w / 2 - 1.5]) {
+        stock(0.34, 3.1, 0.34, metalMat, colX, 1.78, -d / 2 + 1.2);
+      }
+      stock(w - 3.0, 0.3, 0.3, metalMat, 0, 3.2, -d / 2 + 1.2);
+      stock(0.18, 1.2, 0.18, metalMat, 0, 2.6, -d / 2 + 1.2);
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 8, 12, Math.PI * 1.4), metalMat);
+      hook.position.set(0, 1.9, -d / 2 + 1.2);
+      hook.rotation.z = Math.PI * 0.3;
+      g.add(hook);
+      stock(0.7, 0.5, 0.5, metalMat, -w / 2 + 2.0, 0.45, -0.4);
+      stock(0.42, 0.34, 0.36, metalMat, -w / 2 + 2.0, 0.9, -0.4);
+      stock(1.0, 0.28, 0.5, metalMat, -w / 2 + 2.0, 0.6, -0.4);
+      for (let i = 0; i < 3; i += 1) stock(1.8, 0.09, 1.1, metalMat, w / 2 - 2.4, 0.3 + i * 0.1, 0.4 + i * 0.06);
+      stock(1.2, 0.7, 0.8, crateDark, w / 2 - 2.6, 0.6, -1.6);
+      stock(0.9, 0.5, 0.7, crateMat, w / 2 - 3.4, 0.5, -1.9, 0.3);
+    } else if (wood) {
+      // Barrels, planks, rope: older and softer than the steel yard.
+      for (let i = 0; i < 4; i += 1) {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.32, 0.92, 12), crateMat);
+        barrel.position.set(-w / 2 + 1.6 + i * 0.85, 0.68, -d / 2 + 1.3);
+        barrel.castShadow = true;
+        g.add(barrel);
+        for (const hoopY of [0.42, 0.92]) {
+          const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.03, 6, 12), metalMat);
+          hoop.position.set(-w / 2 + 1.6 + i * 0.85, hoopY, -d / 2 + 1.3);
+          hoop.rotation.x = Math.PI / 2;
+          g.add(hoop);
+        }
+      }
+      const ropeMat = new THREE.MeshStandardMaterial({ color: 0xa9926a, roughness: 1 });
+      for (let i = 0; i < 3; i += 1) {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(0.36 - i * 0.04, 0.055, 6, 14), ropeMat);
+        coil.position.set(w / 2 - 2.0, 0.3 + i * 0.11, 0.2);
+        coil.rotation.x = Math.PI / 2;
+        g.add(coil);
+      }
+      for (let i = 0; i < 3; i += 1) stock(0.24, 2.0, 0.06, crateMat, w / 2 - 1.4 - i * 0.3, 1.2, -d / 2 + 0.5, 0.06 * i);
+      stock(1.1, 0.7, 0.9, crateDark, -w / 2 + 1.4, 0.6, 0.6);
+      stock(0.9, 0.55, 0.8, crateMat, -w / 2 + 1.5, 1.2, 0.6, 0.2);
+    } else {
+      // The scrap dealer: barrels, crates, sheet metal, a bit of everything.
+      for (let i = 0; i < 3; i += 1) {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.9, 12), i % 2 ? rustMat : metalMat);
+        barrel.position.set(-w / 2 + 1.5 + i * 0.8, 0.68, -d / 2 + 1.2);
+        barrel.castShadow = true;
+        g.add(barrel);
+      }
+      stock(1.0, 0.62, 0.8, crateMat, -w / 2 + 1.6, 0.54, 0.4);
+      stock(0.8, 0.5, 0.7, crateDark, -w / 2 + 1.7, 1.1, 0.45, 0.25);
+      stock(1.4, 0.06, 1.0, rustMat, w / 2 - 2.2, 0.7, -0.6, 0.4);
+      stock(1.1, 0.06, 0.9, metalMat, w / 2 - 2.4, 1.0, -0.4, -0.3);
+      stock(0.9, 0.4, 0.6, rustMat, w / 2 - 2.0, 0.4, 0.9, 0.15);
+    }
+
+    // The yard's own light on its own concrete: dark by day, on at night.
+    const poolMat = new THREE.MeshStandardMaterial({
+      color: 0x241d15,
+      emissive: new THREE.Color(wood ? 0xffc98a : steel ? 0xbfe0ff : 0xffd7a0),
+      emissiveIntensity: 0.4,
+      roughness: 0.9,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const yardPool = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.7, d * 0.55), poolMat);
+    yardPool.rotation.x = -Math.PI / 2;
+    yardPool.position.set(0, 0.28, -d / 2 + d * 0.35);
+    g.add(yardPool);
+    neonMats.push(poolMat);
+
+    scene.add(g);
+    return g;
   };
 
   await maybeYield();
@@ -2560,6 +2768,11 @@ export async function buildCityWorld(
             wallColor: 0x334155,
             floorColor: 0x78350f,
             logoSlot: textures.brandAssets.logoE,
+            // Kareem's own artwork for Aseela's: on the street board, and on the
+            // board inside so the outside and the inside agree.
+            signSlot: textures.brandAssets.signAseelaCafe,
+            nightMats: neonMats,
+            interiorPosterSlot: textures.brandAssets.signAseelaCafe,
             pool,
             options: [
               {
@@ -2640,6 +2853,9 @@ export async function buildCityWorld(
             wallColor: 0xfef3c7,
             floorColor: 0xd6d3d1,
             logoSlot: textures.brandAssets.logoA,
+            signSlot: textures.brandAssets.signKoshary,
+            nightMats: neonMats,
+            interiorPosterSlot: textures.brandAssets.signKoshary,
             pool,
             options: [
               {
@@ -2783,6 +2999,12 @@ export async function buildCityWorld(
             wallColor: 0xb7ad9e,
             floorColor: 0x3a3630,
             logoSlot: textures.brandAssets.logoE,
+            // Abqarino's own sign. The awning goes plain grey so the cold blue
+            // board is the only colour on the frontage: this is the one shop on
+            // the street that is not a food stall, and it should not look like one.
+            signSlot: textures.brandAssets.signAbqarino,
+            nightMats: neonMats,
+            trimColor: 0x2f3437,
             pool,
             options: [
               {
@@ -2800,6 +3022,39 @@ export async function buildCityWorld(
             ],
           }),
         );
+
+        // Out front: the shop's stock, stacked by the door, and a lit display
+        // case in the window. No produce, no striped awning: an electronics
+        // shop on this street is boxes and a cold light.
+        {
+          const cartonMat = new THREE.MeshStandardMaterial({ color: 0xb9a184, roughness: 0.92 });
+          const cartonDark = new THREE.MeshStandardMaterial({ color: 0x8d7a62, roughness: 0.92 });
+          const stack: Array<[number, number, number, number, number, number, THREE.Material]> = [
+            [bx + 5.4, 0.44, bz - 14.6, 0.9, 0.62, 0.7, cartonMat],
+            [bx + 5.4, 0.44, bz - 13.8, 0.8, 0.62, 0.62, cartonDark],
+            [bx + 5.4, 1.06, bz - 14.6, 0.7, 0.54, 0.58, cartonDark],
+            [bx + 5.4, 0.44, bz - 15.4, 0.86, 0.62, 0.66, cartonMat],
+          ];
+          stack.forEach(([sx, sy, sz, bw, bh, bd, mat]) => {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
+            box.position.set(sx, sy, sz);
+            box.castShadow = true;
+            box.receiveShadow = true;
+            scene.add(box);
+          });
+          // The lit display case in the window: cold white, driven by the night pass.
+          const caseMat = new THREE.MeshStandardMaterial({
+            color: 0x1b2733,
+            emissive: new THREE.Color(0xbfe9ff),
+            emissiveIntensity: 0.45,
+            roughness: 0.35,
+          });
+          const display = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.0), caseMat);
+          display.position.set(bx + 2.3, 1.55, bz - 14.44);
+          display.rotation.y = Math.PI;
+          scene.add(display);
+          neonMats.push(caseMat);
+        }
 
         const mallLot = freeLot(bx, bz + 9, 30, 15);
         placeGenerated(30, 28, 15, mallLot.x, mallLot.z, bx * 3 + bz * 13 + 3, 'wallClay', 'apartments');
@@ -2951,8 +3206,36 @@ export async function buildCityWorld(
         const polBanner = createAspectBillboard(textures.brandAssets.ogBanner, 3.2, pool, true);
         polBanner.position.set(bx - 15, 0.24, bz + 19);
         scene.add(polFlag1, polFlag2, polBanner);
-        addProp('cone', bx - 7, bz - 17);
-        addProp('cone', bx + 7, bz - 17);
+        // Two dealers facing each other across the walk up to the station: the
+        // steel yard on the west side, the older timber and rope yard opposite.
+        // A player coming to the station walks between two men who are rivals.
+        addProp('cone', bx - 3.5, bz - 16);
+        addProp('cone', bx + 5, bz - 16);
+        buildDealerYard({
+          x: bx - 9,
+          z: bz - 14,
+          w: 10,
+          d: 8,
+          gate: 'east',
+          sign: textures.brandAssets.signTamer,
+          portrait: textures.brandAssets.portraitTamer,
+          portraitH: 1.35,
+          stock: 'steel',
+          signFrame: 0x3a3f44,
+        });
+        buildDealerYard({
+          x: bx + 10.5,
+          z: bz - 14,
+          w: 10,
+          d: 8,
+          gate: 'west',
+          sign: textures.brandAssets.signRefai,
+          portrait: textures.brandAssets.portraitRefai,
+          portraitH: 0.9,
+          stock: 'wood',
+          signFrame: 0x4a3826,
+        });
+
         return;
       }
 
@@ -2996,6 +3279,11 @@ export async function buildCityWorld(
             bgHex: '#111827',
             wallColor: 0x8a8577,
             floorColor: 0x6b4f3a,
+            logoSlot: textures.brandAssets.logoE,
+            // The spice merchant's sign. This is the shop on the street that
+            // sells عطارة by the bag, so it carries the attar's board.
+            signSlot: textures.brandAssets.signAttar,
+            nightMats: neonMats,
             pool,
             options: [
               {
@@ -3037,6 +3325,145 @@ export async function buildCityWorld(
         }
         addProp('cone', gx - 6.5, bz + 19.2);
         addProp('cone', gx + 6.5, bz + 19.2);
+
+        // The attar's frontage: sacks and jars of spice, a hanging scale, and a
+        // warm pool on the pavement. This is the one shop on the street that
+        // glows after dark, which is what a spice shop does.
+        {
+          const sackMat = new THREE.MeshStandardMaterial({ color: 0xc9b48c, roughness: 0.95 });
+          const jarMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.6 });
+          const spiceMat = new THREE.MeshStandardMaterial({ color: 0xb5461f, roughness: 0.85 });
+          for (let s = 0; s < 3; s += 1) {
+            const sack = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.72, 8), sackMat);
+            sack.position.set(gx - 1.9 + s * 0.95, 0.6, bz + 18.6);
+            sack.castShadow = true;
+            const mouth = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.12, 8), spiceMat);
+            mouth.position.set(gx - 1.9 + s * 0.95, 0.98, bz + 18.6);
+            scene.add(sack, mouth);
+          }
+          for (let j = 0; j < 4; j += 1) {
+            const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.34, 8), jarMat);
+            jar.position.set(gx + 1.4 + j * 0.34, 0.5, bz + 18.5);
+            const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 8), spiceMat);
+            lid.position.set(gx + 1.4 + j * 0.34, 0.69, bz + 18.5);
+            scene.add(jar, lid);
+          }
+          // The hanging scale: a bar under the awning and a pan below it.
+          const scaleMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.4, metalness: 0.7 });
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), scaleMat);
+          bar.position.set(gx + 3.4, 2.6, bz + 18.4);
+          const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.05, 12), scaleMat);
+          pan.position.set(gx + 3.4, 2.32, bz + 18.4);
+          scene.add(bar, pan);
+          // Warm light on the pavement: dark by day, lit on the night pass.
+          const glowMat = new THREE.MeshStandardMaterial({
+            color: 0x2a2018,
+            emissive: new THREE.Color(0xffb45a),
+            emissiveIntensity: 0.45,
+            roughness: 0.9,
+            transparent: true,
+            opacity: 0.9,
+          });
+          const pool2 = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.0), glowMat);
+          pool2.rotation.x = -Math.PI / 2;
+          pool2.position.set(gx, 0.245, bz + 17.6);
+          scene.add(pool2);
+          neonMats.push(glowMat);
+        }
+
+        // The chemist, next door to the grocer: grocer, spice, koshary,
+        // pharmacy is the row, and this is the pharmacy. A glass front with
+        // shelves behind it and the green cross lit over the door.
+        {
+          const px = gx - 11.2;
+          const pave = new THREE.Mesh(
+            new THREE.BoxGeometry(12, 0.05, 3.2),
+            new THREE.MeshStandardMaterial({ color: 0x8b867e, roughness: 0.9 }),
+          );
+          pave.position.set(px, 0.205, bz + 17.9);
+          pave.receiveShadow = true;
+          scene.add(pave);
+
+          registerInterior(
+            createEnterableInteriorBuilding({
+              id: 'qalalia-pharmacy-interior',
+              kind: 'market',
+              cx: px,
+              cz: bz + 14,
+              facing: 'south',
+              name: { en: 'El-Qalalia Pharmacy', ar: 'صيدلية القلالية' },
+              roleTitle: { en: 'Chemist & Night Counter', ar: 'صيدلي · دواء ورعاية لكل مريض' },
+              signTitleAr: 'صيدلية القلالية',
+              signSubAr: 'دواء ورعاية لكل مريض',
+              accentColor: 0x10b981,
+              accentHex: '#6ee7b7',
+              bgHex: '#0d3b2e',
+              wallColor: 0xe7e5df,
+              floorColor: 0xcfd8d3,
+              logoSlot: textures.brandAssets.logoE,
+              signSlot: textures.brandAssets.signPharmacy,
+              nightMats: neonMats,
+              // The pharmacist on the wall inside, the way the yard hangs its
+              // owner: two faces on one block is what makes it a street.
+              interiorPosterSlot: textures.brandAssets.portraitPharmacy,
+              pool,
+              options: [
+                {
+                  id: 'pharmacy-kit',
+                  label: { en: 'Bandages & Painkillers', ar: 'شاش ومسكنات' },
+                  cost: 20,
+                  effectLabel: { en: '+40 HP', ar: '+40 صحة' },
+                },
+                {
+                  id: 'pharmacy-full',
+                  label: { en: 'Full Course of Treatment', ar: 'علاج كامل من الصيدلية' },
+                  cost: 90,
+                  effectLabel: { en: '+100 HP + 40 Armor', ar: '+100 صحة و40 درع' },
+                },
+              ],
+            }),
+          );
+
+          // The cross: two bars, green, lit on the night pass.
+          const crossMat = new THREE.MeshStandardMaterial({
+            color: 0x0b3b2e,
+            emissive: new THREE.Color(0x3dffa2),
+            emissiveIntensity: 0.55,
+            roughness: 0.5,
+          });
+          const cv = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.05, 0.12), crossMat);
+          const ch = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.34, 0.12), crossMat);
+          cv.position.set(px, 3.75, bz + 18.2);
+          ch.position.set(px, 3.75, bz + 18.2);
+          scene.add(cv, ch);
+          neonMats.push(crossMat);
+          addProp('cone', px - 3.4, bz + 19.4);
+          addProp('cone', px + 3.4, bz + 19.4);
+        }
+
+        // The scrap dealer's yard on the west end of the row: the first of the
+        // three yards, and the one whose portrait hangs next to the chemist's.
+        buildDealerYard({
+          x: gx - 22,
+          z: bz + 14,
+          w: 9,
+          d: 8,
+          gate: 'south',
+          sign: textures.brandAssets.signBarai,
+          portrait: textures.brandAssets.portraitBarai,
+          portraitH: 0.8,
+          stock: 'scrap',
+          signFrame: 0x2a2622,
+        });
+        {
+          const yardPave = new THREE.Mesh(
+            new THREE.BoxGeometry(9.4, 0.05, 3.2),
+            new THREE.MeshStandardMaterial({ color: 0x827d75, roughness: 0.92 }),
+          );
+          yardPave.position.set(gx - 22, 0.205, bz + 17.9);
+          yardPave.receiveShadow = true;
+          scene.add(yardPave);
+        }
         return;
       }
 

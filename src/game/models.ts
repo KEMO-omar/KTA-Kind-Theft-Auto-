@@ -3,6 +3,7 @@ import { FOLIAGE } from './palette';
 import { ShopOption, VehicleKind, WeaponId } from '../types/game';
 import { attachWeaponModel } from './weaponModels';
 import { BrandAssetSlot, makeShopSignTexture } from './textures';
+import { buildSignBoard } from './signBoards';
 import { applyEdgeWear } from './materials';
 import { buildPolicePlan, buildPoliceRooms, fitOutPoliceLobby } from './interiors/police';
 import { fitOutCafe } from './interiors/cafe';
@@ -2496,6 +2497,15 @@ export function createEnterableInteriorBuilding(cfg: {
   counterTopRoughness?: number;
   logoSlot?: BrandAssetSlot;
   interiorPosterSlot?: BrandAssetSlot;
+  /**
+   * Real sign artwork for the storefront board. Where it is given the board
+   * carries the picture at the picture's own proportions; where it is not, the
+   * code-drawn sign stays. The art arrives a shop at a time, so both paths live
+   * side by side and a shop without art is unaffected.
+   */
+  signSlot?: BrandAssetSlot;
+  /** The city's neon material list, so the sign face lights up at night. */
+  nightMats?: THREE.MeshStandardMaterial[];
   pool?: ModelAssetPool;
 }): EnterableInteriorResult {
   const g = new THREE.Group();
@@ -2664,13 +2674,20 @@ export function createEnterableInteriorBuilding(cfg: {
   }
 
   // Storefront Illuminated Signboard ("يافطة المحل") + Awning
-  const signTex = makeShopSignTexture(cfg.signTitleAr, cfg.signSubAr, cfg.bgHex, cfg.accentHex);
-  const signBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(w * 0.84, 1.3, 0.24),
-    new THREE.MeshBasicMaterial({ map: signTex }),
-  );
-  signBoard.position.set(0, h - 0.55, d / 2 + 0.18);
-  g.add(signBoard);
+  if (cfg.signSlot) {
+    const board = buildSignBoard(cfg.signSlot, { width: w * 0.84, height: 1.3 });
+    board.group.position.set(0, h - 0.55, d / 2 + 0.18);
+    g.add(board.group);
+    cfg.nightMats?.push(board.material);
+  } else {
+    const signTex = makeShopSignTexture(cfg.signTitleAr, cfg.signSubAr, cfg.bgHex, cfg.accentHex);
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.84, 1.3, 0.24),
+      new THREE.MeshBasicMaterial({ map: signTex }),
+    );
+    signBoard.position.set(0, h - 0.55, d / 2 + 0.18);
+    g.add(signBoard);
+  }
 
   const trimColor = cfg.trimColor ?? cfg.accentColor;
   const awning = new THREE.Mesh(

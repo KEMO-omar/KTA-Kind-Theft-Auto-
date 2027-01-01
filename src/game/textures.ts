@@ -22,7 +22,27 @@ export type BrandAssetKey =
   | 'fbBanner1'
   | 'amazonPoster'
   | 'sisiPortrait'
-  | 'fbBanner2';
+  | 'fbBanner2'
+  // Kareem's own sign artwork. One key per sign, added as the art arrives: the
+  // key is the shop's, not the file's, so a redraw replaces the picture without
+  // touching the code that places it.
+  | 'signAseelaCafe'
+  | 'signKoshary'
+  | 'signAbqarino'
+  | 'signAttar'
+  | 'signBarai'
+  | 'signPharmacy'
+  | 'signTamer'
+  // The portraits the sign art carries. Each is cropped out of its own sign and
+  // hung inside the shop: the first human faces on the street.
+  | 'signRefai'
+  // Street advertising: two posters of Kareem's own, one portrait, one wide.
+  | 'advertElhadMomtaz'
+  | 'advertGeely'
+  | 'portraitBarai'
+  | 'portraitPharmacy'
+  | 'portraitTamer'
+  | 'portraitRefai';
 
 export interface BrandAssetSlot {
   key: BrandAssetKey;
@@ -827,6 +847,73 @@ function compressImageToCanvas(img: HTMLImageElement): HTMLCanvasElement {
   return canvas;
 }
 
+/**
+ * Cut the flat bands a sign image is exported with.
+ *
+ * A sign drawn on a canvas comes out with a solid band above and below the art.
+ * Mapped flat onto a signboard those bands become part of the sign and the art
+ * shrinks into the middle of it. This walks in from each edge while the edge
+ * row (or column) is one flat colour, and returns the art alone, so the texture
+ * is the sign and its proportions are the sign's own.
+ */
+function trimUniformBars(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const { width: w, height: h } = canvas;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  let data: Uint8ClampedArray;
+  try {
+    data = ctx.getImageData(0, 0, w, h).data;
+  } catch {
+    return canvas;
+  }
+  const at = (x: number, y: number) => (y * w + x) * 4;
+  const FLAT = 8;
+  const rowFlat = (y: number) => {
+    const i0 = at(0, y);
+    const r = data[i0];
+    const g = data[i0 + 1];
+    const b = data[i0 + 2];
+    for (let x = 4; x < w; x += 4) {
+      const i = at(x, y);
+      if (Math.abs(data[i] - r) > FLAT || Math.abs(data[i + 1] - g) > FLAT || Math.abs(data[i + 2] - b) > FLAT) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const colFlat = (x: number) => {
+    const i0 = at(x, 0);
+    const r = data[i0];
+    const g = data[i0 + 1];
+    const b = data[i0 + 2];
+    for (let y = 4; y < h; y += 4) {
+      const i = at(x, y);
+      if (Math.abs(data[i] - r) > FLAT || Math.abs(data[i + 1] - g) > FLAT || Math.abs(data[i + 2] - b) > FLAT) {
+        return false;
+      }
+    }
+    return true;
+  };
+  let top = 0;
+  while (top < h * 0.45 && rowFlat(top)) top += 1;
+  let bottom = h - 1;
+  while (bottom > h * 0.55 && rowFlat(bottom)) bottom -= 1;
+  let left = 0;
+  while (left < w * 0.45 && colFlat(left)) left += 1;
+  let right = w - 1;
+  while (right > w * 0.55 && colFlat(right)) right -= 1;
+  const cw = right - left + 1;
+  const ch = bottom - top + 1;
+  if (cw < 32 || ch < 32 || (cw === w && ch === h)) return canvas;
+  const out = document.createElement('canvas');
+  out.width = cw;
+  out.height = ch;
+  const octx = out.getContext('2d');
+  if (!octx) return canvas;
+  octx.drawImage(canvas, left, top, cw, ch, 0, 0, cw, ch);
+  return out;
+}
+
 export function makeShopSignTexture(
   titleAr: string,
   subtitleAr: string,
@@ -937,6 +1024,8 @@ export async function createCityTextures(renderer: THREE.WebGLRenderer): Promise
     fallbackSub: string;
     bg: string;
     accent: string;
+    /** Cut the flat bands a sign image is exported with, before it is mapped. */
+    trimLetterbox?: boolean;
   }> = [
     {
       key: 'bannerSquare',
@@ -1078,6 +1167,156 @@ export async function createCityTextures(renderer: THREE.WebGLRenderer): Promise
       bg: '#312e81',
       accent: '#14b8a6',
     },
+    {
+      key: 'signAseelaCafe',
+      url: asset('/ads/signAseelaCafe.jpg'),
+      defaultAspect: 2.58,
+      isTransparent: false,
+      // The artwork arrives with a flat grey band above and below the sign.
+      // Mapped flat, those bands become part of the signboard.
+      trimLetterbox: true,
+      fallbackTitle: 'أصيلة',
+      fallbackSub: 'كافيه',
+      bg: '#26221d',
+      accent: '#c9a06a',
+    },
+    {
+      key: 'signKoshary',
+      url: asset('/ads/signKoshary.jpg'),
+      defaultAspect: 2.58,
+      isTransparent: false,
+      trimLetterbox: true,
+      fallbackTitle: 'المجهزون',
+      fallbackSub: 'كشري',
+      bg: '#3b1d12',
+      accent: '#e8a33d',
+    },
+    {
+      key: 'signAbqarino',
+      url: asset('/ads/signAbqarino.jpg'),
+      defaultAspect: 2.58,
+      isTransparent: false,
+      trimLetterbox: true,
+      fallbackTitle: 'عبقرينو',
+      fallbackSub: 'للإلكترونيات',
+      bg: '#0b1b2b',
+      accent: '#38e1ff',
+    },
+    {
+      key: 'signAttar',
+      url: asset('/ads/signAttar.jpg'),
+      defaultAspect: 2.58,
+      isTransparent: false,
+      trimLetterbox: true,
+      fallbackTitle: 'الحاج أحمد العطار',
+      fallbackSub: 'للبقالة والعطارة',
+      bg: '#123322',
+      accent: '#d8b56a',
+    },
+    {
+      key: 'signBarai',
+      url: asset('/ads/signBarai.jpg'),
+      // Already cropped to the board: the export's surround was cut away with it.
+      defaultAspect: 2.344,
+      isTransparent: false,
+      fallbackTitle: 'وكالة الحاج عبد الغفور البرعي',
+      fallbackSub: 'لتجارة الخردة والمواد المستعملة',
+      bg: '#1c2430',
+      accent: '#d4af5a',
+    },
+    {
+      key: 'signPharmacy',
+      url: asset('/ads/signPharmacy.jpg'),
+      defaultAspect: 2.51,
+      isTransparent: false,
+      trimLetterbox: true,
+      fallbackTitle: 'صيدلية القلالية',
+      fallbackSub: 'دواء ورعاية لكل مريض',
+      bg: '#0d3b2e',
+      accent: '#6ee7b7',
+    },
+    {
+      key: 'signTamer',
+      url: asset('/ads/signTamer.jpg'),
+      defaultAspect: 2.52,
+      isTransparent: false,
+      trimLetterbox: true,
+      fallbackTitle: 'المعلم تامر الجيار',
+      fallbackSub: 'لتجارة حديد الخردة والمقاومة',
+      bg: '#232a33',
+      accent: '#cbd5e1',
+    },
+    {
+      key: 'portraitBarai',
+      url: asset('/ads/portraitBarai.jpg'),
+      defaultAspect: 0.564,
+      isTransparent: false,
+      fallbackTitle: 'الحاج عبد الغفور',
+      fallbackSub: 'صاحب الوكالة',
+      bg: '#1c2430',
+      accent: '#d4af5a',
+    },
+    {
+      key: 'portraitPharmacy',
+      url: asset('/ads/portraitPharmacy.jpg'),
+      defaultAspect: 0.673,
+      isTransparent: false,
+      fallbackTitle: 'د. القلالية',
+      fallbackSub: 'صيدلي',
+      bg: '#0d3b2e',
+      accent: '#6ee7b7',
+    },
+    {
+      key: 'advertElhadMomtaz',
+      url: asset('/ads/advertElhadMomtaz.jpg'),
+      defaultAspect: 0.75,
+      isTransparent: false,
+      fallbackTitle: 'الحد الممتاز',
+      fallbackSub: 'مكتبتك الكاملة',
+      bg: '#1c2a3a',
+      accent: '#d9b463',
+    },
+    {
+      key: 'advertGeely',
+      url: asset('/ads/advertGeely.jpg'),
+      defaultAspect: 1.778,
+      isTransparent: false,
+      fallbackTitle: 'جيلي',
+      fallbackSub: 'انطلق بلا حدود',
+      bg: '#101a26',
+      accent: '#8ab4d8',
+    },
+    {
+      key: 'signRefai',
+      url: asset('/ads/signRefai.jpg'),
+      defaultAspect: 2.5,
+      isTransparent: false,
+      trimLetterbox: true,
+      fallbackTitle: 'المعلم رفاعي',
+      fallbackSub: 'لتجارة الخردة والمقاولات العامة',
+      bg: '#2b2118',
+      accent: '#c9a061',
+    },
+    {
+      key: 'portraitRefai',
+      url: asset('/ads/portraitRefai.jpg'),
+      defaultAspect: 0.72,
+      isTransparent: false,
+      fallbackTitle: 'المعلم رفاعي',
+      fallbackSub: 'صاحب الورشة',
+      bg: '#2b2118',
+      accent: '#c9a061',
+    },
+    {
+      key: 'portraitTamer',
+      url: asset('/ads/portraitTamer.jpg'),
+      defaultAspect: 0.735,
+      isTransparent: false,
+      fallbackTitle: 'المعلم تامر الجيار',
+      fallbackSub: 'صاحب الورشة',
+      bg: '#232a33',
+      accent: '#cbd5e1',
+    },
   ];
 
   await maybeYield();
@@ -1112,13 +1351,22 @@ export async function createCityTextures(renderer: THREE.WebGLRenderer): Promise
     const img = new Image();
     img.onload = () => {
       if (disposed || !img.naturalWidth || !img.naturalHeight) return;
-      const actualAspect = THREE.MathUtils.clamp(img.naturalWidth / img.naturalHeight, 0.35, 3.6);
+
+      let source: HTMLCanvasElement | null = null;
+      try {
+        source = compressImageToCanvas(img);
+        if (spec.trimLetterbox) source = trimUniformBars(source);
+      } catch {
+        source = null;
+      }
+      const actualAspect = source
+        ? THREE.MathUtils.clamp(source.width / source.height, 0.35, 3.6)
+        : THREE.MathUtils.clamp(img.naturalWidth / img.naturalHeight, 0.35, 3.6);
       slot.aspect = actualAspect;
 
       let loadedTex: THREE.Texture;
       try {
-        const compressed = compressImageToCanvas(img);
-        loadedTex = new THREE.CanvasTexture(compressed);
+        loadedTex = new THREE.CanvasTexture(source ?? compressImageToCanvas(img));
       } catch {
         loadedTex = new THREE.Texture(img);
       }

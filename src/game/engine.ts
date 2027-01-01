@@ -3428,7 +3428,9 @@ export class KtaGameEngine {
       wallColor: 0x334155,
       floorColor: 0x78350f,
       logoSlot: this.textures.brandAssets.logoE,
-      interiorPosterSlot: this.textures.brandAssets.fbBanner1,
+      signSlot: this.textures.brandAssets.signAseelaCafe,
+      nightMats: this.city.neonMats,
+      interiorPosterSlot: this.textures.brandAssets.signAseelaCafe,
       pool: this.city.pool,
       options: [
         {
