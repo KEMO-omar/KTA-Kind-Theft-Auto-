@@ -9,6 +9,8 @@ export const STRINGS: Record<Language, {
   skipIntro: string;
   chooseProtagonist: string;
   selectAndPlay: string;
+  updateAvailable: string;
+  updateNow: string;
   statSpeed: string;
   statStyle: string;
   statToughness: string;
@@ -102,6 +104,8 @@ export const STRINGS: Record<Language, {
     skipIntro: 'انزل الشارع علطول',
     chooseProtagonist: 'اختار بطل الشارع',
     selectAndPlay: 'توكل على الله وانزل',
+    updateAvailable: 'فيه نسخة أحدث من اللعبة',
+    updateNow: 'حدّث',
     statSpeed: 'السرعة',
     statStyle: 'الشياكة',
     statToughness: 'الجدعنة والتحمل',
@@ -240,6 +244,8 @@ export const STRINGS: Record<Language, {
     skipIntro: 'Quick Play',
     chooseProtagonist: 'Select Street Hero',
     selectAndPlay: 'Hit the Streets',
+    updateAvailable: 'A newer build is out',
+    updateNow: 'Update',
     statSpeed: 'Speed',
     statStyle: 'Style',
     statToughness: 'Toughness',

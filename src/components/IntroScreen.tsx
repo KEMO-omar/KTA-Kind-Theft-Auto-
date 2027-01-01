@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Volume2, VolumeX, Globe, ChevronRight, Shield, Zap, Sparkles, PlayCircle } from 'lucide-react';
+import { Volume2, VolumeX, Globe, ChevronRight, Shield, Zap, Sparkles, PlayCircle, RefreshCw } from 'lucide-react';
 import { CHARACTERS, SELECTABLE_CHARACTERS, INTRO_KEY_ART_URL } from '../data/characters';
 import { STRINGS } from '../data/i18n';
 import { CharacterProfile, Language, SavedGameState } from '../types/game';
@@ -20,6 +20,15 @@ interface IntroScreenProps {
    */
   initialStage?: 'slideshow' | 'select';
 }
+
+/**
+ * The build this page is running.
+ *
+ * It comes from the bundle itself, so it cannot be stale: the whole point is to
+ * compare it with version.json, which is always fetched fresh and names the
+ * build the site is serving now.
+ */
+const BUILD_ID = (import.meta.env.VITE_BUILD_ID as string | undefined) ?? 'dev';
 
 export const IntroScreen: React.FC<IntroScreenProps> = ({
   language,
@@ -42,6 +51,32 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   // the characters and the portrait renders replace them when they land. The other two uses
   // are backed by a real render of the city until the art pass arrives.
   const slides = [{ image: INTRO_KEY_ART_URL, caption: t.presents }];
+
+  // A newer build is being served than the one this page is running. Nothing
+  // reloads on its own: a reload under a player mid-mission throws the mission
+  // away and he never finds out why. The start screen offers it instead, and he
+  // taps it when he is ready.
+  const [newBuild, setNewBuild] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        const build = (data as { build?: unknown } | null)?.build;
+        if (!cancelled && typeof build === 'string' && build && build !== BUILD_ID) setNewBuild(build);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const applyUpdate = () => {
+    // The HTML itself is cached for ten minutes, so a plain reload can land on
+    // the same bundle again. A changed query string is a different URL to the
+    // cache, which is what makes the tap actually fetch the new build.
+    const next = new URL(window.location.href);
+    next.searchParams.set('v', newBuild ?? String(Date.now()));
+    window.location.replace(next.toString());
+  };
 
   const savedHero = savedGame
     ? CHARACTERS.find((c) => c.id === savedGame.characterId) ?? CHARACTERS[0]
@@ -73,6 +108,18 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
 
   const selectedChar = CHARACTERS.find((c) => c.id === selectedId) ?? CHARACTERS[0];
 
+  const updatePill = newBuild ? (
+    <button
+      type="button"
+      onClick={applyUpdate}
+      className="absolute left-1/2 top-2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-amber-400/60 bg-neutral-950/92 px-3 py-1 text-[11px] font-semibold text-amber-200 shadow-lg cursor-pointer"
+    >
+      <RefreshCw className="h-3.5 w-3.5" />
+      <span>{t.updateAvailable}</span>
+      <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-neutral-950">{t.updateNow}</span>
+    </button>
+  ) : null;
+
   if (stage === 'cinematic') {
     return (
       <div
@@ -94,6 +141,8 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         {/* Scrims, both held to the right side so the title keeps its contrast. */}
         <div className="absolute inset-y-0 right-0 w-[62%] bg-gradient-to-l from-neutral-950/90 via-neutral-950/35 to-transparent" />
         <div className="absolute right-0 bottom-0 w-[62%] h-[52%] bg-gradient-to-t from-neutral-950/85 to-transparent" />
+
+        {updatePill}
 
         {/* Top Right: Language & Audio */}
         <header dir="ltr" className="absolute top-0 right-0 z-10 flex items-center gap-3 px-4 py-2.5 sm:px-6 sm:py-4">
@@ -186,6 +235,8 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         />
         <div className="absolute inset-0 bg-gradient-to-b from-neutral-950/75 via-neutral-950/60 to-neutral-950/95" />
       </div>
+
+      {updatePill}
 
       {/* Header */}
       <header className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-6 py-4 md:px-10 border-b border-white/10 short:px-2.5 short:py-1">
