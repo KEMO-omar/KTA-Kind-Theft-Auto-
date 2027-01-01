@@ -1,0 +1,44 @@
+From 99b9736fb5dbfe500b177561590a6156da808ef6 Mon Sep 17 00:00:00 2001
+From: Instinct <agent@instinct.local>
+Date: Fri, 1 Jan 2027 10:07:38 +0200
+Subject: [PATCH] Pursuit: the officers get out of the cars
+
+The deploy gate counted every police ped in the city, including the ten
+officers standing their posts at the precinct. The city already holds
+fifteen police peds before a pursuit starts, so `activeCops < 14` was
+false at every wanted level: cruisers pulled up seventeen metres from the
+player, stopped dead, and nobody ever dismounted. A player at five stars
+fought a helicopter and three parked cars.
+
+The cap now counts the officers hunting him on foot, which is what the
+fourteen was always meant to limit. Stationed officers no longer hold the
+gate shut. Measured on the engine at 2/3/4/5 stars, six officers are on
+foot within 34 m of the player and three cruisers are empty, where before
+it was zero at every level.
+---
+ src/game/engine.ts | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 6a52c27..8e84bf0 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -9238,8 +9238,13 @@ export class KtaGameEngine {
+         } else {
+           v.speed *= 0.85;
+           if (v.deployedCops < 2) {
+-            const activeCops = this.peds.filter((p) => p.isPolice && !p.dead).length;
+-            if (activeCops < 14) {
++            // The cap belongs to the officers hunting him on foot, not to every
++            // police ped in the city. It counted the ten officers standing at the
++            // precinct as well, and the city already holds fifteen police peds
++            // before a pursuit begins, so the gate was shut at every wanted level:
++            // cruisers pulled up seventeen metres away and nobody ever got out.
++            const huntingCops = this.peds.filter((p) => p.isPolice && !p.dead && !p.stationed).length;
++            if (huntingCops < 14) {
+               v.deployedCops += 1;
+               const side = v.deployedCops === 1 ? 2.4 : -2.4;
+               this.spawnSingleNpc(300 + v.deployedCops, {
+-- 
+2.34.1
+
