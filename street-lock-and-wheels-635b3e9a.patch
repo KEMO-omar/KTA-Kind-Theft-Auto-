@@ -1,0 +1,119 @@
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 84ca884..2b9fc5d 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -319,6 +319,10 @@ interface VehicleEntity {
+   barrelRecoil: number;
+   shootCooldown: number;
+   trafficRider?: CharacterRig;
++  /** Cached tyre radius, measured once from the wheel geometry. */
++  wheelRadius?: number;
++  /** Last frame's yaw, so the front wheels can steer into a turn. */
++  prevYaw?: number;
+   /** A kerbside car: solid, enterable, and never moved by the traffic AI. */
+   isParked?: boolean;
+ }
+@@ -5601,6 +5605,11 @@ export class KtaGameEngine {
+ 
+     const runner = new BeforeMissionFilm(film, this.filmHost(), (result) => {
+       this.film = null;
++      // The film took the world's lock when it started and nothing gave it
++      // back: the film ended, `paused` stayed true, and every system that runs
++      // inside update() - pedestrians, traffic, wheels, the driven car - was
++      // frozen for the rest of the session while the camera still moved.
++      this.setPaused(false);
+       this.endFilmActors();
+       // Control is coming back this frame: put the camera on the player rather
+       // than easing it in from the film's last shot, which is a flight through
+@@ -8956,7 +8965,7 @@ export class KtaGameEngine {
+       this.playerRig.head.rotation.y = steer * 0.25;
+     }
+ 
+-    v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.8));
++    this.rollWheels(v, dt, 0.35);
+     // The visible wheels turn at speed / circumference, and the steer clip
+     // follows the wheel. Brake lights come on while the car is slowing.
+     updateVehicleAnimation(v.rig, dt, v.speed, steer, speedDelta < -1.5);
+@@ -8971,6 +8980,55 @@ export class KtaGameEngine {
+     soundEngine.updateEngine(true, Math.abs(v.speed) / v.maxSpeed, v.kind === 'bike');
+   }
+ 
++  /**
++   * Turn a car's wheels by the distance it covered.
++   *
++   * The rate is speed / tyre radius, not a fixed constant: a wheel that spins at
++   * a rate unrelated to the ground speed reads as a car sliding on ice, and it
++   * stops matching the moment the speed changes. The radius is measured once
++   * from the wheel geometry, so a bike and a tank are both right.
++   *
++   * Every car build already returns frontSteerPivots and nothing read them; a
++   * turning car now steers its front wheels into the turn instead of sliding
++   * round a corner with them straight.
++   */
++  private rollWheels(v: VehicleEntity, dt: number, steerScale = 0.55) {
++    if (!v.rig.wheels.length) return;
++    if (v.wheelRadius === undefined) {
++      let radius = 0.36;
++      for (const wheel of v.rig.wheels) {
++        const mesh = wheel.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
++        if (mesh?.geometry) {
++          mesh.geometry.computeBoundingBox();
++          const box = mesh.geometry.boundingBox;
++          if (box) {
++            const measured = (box.max.y - box.min.y) / 2;
++            if (measured > 0.1) {
++              radius = measured;
++              break;
++            }
++          }
++        }
++      }
++      v.wheelRadius = radius;
++    }
++    const dTheta = (v.speed * dt) / v.wheelRadius;
++    for (const wheel of v.rig.wheels) wheel.rotation.x += dTheta;
++
++    if (v.rig.frontSteerPivots.length) {
++      const yawNow = v.yaw;
++      const yawDelta = v.prevYaw === undefined ? 0 : yawNow - v.prevYaw;
++      v.prevYaw = yawNow;
++      let arc = yawDelta;
++      while (arc > Math.PI) arc -= Math.PI * 2;
++      while (arc < -Math.PI) arc += Math.PI * 2;
++      const wanted = THREE.MathUtils.clamp(dt > 0 ? (arc / dt) * 0.22 * steerScale : 0, -0.5, 0.5);
++      for (const pivot of v.rig.frontSteerPivots) {
++        pivot.rotation.y = THREE.MathUtils.damp(pivot.rotation.y, wanted, 12, dt);
++      }
++    }
++  }
++
+   private updateTrafficAndPolice(dt: number) {
+     const px = this.getPlayerPosX();
+     const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
+@@ -9121,7 +9179,7 @@ export class KtaGameEngine {
+ 
+         v.rig.group.position.set(v.x, v.y, v.z);
+         v.rig.group.rotation.y = v.yaw;
+-        v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.4));
++        this.rollWheels(v, dt);
+         continue;
+       }
+ 
+@@ -9166,7 +9224,7 @@ export class KtaGameEngine {
+           v.z = col.z;
+           v.rig.group.position.set(v.x, v.y, v.z);
+           v.rig.group.rotation.y = v.yaw;
+-          v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.8));
++          this.rollWheels(v, dt);
+         } else {
+           v.speed *= 0.85;
+           if (v.deployedCops < 2) {
+@@ -9210,7 +9268,7 @@ export class KtaGameEngine {
+           v.trafficRider.head.rotation.y = Math.sin(this.clock.elapsedTime * 2 + v.x * 0.1) * 0.15;
+         }
+         if ((v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) < 85 * 85) {
+-          v.rig.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.5));
++          this.rollWheels(v, dt);
+         }
+       }
+     }
