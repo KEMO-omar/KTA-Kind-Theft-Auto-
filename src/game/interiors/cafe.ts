@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FitOutBatch, makeCanvasTexture } from './fitout';
+import { createMenuBoard } from './menuBoard';
 
 /**
  * Fit-out for Aseela's Corniche Café.
@@ -270,6 +271,24 @@ export function fitOutCafe(ctx: CafeFitOutCtx): void {
   ctx.collider(w * 0.28, frontZ - 0.42, 1.9, 0.55, 0.9);
   b.cyl(dark, 0.18, 0.15, 0.5, 12, rightX - 0.45, 0.4, frontZ - 0.5);
   b.box(dark, 1.5, 0.02, 0.9, 0, 0.16, frontZ - 0.9);
+
+  // --- The printed menu, on the bar's left wall ---------------------------
+  // Aseela's own menu, hung where a customer at the counter reads it and then
+  // looks up to find the woman on it standing behind the bar. It faces into the
+  // room from the clear stretch of the left wall, 1.85 m of open floor in front
+  // of it, nothing between it and the counter's left end.
+  ctx.group.add(
+    createMenuBoard({
+      imagePath: '/ads/aseelaMenu.jpg',
+      width: 1.12,
+      height: 1.5,
+      x: leftX + 0.02,
+      y: 1.55,
+      z: -2.2,
+      ry: Math.PI / 2,
+      light: { color: 0xffd9a0, intensity: 5, distance: 4 },
+    }),
+  );
 
   // --- Corniche mural on the left wall -----------------------------------
   const mural = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.25), new THREE.MeshBasicMaterial({ map: makeMuralTexture() }));

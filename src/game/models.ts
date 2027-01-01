@@ -6,6 +6,8 @@ import { BrandAssetSlot, makeShopSignTexture } from './textures';
 import { applyEdgeWear } from './materials';
 import { buildPolicePlan, buildPoliceRooms, fitOutPoliceLobby } from './interiors/police';
 import { fitOutCafe } from './interiors/cafe';
+import { fitOutGayyar } from './interiors/gayyar';
+import { attachInstanceToRig, createCharacterInstance, loadCharacterModel } from './characters';
 import { fitOutMarket } from './interiors/market';
 import { fitOutRoom } from './interiors/rooms';
 
@@ -1390,33 +1392,50 @@ export function createCharacterMesh(cfg: {
 
   const head = new THREE.Group();
   head.position.set(0, 1.72, 0);
+  // A face is read at a metre in these shops, so the head is built to be read
+  // there: a shade under the skin tone breaks up a flat ball, the eyes sit on
+  // the surface instead of being buried in it, and the brow and nose stand off
+  // far enough to cast their own shadow.
+  const skinShade = new THREE.Color(cfg.skin).multiplyScalar(0.86);
+  const skinShadeMat = new THREE.MeshStandardMaterial({ color: skinShade, roughness: 0.66 });
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 12, 10), skinMat);
   skull.scale.set(0.92, 1.08, 0.96);
   skull.castShadow = useShadow;
 
-  const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.095, 0.14, 8), skinMat);
+  const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.095, 0.14, 8), skinShadeMat);
   jaw.position.set(0, -0.09, 0.02);
 
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.065, 0.055), skinMat);
-  nose.position.set(0, -0.01, 0.17);
-
-  const earL = new THREE.Mesh(new THREE.SphereGeometry(0.038, 6, 6), skinMat);
-  earL.position.set(-0.16, 0, 0);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.072, 0.058), skinMat);
+  nose.position.set(0, -0.005, 0.163);
+  nose.castShadow = useShadow;
+  // The shadow the nose throws on the lip, as its own thin shape: cheap, and it
+  // is what stops the middle of the face reading as one flat panel.
+  const earL = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 6), skinShadeMat);
+  earL.position.set(-0.158, -0.002, 0);
   const earR = earL.clone();
-  earR.position.x = 0.16;
+  earR.position.x = 0.158;
 
-  // Eyebrows & mouth for human facial structure
-  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.024), hairMat);
-  browL.position.set(-0.058, 0.062, 0.16);
+  // Brow ridge, then the hair line above it. The ridge is skin, not hair, so it
+  // carries a shadow over the eye instead of painting a black bar on the face.
+  const browRidgeL = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.018, 0.03), skinShadeMat);
+  browRidgeL.position.set(-0.058, 0.055, 0.152);
+  const browRidgeR = browRidgeL.clone();
+  browRidgeR.position.x = 0.058;
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.013, 0.02), hairMat);
+  browL.position.set(-0.058, 0.069, 0.156);
   const browR = browL.clone();
   browR.position.x = 0.058;
   const mouth = new THREE.Mesh(
-    new THREE.BoxGeometry(0.065, 0.016, 0.02),
-    new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 }),
+    new THREE.BoxGeometry(0.058, 0.009, 0.018),
+    new THREE.MeshStandardMaterial({ color: 0x4a1d14, roughness: 0.72 }),
   );
-  mouth.position.set(0, -0.075, 0.15);
+  // In front of the jaw and clear of the beard's top edge: the first version sat
+  // behind the beard, so a bearded man read as a mask with no mouth at all.
+  mouth.position.set(0, -0.064, 0.164);
+  const lowerLip = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.01, 0.012), skinShadeMat);
+  lowerLip.position.set(0, -0.078, 0.161);
 
-  head.add(skull, jaw, nose, earL, earR, browL, browR, mouth);
+  head.add(skull, jaw, nose, earL, earR, browRidgeL, browRidgeR, browL, browR, mouth, lowerLip);
 
   if (cfg.isPolice) {
     const capMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 });
@@ -1428,9 +1447,14 @@ export function createCharacterMesh(cfg: {
     badge.position.set(0, 0.15, 0.18);
     head.add(capTop, visor, badge);
   } else {
-    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.182, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-    hairTop.position.set(0, 0.03, -0.01);
-    head.add(hairTop);
+    // Two pieces, not one cap over the whole ball: the old single cap ran 104
+    // degrees down every side, so it covered the eyes and the face read as a
+    // black head with two white dots poking through it.
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.181, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), hairMat);
+    hairTop.position.set(0, 0.035, -0.006);
+    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.178, 10, 8, Math.PI, Math.PI, 0, Math.PI * 0.66), hairMat);
+    hairBack.position.set(0, 0.012, -0.004);
+    head.add(hairTop, hairBack);
     if (cfg.hat === 'hardhat') {
       const hardMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
       const dome = new THREE.Mesh(new THREE.SphereGeometry(0.195, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), hardMat);
@@ -1464,17 +1488,26 @@ export function createCharacterMesh(cfg: {
     bridge.position.set(0, 0.04, 0.165);
     head.add(lensL, lensR, bridge);
   } else {
-    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 });
-    const irisMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 });
-    const scL = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), scleraMat);
-    scL.position.set(-0.058, 0.03, 0.15);
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 6), irisMat);
-    eyeL.position.set(-0.058, 0.03, 0.167);
+    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: 0.32 });
+    const irisMat = new THREE.MeshStandardMaterial({ color: 0x2a1c14, roughness: 0.25 });
+    const scL = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), scleraMat);
+    scL.scale.set(1, 0.82, 0.52);
+    scL.position.set(-0.057, 0.022, 0.146);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.011, 7, 6), irisMat);
+    eyeL.scale.set(1, 1, 0.6);
+    eyeL.position.set(-0.057, 0.021, 0.156);
     const scR = scL.clone();
-    scR.position.x = 0.058;
+    scR.position.x = 0.057;
     const eyeR = eyeL.clone();
-    eyeR.position.x = 0.058;
-    head.add(scL, scR, eyeL, eyeR);
+    eyeR.position.x = 0.057;
+    // An upper lid over each eye: the line that turns two dots into a look.
+    const lidL = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.013, 0.03), skinShadeMat);
+    lidL.position.set(-0.057, 0.04, 0.148);
+    lidL.rotation.z = -0.09;
+    const lidR = lidL.clone();
+    lidR.position.x = 0.057;
+    lidR.rotation.z = 0.09;
+    head.add(scL, scR, eyeL, eyeR, lidL, lidR);
   }
 
   if (cfg.isHostile) {
@@ -1485,9 +1518,13 @@ export function createCharacterMesh(cfg: {
     bandana.position.set(0, -0.07, 0.02);
     head.add(bandana);
   } else if (cfg.beard) {
-    const beardMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.098, 0.09, 8), hairMat);
-    beardMesh.position.set(0, -0.1, 0.035);
-    head.add(beardMesh);
+    const beardMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.116, 0.086, 0.062, 8), hairMat);
+    beardMesh.position.set(0, -0.128, 0.03);
+    // A moustache over the lip, so the beard reads as hair on a face rather
+    // than as a band across the mouth.
+    const tache = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.02, 0.026), hairMat);
+    tache.position.set(0, -0.05, 0.158);
+    head.add(beardMesh, tache);
   }
   group.add(head);
 
@@ -2356,7 +2393,7 @@ export function createHeistBag(): THREE.Group {
   return g;
 }
 
-export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital' | 'market' | 'printworks';
+export type InteriorKind = 'house' | 'armory' | 'tech' | 'cafe' | 'koshary' | 'police' | 'hospital' | 'market' | 'printworks' | 'grill';
 
 // The police lobby is the one enterable interior whose walkable floor is not the
 // whole building: two partitions at x = +-5.4 box the hall in. The layout and the
@@ -2841,6 +2878,26 @@ export function createEnterableInteriorBuilding(cfg: {
     });
     vendorRig.group.position.set(cfg.vendorOffsetX ?? 0, 0.12, counterZ - 1.15);
     g.add(vendorRig.group);
+
+    // The grill house's vendor is Tamer El-Gayyar, and the primitive body is a
+    // stand-in: a player stands a metre from that counter, where a blank head
+    // with two painted eyes does not read as the man whose name is on the sign.
+    // His textured model takes over as soon as it lands, the same way the
+    // player's body does; the primitive stays underneath as the far fallback.
+    if (cfg.kind === 'grill') {
+      const rig = vendorRig;
+      void loadCharacterModel('tamer')
+        .then((model) => {
+          const instance = createCharacterInstance(model, 1.737);
+          attachInstanceToRig(rig.group, instance);
+          // One tick, so the body settles into its idle pose rather than the
+          // bind pose. A man behind a counter does not need to walk.
+          instance.update(0.016, 0);
+        })
+        .catch(() => {
+          // No model: the primitive vendor stays, which is what shipped before.
+        });
+    }
     vendorBaseYaw = cfg.facing === 'south' ? 0 : Math.PI;
 
     if (cfg.kind === 'armory') {
@@ -2869,6 +2926,17 @@ export function createEnterableInteriorBuilding(cfg: {
       // Aseela's café: back bar, espresso machine, pastry case, stools, tables
       // and pendant lamps, all lined up with the shared counter.
       fitOutCafe({
+        group: g,
+        collider: pushLocalCollider,
+        dims: { w, d, h, wallThick },
+        counter: { w: counterW, z: counterZ, d: counterD, x: counterX },
+        mats: { innerWall: innerWallMat, glass: glassMat, wood: woodMat, dark: darkMat, accent: accentMat },
+      });
+    } else if (cfg.kind === 'grill') {
+      // مطعم الجيار: Tamer's grill house. The grill line and its hood on the back
+      // wall, the display case on the counter, and his printed menu lit on the
+      // long right wall where a customer queuing reads it.
+      fitOutGayyar({
         group: g,
         collider: pushLocalCollider,
         dims: { w, d, h, wallThick },
