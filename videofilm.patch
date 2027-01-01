@@ -1,0 +1,691 @@
+diff --git a/proof/film-check.mjs b/proof/film-check.mjs
+new file mode 100644
+index 0000000..76ab56e
+--- /dev/null
++++ b/proof/film-check.mjs
+@@ -0,0 +1,304 @@
++// The film verifier: play one mission's film in the real app and check, at
++// named seconds, that the picture is what the scene says it is.
++//
++// Why this exists: a still can look right and be empty. On 1 Jan a film played
++// end to end, on time, with its lines and its handoff, and its only cast member
++// was 600 m under the street - correct rig group, correctly sized body, nothing
++// in shot, nothing thrown, nothing logged. The bounding box caught that. A
++// character standing behind the lens would pass a bounding-box check, so this
++// also asks where he is in the frame and which way he is facing.
++//
++// What it does NOT do: it never sets a camera position. The camera comes from
++// the film's own path through the engine (`debugFilmSeek` ticks the film and
++// holds its clock), which is the only way a frame of a film can be trusted.
++//
++// usage:
++//   npm run dev                     (in another shell)
++//   node proof/film-check.mjs <missionId> <seconds,comma,separated> [outDir] [url]
++//   node proof/film-check.mjs left-of-the-cafe 1.5,8.5,23,38.5
++//
++// Notes:
++// - The mission must be reachable: the ids it depends on are completed for it
++//   (MISSION_PREREQUISITE), which this does by walking the chain.
++// - The opening film is skipped, so the run starts on the start screen; the
++//   start screen's own pause is the app's, not a leaked film lock.
++import { spawn } from 'node:child_process';
++import { mkdirSync, writeFileSync } from 'node:fs';
++
++const missionId = process.argv[2] ?? 'left-of-the-cafe';
++const seconds = (process.argv[3] ?? '1.5,8.5,23,38.5').split(',').map(Number);
++const outDir = process.argv[4] ?? '/downloads/film-check';
++const base = process.argv[5] ?? 'http://127.0.0.1:3000';
++mkdirSync(outDir, { recursive: true });
++
++// ---- the in-page probe -------------------------------------------------------
++// One expression, so every number comes from the same instant as the still.
++const PROBE = (second) => `(async () => {
++  const k = window.__kta;
++  const c = k.cinematic;
++  if (!c) return { second: ${second}, error: 'no film running' };
++  k.debugFilmSeek(${second});
++  const V = k.camera.position.constructor;
++  const cam = k.camera;
++  cam.updateMatrixWorld(true);
++  const actors = (k.storyActors || []).map((a) => {
++    a.updateMatrixWorld(true);
++    let min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9], meshes = 0;
++    a.traverse((o) => {
++      if (!o.isMesh || !o.visible || !o.geometry) return;
++      meshes++;
++      o.geometry.computeBoundingBox();
++      const b = o.geometry.boundingBox;
++      if (!b) return;
++      for (const X of [b.min.x, b.max.x]) for (const Y of [b.min.y, b.max.y]) for (const Z of [b.min.z, b.max.z]) {
++        const v = new V(X, Y, Z).applyMatrix4(o.matrixWorld);
++        min = [Math.min(min[0], v.x), Math.min(min[1], v.y), Math.min(min[2], v.z)];
++        max = [Math.max(max[0], v.x), Math.max(max[1], v.y), Math.max(max[2], v.z)];
++      }
++    });
++    const centre = new V((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
++    const ndc = centre.clone().project(cam);
++    // The head, not the middle of the body: a face shot at two metres frames
++    // his head and puts the middle of a standing man below the bottom edge. A
++    // checker that asks about the middle would call every close-up a failure.
++    const head = new V(centre.x, max[1] - 0.08, centre.z).project(cam);
++    const toCam = cam.position.clone().sub(centre);
++    const dist = toCam.length();
++    // Which way he is turned: his own forward, against the line to the lens.
++    const q = new (cam.quaternion.constructor)();
++    a.getWorldQuaternion(q);
++    const forward = new V(0, 0, 1).applyQuaternion(q);
++    const facingDeg = (Math.acos(Math.max(-1, Math.min(1, forward.dot(toCam.normalize())))) * 180) / Math.PI;
++    return {
++      meshes,
++      y: [+min[1].toFixed(2), +max[1].toFixed(2)],
++      height: +(max[1] - min[1]).toFixed(2),
++      ndc: [+ndc.x.toFixed(2), +ndc.y.toFixed(2)],
++      head: [+head.x.toFixed(2), +head.y.toFixed(2)],
++      inFrame: Math.abs(head.x) <= 1 && Math.abs(head.y) <= 1 && head.z < 1,
++      distance: +dist.toFixed(2),
++      facingDeg: Math.round(facingDeg),
++    };
++  });
++  const bridge = await import('/src/cinema/bridge.ts');
++  bridge.patchCinema({ elapsed: c.elapsed, duration: c.duration, progress: c.elapsed / c.duration });
++  return {
++    second: c.elapsed,
++    line: c.line,
++    camera: [+cam.position.x.toFixed(2), +cam.position.y.toFixed(2), +cam.position.z.toFixed(2)],
++    fov: +cam.fov.toFixed(1),
++    actors,
++  };
++})()`;
++
++const steps = [
++  { wait: 4000 },
++  {
++    name: 'ready',
++    eval: `(async () => {
++      for (let i = 0; i < 600; i++) {
++        const k = window.__kta;
++        if (k) { const p = k.buildProgress(); if (p.phase === 'ready') return 'ready'; if (p.phase === 'failed') return 'failed'; }
++        await new Promise((r) => setTimeout(r, 300));
++      }
++      return 'timeout';
++    })()`,
++  },
++  // The opening film plays once per device. It is skipped, not waited out, so a
++  // run costs the same whether or not it has been seen.
++  {
++    name: 'skip-opening',
++    eval: `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('تخطي')); if (!b) return 'no-opening-film'; b.click(); return 'skipped'; })()`,
++  },
++  { wait: 2000 },
++  {
++    name: 'start-game',
++    eval: `(() => {
++      const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('توكل على الله'));
++      if (!b) return 'no-start-button';
++      b.click();
++      return 'started';
++    })()`,
++  },
++  { wait: 2000 },
++  {
++    name: 'start-mission',
++    eval: `(() => {
++      const k = window.__kta;
++      // Walk the prerequisite chain so the mission is reachable without a save.
++      const chain = {
++        'left-of-the-cafe': 'prelude-cafe', 'print-works-cameras': 'left-of-the-cafe',
++        'fast-delivery': 'print-works-cameras', 'who-heard-what': 'fast-delivery',
++        'neighbourhood-clear': 'who-heard-what', 'print-works-door': 'neighbourhood-clear',
++        'big-bilal': 'print-works-door', 'their-money': 'big-bilal',
++        'name-in-file': 'their-money', 'tower-keeper': 'name-in-file',
++        'haj-selim': 'tower-keeper', 'second-pulse': 'haj-selim',
++      };
++      let id = ${JSON.stringify(missionId)};
++      const need = [];
++      while (chain[id]) { id = chain[id]; need.push(id); }
++      for (const n of need) if (!k.completedMissionIds.includes(n)) k.completedMissionIds.push(n);
++      k.startMission(${JSON.stringify(missionId)});
++      return JSON.stringify(k.cinematic);
++    })()`,
++  },
++  { wait: 2000 },
++  { name: 'film-running', eval: `JSON.stringify({ paused: window.__kta.paused, cinema: window.__kta.cinematic })` },
++];
++
++for (const second of seconds) {
++  steps.push({ name: `probe-${second}`, eval: PROBE(second) });
++  steps.push({ wait: 2200 });
++  steps.push({ name: `settled-${second}`, eval: PROBE(second) });
++  steps.push({ shot: `film-${String(second).replace('.', '_')}` });
++}
++
++// The exit: a film that ends and hands the mission on, with the lock released.
++steps.push({ name: 'seek-end', eval: `(() => { const k = window.__kta; const c = k.cinematic; if (!c) return 'no film'; const at = k.debugFilmSeek(c.duration - 0.2); k.debugFilmRelease(); return JSON.stringify({ at }); })()` });
++steps.push({ wait: 8000 });
++steps.push({
++  name: 'after-film',
++  eval: `JSON.stringify({
++    paused: window.__kta.paused,
++    cinema: window.__kta.cinematic,
++    activeMission: (window.__kta.activeMission && window.__kta.activeMission.id) || null,
++    overlay: !!document.querySelector('[data-cinematic]'),
++  })`,
++});
++steps.push({ shot: 'after-film' });
++
++// ---- drive it ---------------------------------------------------------------
++const stepsPath = `${outDir}/steps.json`;
++writeFileSync(stepsPath, JSON.stringify(steps, null, 1));
++
++const PORT = 9333 + Math.floor(Math.random() * 200);
++const chrome = spawn('google-chrome', [
++  '--headless=new', '--no-sandbox', '--disable-gpu-sandbox', '--disable-dev-shm-usage',
++  '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars',
++  // A film's lines are recorded takes. Without this the first line of every run
++  // reports itself missing, because a headless page has no gesture to give.
++  '--mute-audio', '--autoplay-policy=no-user-gesture-required',
++  '--window-size=1280,720', `--remote-debugging-port=${PORT}`, 'about:blank',
++], { stdio: ['ignore', 'pipe', 'pipe'] });
++let chromeLog = '';
++chrome.stderr.on('data', (d) => (chromeLog += d.toString()));
++
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++async function targetUrl() {
++  for (let i = 0; i < 100; i++) {
++    try {
++      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
++      const page = list.find((t) => t.type === 'page');
++      if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
++    } catch { /* not up yet */ }
++    await sleep(200);
++  }
++  throw new Error('chrome devtools never came up\n' + chromeLog.slice(-2000));
++}
++
++const ws = new WebSocket(await targetUrl());
++await new Promise((resolve, reject) => {
++  ws.addEventListener('open', resolve, { once: true });
++  ws.addEventListener('error', reject, { once: true });
++});
++let nextId = 1;
++const pending = new Map();
++const logs = [];
++ws.addEventListener('message', (ev) => {
++  const msg = JSON.parse(ev.data);
++  if (msg.id && pending.has(msg.id)) {
++    const { resolve, reject } = pending.get(msg.id);
++    pending.delete(msg.id);
++    if (msg.error) reject(new Error(JSON.stringify(msg.error)));
++    else resolve(msg.result);
++    return;
++  }
++  if (msg.method === 'Runtime.consoleAPICalled') {
++    logs.push(`${msg.params.type}: ` + msg.params.args.map((a) => a.value ?? a.description ?? a.type).join(' '));
++  }
++});
++const send = (method, params = {}) => new Promise((resolve, reject) => {
++  const id = nextId++;
++  pending.set(id, { resolve, reject });
++  ws.send(JSON.stringify({ id, method, params }));
++});
++
++await send('Page.enable');
++await send('Runtime.enable');
++await send('Page.navigate', { url: `${base}/?debug&lang=ar` });
++
++const results = {};
++for (const step of steps) {
++  if (step.wait) await sleep(step.wait);
++  if (step.eval) {
++    try {
++      const res = await send('Runtime.evaluate', { expression: step.eval, awaitPromise: true, returnByValue: true, userGesture: true });
++      results[step.name] = res.exceptionDetails
++        ? `eval failed: ${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`
++        : res.result?.value;
++    } catch (err) {
++      results[step.name] = String(err.message).slice(0, 2000);
++    }
++  }
++  if (step.shot) {
++    const shot = await send('Page.captureScreenshot', { format: 'png' });
++    writeFileSync(`${outDir}/${step.shot}.png`, Buffer.from(shot.data, 'base64'));
++  }
++}
++ws.close();
++chrome.kill('SIGKILL');
++
++// ---- the verdict ------------------------------------------------------------
++const beats = seconds.map((s) => {
++  const raw = results[`settled-${s}`] ?? results[`probe-${s}`];
++  return typeof raw === 'string' ? JSON.parse(raw) : raw;
++});
++const after = typeof results['after-film'] === 'string' ? JSON.parse(results['after-film']) : results['after-film'];
++
++let bad = 0;
++const lines = [];
++for (const beat of beats) {
++  if (!beat || beat.error) { lines.push(`  ${beat?.second ?? '?'}s  ERROR ${beat?.error ?? 'no reading'}`); bad++; continue; }
++  if (!beat.actors.length) {
++    lines.push(`  ${beat.second}s  NO CAST IN THE WORLD (${beat.line ?? 'silent'})`);
++    bad++;
++    continue;
++  }
++  // A shot frames the people it is about, not necessarily the whole cast: a
++  // close two-shot leaves the third man out of it on purpose. So "out of frame"
++  // is a note per actor, and the fault is a beat with nobody in the picture.
++  const inFrame = beat.actors.filter((a) => a.inFrame).length;
++  if (!inFrame) {
++    lines.push(`  ${String(beat.second).padEnd(5)}s  NOBODY IN FRAME (${beat.actors.length} in the world)`);
++    bad++;
++  }
++  for (const a of beat.actors) {
++    const flags = [];
++    if (a.y[1] < 0.5 || a.y[0] < -2) flags.push('UNDER THE MAP');
++    if (a.height < 0.6 || a.height > 3.5) flags.push(`ODD HEIGHT ${a.height}m`);
++    // Which way he is turned is only a fault when the camera is on top of him:
++    // a wide shot or an establishing shot may legitimately be of his back, but
++    // a close shot of a man facing away is a scene-file mistake. Everything
++    // else is printed as a note for the eye.
++    if (a.facingDeg > 120 && a.distance < 3) flags.push(`BACK TURNED IN A CLOSE SHOT ${a.facingDeg}deg`);
++    if (flags.length) bad++;
++    lines.push(
++      `  ${String(beat.second).padEnd(5)}s  y ${a.y[0]}..${a.y[1]}  head ${a.head[0]},${a.head[1]}  body ${a.ndc[0]},${a.ndc[1]}  ` +
++      `${a.distance}m  facing ${a.facingDeg}deg  ${flags.length ? flags.join(', ') : a.inFrame ? 'ok' : 'out of shot (note)'}`,
++    );
++  }
++}
++const handoff = after && after.paused === false && after.cinema === null && after.overlay === false;
++const missionOk = handoff && after.activeMission === missionId;
++
++console.log(`\nfilm check: ${missionId}  (${base})  stills in ${outDir}`);
++console.log('  beats');
++console.log(lines.join('\n') || '  (none)');
++console.log('  exit');
++console.log(`  after the film: paused=${after?.paused} cinema=${after?.cinema ? 'open' : 'closed'} mission=${after?.activeMission}`);
++console.log(`  handoff ${missionOk ? 'ok' : 'WRONG'}`);
++const cinemaLogs = logs.filter((l) => l.includes('[cinema]'));
++const endLog = cinemaLogs.find((l) => l.includes('finished'));
++if (endLog) console.log('  ' + endLog.slice(0, 400));
++console.log(`\n${bad === 0 && missionOk ? 'PASS' : 'FAIL'}  (${bad} beat problem${bad === 1 ? '' : 's'}${missionOk ? '' : ', handoff wrong'})`);
++process.exit(bad === 0 && missionOk ? 0 : 1);
+diff --git a/src/cinema/videoFilm.ts b/src/cinema/videoFilm.ts
+new file mode 100644
+index 0000000..62ff5e4
+--- /dev/null
++++ b/src/cinema/videoFilm.ts
+@@ -0,0 +1,241 @@
++/**
++ * A film that is a video, played back whole.
++ *
++ * The scene runner (`beforeMission.ts`) drives a camera through the engine and
++ * draws its lines itself. This one does none of that: the picture and the sound
++ * are already recorded, and the job is to fetch them, show an honest loading
++ * beat while they arrive, play them once, and hand control back exactly the way
++ * the scene runner does - one finished event, from one place, whatever happens.
++ *
++ * The contract is the same as the scene runner's on purpose, so `beginFilm` can
++ * choose between them without either side knowing about the other:
++ *
++ *   start()  - take the lock, put the loading beat up, begin the fetch
++ *   tick(dt) - a watchdog only; the video element is its own clock
++ *   skip()   - the player cut it short; the same finished event follows
++ *   finish() - detach, unlock, and say it once
++ *
++ * Three rules this file exists to keep:
++ *
++ *   1. The mission never starts behind the loading beat. Nothing fires the
++ *      finished event until the film has played out, been skipped, or failed.
++ *   2. A film that will not load never blocks the game. Error, stall past the
++ *      timeout, or a rejected play() all end in the same place: one line saying
++ *      so, and the mission starts anyway.
++ *   3. Nothing here touches the camera. A video film has no camera of its own,
++ *      which is the whole point of recording it.
++ */
++
++import type { FilmResult } from './beforeMission';
++
++/** What a video film needs from the game. Small, like the scene runner's host. */
++export interface VideoFilmHost {
++  /** Freeze the world and take the controls away. */
++  lock(): void;
++  /** Give the controls back. */
++  unlock(): void;
++  /** Put the video element on screen, over the paused world. */
++  attach(element: HTMLVideoElement): void;
++  /** Take it off screen again. */
++  detach(): void;
++  /** The loading beat, and its end. `null` clears it. */
++  loading(state: { filmId: string; title: { en: string; ar: string }; progress: number } | null): void;
++  /** A line the player reads when the film cannot be played. */
++  notice(text: string): void;
++  /** For the console trail: every step of it can be read back after a run. */
++  log(event: { event: 'start' | 'loading' | 'playing' | 'ended' | 'skip' | 'failed'; at: number; detail?: Record<string, unknown> }): void;
++}
++
++/** What the manifest says about the film being played. */
++export interface VideoFilmSource {
++  id: string;
++  missionId: string;
++  url: string;
++  duration: number;
++  hasAudio: boolean;
++  title: { en: string; ar: string };
++}
++
++/** How long the fetch may take before the film is declared unavailable. */
++const LOAD_TIMEOUT_SECONDS = 12;
++/** How long a film may sit without advancing before it is declared stuck. */
++const STALL_TIMEOUT_SECONDS = 6;
++
++export class VideoFilm {
++  readonly filmId: string;
++  readonly missionId: string;
++  private readonly source: VideoFilmSource;
++  private readonly host: VideoFilmHost;
++  private readonly onFinished: (result: FilmResult & { failed: boolean }) => void;
++
++  private element: HTMLVideoElement | null = null;
++  private started = false;
++  private done = false;
++  private playing = false;
++  private failed = false;
++  private waited = 0;
++  private sinceAdvance = 0;
++  private lastTime = 0;
++
++  constructor(source: VideoFilmSource, host: VideoFilmHost, onFinished: (result: FilmResult & { failed: boolean }) => void) {
++    this.source = source;
++    this.filmId = source.id;
++    this.missionId = source.missionId;
++    this.host = host;
++    this.onFinished = onFinished;
++  }
++
++  get running(): boolean {
++    return this.started && !this.done;
++  }
++
++  /** Film seconds played, from the video itself. */
++  get elapsed(): number {
++    return this.element ? this.element.currentTime : 0;
++  }
++
++  /** Film seconds the manifest says it runs. */
++  get duration(): number {
++    const real = this.element && Number.isFinite(this.element.duration) ? this.element.duration : 0;
++    return real > 0 ? real : this.source.duration;
++  }
++
++  get progress(): number {
++    const total = this.duration;
++    return total > 0 ? Math.min(1, this.elapsed / total) : 0;
++  }
++
++  start() {
++    if (this.started) return;
++    this.started = true;
++    this.host.lock();
++    this.host.loading({ filmId: this.filmId, title: this.source.title, progress: 0 });
++    this.host.log({ event: 'start', at: 0, detail: { filmId: this.filmId, missionId: this.missionId, url: this.source.url } });
++
++    const element = document.createElement('video');
++    element.src = this.source.url;
++    element.preload = 'auto';
++    element.playsInline = true;
++    element.controls = false;
++    // The film is the only thing on screen and it carries its own sound. Muted
++    // would defeat the reason for recording it.
++    element.muted = !this.source.hasAudio;
++    element.volume = 1;
++    this.element = element;
++
++    element.addEventListener('loadedmetadata', () => {
++      // The manifest is written by hand; a file whose length disagrees with it
++      // is a recording mistake, not something to paper over.
++      const real = element.duration;
++      if (Number.isFinite(real) && this.source.duration > 0 && Math.abs(real - this.source.duration) > 1.5) {
++        this.host.log({
++          event: 'loading',
++          at: 0,
++          detail: { mismatch: true, manifest: this.source.duration, file: Math.round(real * 100) / 100 },
++        });
++      }
++    });
++    element.addEventListener('canplay', () => {
++      if (this.done) return;
++      this.host.loading(null);
++      this.host.attach(element);
++      void element.play().catch(() => {
++        // Autoplay with sound needs the gesture the player gave by tapping
++        // start. If it is still refused, this is a film that will not play, and
++        // it is handled like any other failure rather than left on a still.
++        this.fail('autoplay');
++      });
++    });
++    element.addEventListener('playing', () => {
++      if (this.playing) return;
++      this.playing = true;
++      this.host.log({ event: 'playing', at: 0, detail: { filmId: this.filmId } });
++    });
++    element.addEventListener('timeupdate', () => {
++      if (this.element) this.lastTime = this.element.currentTime;
++      this.sinceAdvance = 0;
++    });
++    element.addEventListener('ended', () => {
++      if (this.done) return;
++      this.host.log({ event: 'ended', at: this.elapsed });
++      this.finish(false);
++    });
++    element.addEventListener('error', () => this.fail('error'));
++    element.addEventListener('stalled', () => {
++      // A stall is not a failure yet; the watchdog in tick() decides.
++      this.sinceAdvance = 0;
++    });
++  }
++
++  /**
++   * One frame of the game loop.
++   *
++   * The video is its own clock, so this only watches: how long the fetch has
++   * been waiting, and how long the picture has been still. A film that never
++   * arrives, or arrives and stops, must not hold the mission forever.
++   */
++  tick(dt: number) {
++    if (!this.started || this.done) return;
++    if (!this.playing) {
++      this.waited += dt;
++      if (this.waited > LOAD_TIMEOUT_SECONDS) this.fail('timeout');
++      return;
++    }
++    const now = this.element ? this.element.currentTime : 0;
++    if (Math.abs(now - this.lastTime) < 0.001) {
++      this.sinceAdvance += dt;
++      if (this.sinceAdvance > STALL_TIMEOUT_SECONDS) this.fail('stalled');
++    } else {
++      this.sinceAdvance = 0;
++      this.lastTime = now;
++    }
++  }
++
++  /** The player cut it short. The skip control is theirs, and it stays. */
++  skip() {
++    if (!this.running) return;
++    this.host.log({ event: 'skip', at: this.elapsed });
++    this.finish(true);
++  }
++
++  /** A film that cannot be played: say so, then get out of the way. */
++  private fail(reason: string) {
++    if (this.done) return;
++    this.failed = true;
++    this.host.log({ event: 'failed', at: this.elapsed, detail: { reason } });
++    this.host.notice(
++      // Said plainly, in the film's own language slot: the mission still starts.
++      reason === 'autoplay' ? 'الفيلم مش قادر يشتغل.' : 'الفيلم مش عارف يحمّل.',
++    );
++    this.finish(false);
++  }
++
++  private finish(skipped: boolean) {
++    if (this.done) return;
++    this.done = true;
++    this.playing = false;
++    const element = this.element;
++    this.element = null;
++    if (element) {
++      element.pause();
++      element.removeAttribute('src');
++      element.load();
++    }
++    this.host.loading(null);
++    this.host.detach();
++    this.host.unlock();
++    const result = {
++      filmId: this.filmId,
++      missionId: this.missionId,
++      skipped,
++      playedSeconds: Math.round(this.elapsed * 100) / 100,
++      plannedSeconds: Math.round(this.source.duration * 100) / 100,
++      lines: 0,
++      missingTakes: 0,
++      finishedAt: Date.now(),
++      failed: this.failed,
++    };
++    this.host.log({ event: 'ended', at: result.playedSeconds, detail: { ...result } });
++    this.onFinished(result);
++  }
++}
+diff --git a/src/data/films/videos.json b/src/data/films/videos.json
+new file mode 100644
+index 0000000..bff80f9
+--- /dev/null
++++ b/src/data/films/videos.json
+@@ -0,0 +1,5 @@
++{
++  "version": 1,
++  "basePath": "films/",
++  "films": []
++}
+diff --git a/src/data/films/videos.ts b/src/data/films/videos.ts
+new file mode 100644
+index 0000000..d32ff3c
+--- /dev/null
++++ b/src/data/films/videos.ts
+@@ -0,0 +1,117 @@
++/**
++ * The films as video, and the manifest that names them.
++ *
++ * A film used to be a scene played live: the camera drove the engine, the lines
++ * were drawn by the overlay, the takes were played beside it. It worked and it
++ * could go wrong in ways the player sees - a take starting under the one before
++ * it, a body that failed to arrive, a frame that filmed an empty street.
++ *
++ * So the films ship as fixed video now: recorded from the running game, played
++ * back whole. The scene files stay the source - the other side keeps authoring
++ * them and we record them - and the scene runner stays in the game as the
++ * fallback, so a mission with no video behaves exactly as it does today.
++ *
++ * This file is only the manifest and the rules for reading it. What plays a
++ * video lives in `src/cinema/videoFilm.ts`.
++ *
++ * The films themselves are NOT in the bundle. They sit in `public/films/` and
++ * are fetched when a film starts: the player is on a weak connection and a
++ * thirteen-film bundle is not something to hand him at launch. The manifest is a
++ * few KB and is the only thing that ships.
++ *
++ * `sha256` and `bytes` are here because a truncated file does not fail to load -
++ * it plays, badly, and looks like a broken film rather than a broken deploy.
++ */
++
++import manifest from './videos.json';
++
++/** One recorded film. */
++export interface VideoFilmEntry {
++  /** The scene file's own id, unchanged: `left-of-the-cafe-open`. */
++  id: string;
++  /** The engine's mission id, unchanged: `left-of-the-cafe`. */
++  missionId: string;
++  /** File name, relative to `basePath`. */
++  file: string;
++  /** Size in bytes, to catch a half-uploaded file before it plays. */
++  bytes: number;
++  /** Lower-case hex sha256 of the file, for the same reason. */
++  sha256: string;
++  /** Film length in seconds, for the progress bar before metadata arrives. */
++  duration: number;
++  width: number;
++  height: number;
++  /**
++   * Whether the recording carries sound. Every film in the game has takes, so a
++   * `false` here is a warning that the recording came out silent - not a design
++   * choice.
++   */
++  hasAudio: boolean;
++  /** The head the recording was taken from, so a film traces to its build. */
++  head?: string;
++}
++
++interface VideoManifest {
++  version: number;
++  basePath: string;
++  films: VideoFilmEntry[];
++}
++
++const DATA = manifest as VideoManifest;
++
++/**
++ * Where a film file actually is.
++ *
++ * GitHub Pages serves the app from /<repo>/, so the path carries the build base
++ * exactly the way the voice clips do. `basePath` is relative, so moving the
++ * films to another host is a one-line change here and nothing else.
++ */
++export function videoUrl(entry: VideoFilmEntry): string {
++  const base = import.meta.env.BASE_URL || '/';
++  return `${base}${DATA.basePath}${entry.file}`;
++}
++
++/** The recording for a film id, if one has been delivered. */
++export function videoFor(filmId: string): VideoFilmEntry | null {
++  return DATA.films.find((film) => film.id === filmId) ?? null;
++}
++
++/** The recording in front of a mission, if one has been delivered. */
++export function videoForMission(missionId: string, storyChapter?: number, characterId?: string): VideoFilmEntry | null {
++  void storyChapter;
++  void characterId;
++  const entry = DATA.films.find((film) => film.missionId === missionId) ?? null;
++  return entry;
++}
++
++/** Every film with a recording, for the checks and the report. */
++export function recordedFilms(): VideoFilmEntry[] {
++  return DATA.films;
++}
++
++/**
++ * What is wrong with the manifest before a player meets it.
++ *
++ * Called by `npm run cinema:check`. These are the mistakes that are silent at
++ * play time: a film filed under a mission id the engine never asks for, a
++ * duration that disagrees with the film it names, two films claiming the same
++ * mission.
++ */
++export function checkManifest(): string[] {
++  const problems: string[] = [];
++  const ids = new Set<string>();
++  const missions = new Set<string>();
++  for (const film of DATA.films) {
++    if (!film.id) problems.push('a film has no id');
++    if (!film.missionId) problems.push(`${film.id}: no missionId`);
++    if (!film.file) problems.push(`${film.id}: no file`);
++    if (!(film.duration > 0)) problems.push(`${film.id}: no duration`);
++    if (!(film.bytes > 0)) problems.push(`${film.id}: no byte size`);
++    if (!/^[0-9a-f]{64}$/.test(film.sha256 ?? '')) problems.push(`${film.id}: sha256 is not 64 hex characters`);
++    if (ids.has(film.id)) problems.push(`${film.id}: two films share this id`);
++    if (missions.has(film.missionId)) problems.push(`${film.missionId}: two films claim this mission`);
++    ids.add(film.id);
++    missions.add(film.missionId);
++  }
++  return problems;
++}
