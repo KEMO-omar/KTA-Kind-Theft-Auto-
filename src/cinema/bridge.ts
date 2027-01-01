@@ -48,6 +48,21 @@ export interface CinemaView {
    * top - and it is the only film whose title is its last beat.
    */
   opening: boolean;
+  /**
+   * True when the film is a recording rather than a scene played live.
+   *
+   * The overlay needs this for one reason: a recording has its lines and its
+   * title already in the picture, so drawing the line box over it would print
+   * every word twice. Decided from the manifest, never passed in by hand.
+   */
+  video: boolean;
+  /**
+   * The film is being fetched, and has not arrived yet.
+   *
+   * A film that streams on demand has a beat the scene runner never had: the
+   * wait. It is drawn as what it is, and the mission does not start behind it.
+   */
+  loading: { filmId: string; title: { en: string; ar: string }; progress: number } | null;
 }
 
 let current: CinemaView | null = null;

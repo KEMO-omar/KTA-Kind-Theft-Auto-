@@ -89,6 +89,22 @@ export class VideoFilm {
     return this.started && !this.done;
   }
 
+  /**
+   * The film, in the shape the scene runner exposes it.
+   *
+   * `beginFilm` and the debug HUD read `film.film.id` and `film.line`, and a
+   * video film has to answer both so the engine can hold either kind in one
+   * field without asking which it has. A video has no line of its own to hand
+   * the overlay - the words are in the picture - so `line` is always null.
+   */
+  get film(): { id: string; missionId: string } {
+    return { id: this.filmId, missionId: this.missionId };
+  }
+
+  get line(): null {
+    return null;
+  }
+
   /** Film seconds played, from the video itself. */
   get elapsed(): number {
     return this.element ? this.element.currentTime : 0;
@@ -117,6 +133,9 @@ export class VideoFilm {
     element.preload = 'auto';
     element.playsInline = true;
     element.controls = false;
+    // Same-origin needs nothing; a film served from another host needs the
+    // request to be a CORS one, or the held last frame cannot be copied off it.
+    element.crossOrigin = 'anonymous';
     // The film is the only thing on screen and it carries its own sound. Muted
     // would defeat the reason for recording it.
     element.muted = !this.source.hasAudio;
@@ -215,6 +234,9 @@ export class VideoFilm {
     this.done = true;
     this.playing = false;
     const element = this.element;
+    // Read the clock before the element goes: `elapsed` reads it, and a result
+    // that says a six-second film played for zero seconds is a lie in the log.
+    const played = element ? element.currentTime : 0;
     this.element = null;
     if (element) {
       element.pause();
@@ -228,7 +250,7 @@ export class VideoFilm {
       filmId: this.filmId,
       missionId: this.missionId,
       skipped,
-      playedSeconds: Math.round(this.elapsed * 100) / 100,
+      playedSeconds: Math.round(played * 100) / 100,
       plannedSeconds: Math.round(this.source.duration * 100) / 100,
       lines: 0,
       missingTakes: 0,

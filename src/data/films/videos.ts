@@ -67,6 +67,10 @@ const DATA = manifest as VideoManifest;
  * films to another host is a one-line change here and nothing else.
  */
 export function videoUrl(entry: VideoFilmEntry): string {
+  // A full URL in `basePath` is the films living somewhere else - a CDN, a
+  // release asset, a second host - and it is used as written. Anything else is
+  // a path under the app, which carries the build base.
+  if (/^https?:\/\//i.test(DATA.basePath)) return `${DATA.basePath}${entry.file}`;
   const base = import.meta.env.BASE_URL || '/';
   return `${base}${DATA.basePath}${entry.file}`;
 }

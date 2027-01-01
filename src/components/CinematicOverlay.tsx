@@ -40,8 +40,8 @@ function speakerName(key: string, language: Language): string {
  */
 
 const UI_TEXT = {
-  ar: { locked: 'التحكم مقفول', skip: 'تخطي الفيلم' },
-  en: { locked: 'Control locked', skip: 'Skip film' },
+  ar: { locked: 'التحكم مقفول', skip: 'تخطي الفيلم', loading: 'بيتم تحميل الفيلم…' },
+  en: { locked: 'Control locked', skip: 'Skip film', loading: 'Loading the film…' },
 } as const;
 
 interface CinematicOverlayProps {
@@ -66,7 +66,9 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
   const isCampaignEnd = view.missionId === CAMPAIGN_END_FILM_ID;
   // The title card belongs to the opening of the film and gets out of the way.
   // The opening film has its own card at the end instead.
-  const showTitle = !isOpening && view.elapsed < 3.2;
+  // A recording carries its own title in the picture, so the overlay's card
+  // would print it a second time on top.
+  const showTitle = !view.video && !isOpening && view.elapsed < 3.2;
   const bar = 'absolute inset-x-0 bg-black';
 
   return (
@@ -123,7 +125,7 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
 
       {/* The line being said. Same shape as the HUD's subtitle box, bigger. */}
       <div className="absolute inset-x-0 bottom-[15vh] flex justify-center px-4 pointer-events-none">
-        {view.line && (
+        {view.line && !view.video && (
           <div className="max-w-[min(34rem,88vw)] px-4 py-2 rounded-lg bg-neutral-950/90 border border-white/15 text-center shadow-2xl">
             <span className="text-xs sm:text-sm font-bold" style={{ color: view.line.color }}>
               {speakerName(view.line.speaker, language)}:{' '}
@@ -132,6 +134,29 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
           </div>
         )}
       </div>
+
+      {/* The wait, said honestly.
+          A film fetched on demand has a beat the scene runner never had. It is
+          drawn as what it is, and the mission does not start behind it: the
+          finished event is only fired when the film plays, is skipped, or fails
+          to load. A determinate bar would sit at zero while the server answers,
+          so until there is real progress the dot is what moves. */}
+      {view.loading && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-black px-6 text-center pointer-events-none">
+          <div className="text-sm sm:text-lg font-bold text-white/95">{title}</div>
+          <div className="text-[11px] sm:text-xs text-neutral-300">{text.loading}</div>
+          {view.loading.progress > 0.01 ? (
+            <div className="h-1 w-40 overflow-hidden rounded-full bg-white/15">
+              <div
+                className="h-full bg-amber-300 transition-[width] duration-300"
+                style={{ width: `${Math.round(view.loading.progress * 100)}%` }}
+              />
+            </div>
+          ) : (
+            <div className="h-1.5 w-1.5 rounded-full bg-amber-300 animate-pulse" />
+          )}
+        </div>
+      )}
 
       {/* Locked, and said out loud. This is the control lock, on screen. */}
       <div className="absolute top-[10vh] start-3 pointer-events-none">

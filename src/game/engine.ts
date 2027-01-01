@@ -256,9 +256,11 @@ import {
 } from '../dialogue/bridge';
 import { deliverMissionOrder, deliverPlanNote } from '../phone/messages';
 import { BeforeMissionFilm, type FilmHost } from '../cinema/beforeMission';
+import { VideoFilm, type VideoFilmHost } from '../cinema/videoFilm';
 import { buildFilm, type FilmDefinition, type StageMap } from '../cinema/timeline';
 import { closeCinema, openCinema, patchCinema } from '../cinema/bridge';
 import { FILM_CAN_BE_SKIPPED, FILM_ON_RESUME, campaignEndFilm, filmDefinitionForMission } from '../data/films';
+import { videoForMission, videoUrl, type VideoFilmEntry } from '../data/films/videos';
 import {
   CAMPAIGN_FINAL_MISSION_ID,
   CAMPAIGN_MISSION_IDS,
@@ -932,7 +934,20 @@ export class KtaGameEngine {
   private gameplayMarkersCollected = false;
   // [cinema] The film in front of the current mission, if one is registered for
   // it. While this is set the world is paused and the film owns the camera.
-  private film: BeforeMissionFilm | null = null;
+  /**
+   * Either runner: a scene played live, or a recorded film played back.
+   *
+   * Both answer the same questions - running, elapsed, duration, progress,
+   * tick, skip - so nothing outside this field has to know which one it is
+   * holding. That is what lets a mission with a recording and a mission with
+   * only a scene go through the same `beginFilm` and the same finished event.
+   */
+  private film: BeforeMissionFilm | VideoFilm | null = null;
+  /** The recording on screen while a video film plays. */
+  private filmVideo: HTMLVideoElement | null = null;
+  /** The recording's last frame, held over the world until the mission draws. */
+  private filmFreeze: HTMLCanvasElement | null = null;
+  private filmFreezeFrames = 0;
   /** The mission whose film just ended: its start is let through without a film. */
   private filmBypass: string | null = null;
   /**
@@ -5604,6 +5619,13 @@ export class KtaGameEngine {
     options: { showHero: boolean },
     onFinished: () => void,
   ): boolean {
+    // A recording wins over the scene it was made from, and the scene stays
+    // here as the fallback: an empty manifest is exactly the game as it was
+    // before any of this existed, which is what makes the change safe to land
+    // before a single film has been recorded.
+    const recording = videoForMission(definition.missionId, this.storyChapter, this.character.id);
+    if (recording) return this.beginVideoFilm(definition, recording, onFinished);
+
     const film = buildFilm(definition, stage);
     this.hideGameplayActorsForFilm(options);
 
@@ -5652,6 +5674,8 @@ export class KtaGameEngine {
         duration: Math.round(runner.duration * 100) / 100,
         titleCard: false,
         opening: definition.id === OPENING_FILM_ID,
+        video: false,
+        loading: null,
       },
       () => this.skipMissionFilm(),
     );
@@ -5661,6 +5685,176 @@ export class KtaGameEngine {
       JSON.stringify({ filmId: film.id, missionId: film.missionId, plannedSeconds: Math.round(runner.duration * 100) / 100 }),
     );
     return true;
+  }
+
+  /**
+   * A film that is a recording, played back over the paused world.
+   *
+   * Same entry, same exit, same finished event as the scene runner: the caller
+   * cannot tell which kind of film it got, and the mission starts from the same
+   * one place. What differs is what the player sees while it runs - a video
+   * element carrying its own picture, its own lines and its own sound, instead
+   * of a camera driven through the engine.
+   *
+   * The overlay is told this is a video film, so it draws the frame and the skip
+   * control and leaves the line box alone: the words are in the picture, and
+   * drawing them again would print every line twice.
+   */
+  private beginVideoFilm(definition: FilmDefinition, recording: VideoFilmEntry, onFinished: () => void): boolean {
+    const player = new VideoFilm(
+      {
+        id: definition.id,
+        missionId: definition.missionId,
+        url: videoUrl(recording),
+        duration: recording.duration,
+        hasAudio: recording.hasAudio,
+        title: definition.title,
+      },
+      this.videoFilmHost(),
+      (result) => {
+        this.film = null;
+        this.endFilmActors();
+        this.cameraSnap = true;
+        soundEngine.stopIntroTheme();
+        // The overlay is NOT closed here. It goes when the frozen last frame
+        // goes, one frame after the mission has drawn its own picture, so the
+        // join between a film and its mission is a cut and not a black gap.
+        console.log('[cinema] finished', JSON.stringify({ ...result, at: new Date().toISOString() }));
+        onFinished();
+      },
+    );
+    this.film = player;
+    this.filmUiClock = 0;
+    this.filmLodClock = 0;
+    this.subtitle = null;
+    this.subtitleTimer = 0;
+    this.bannerMessage = null;
+    this.bannerTimer = 0;
+    this.emitHud();
+    openCinema(
+      {
+        filmId: definition.id,
+        missionId: definition.missionId,
+        title: definition.title,
+        locked: true,
+        line: null,
+        progress: 0,
+        canSkip: FILM_CAN_BE_SKIPPED,
+        elapsed: 0,
+        duration: Math.round(recording.duration * 100) / 100,
+        titleCard: false,
+        opening: definition.id === OPENING_FILM_ID,
+        video: true,
+        loading: { filmId: definition.id, title: definition.title, progress: 0 },
+      },
+      () => this.skipMissionFilm(),
+    );
+    player.start();
+    console.log(
+      '[cinema] started',
+      JSON.stringify({
+        filmId: definition.id,
+        missionId: definition.missionId,
+        video: recording.file,
+        plannedSeconds: recording.duration,
+      }),
+    );
+    return true;
+  }
+
+  /** What a video film needs from the game. Smaller than the scene runner's host. */
+  private videoFilmHost(): VideoFilmHost {
+    return {
+      lock: () => this.setPaused(true),
+      unlock: () => this.setPaused(false),
+      attach: (element) => this.attachFilmVideo(element),
+      detach: () => this.detachFilmVideo(),
+      loading: (state) => patchCinema({ loading: state, elapsed: 0, progress: state?.progress ?? 0 }),
+      notice: (text) => this.showBanner(text, 'info', 3.5),
+      log: (event) => {
+        console.log('[cinema]', event.event, JSON.stringify({ at: event.at, ...event.detail }));
+      },
+    };
+  }
+
+  /** Put the recording on screen, over the paused world and under the overlay. */
+  private attachFilmVideo(element: HTMLVideoElement) {
+    this.filmVideo = element;
+    element.style.position = 'absolute';
+    element.style.inset = '0';
+    element.style.width = '100%';
+    element.style.height = '100%';
+    element.style.objectFit = 'contain';
+    element.style.background = '#000';
+    // Under the overlay's frame (z-40) and over the canvas.
+    element.style.zIndex = '30';
+    element.style.pointerEvents = 'none';
+    this.container.appendChild(element);
+  }
+
+  /**
+   * Take the recording off screen, and leave its last frame in its place.
+   *
+   * The frame is copied to a canvas before the element goes, so the join to the
+   * mission is a cut. Two frames of it: the first is the world the film was
+   * hiding, the second is the mission's own first picture.
+   */
+  private detachFilmVideo() {
+    const element = this.filmVideo;
+    this.filmVideo = null;
+    if (!element) {
+      // A film that never arrived has no frame to freeze - the element is only
+      // attached once it can play. The frame still has to come down, or its
+      // bars sit over a mission that has already started.
+      closeCinema();
+      return;
+    }
+    const frozen = this.freezeVideoFrame(element);
+    element.remove();
+    if (frozen) {
+      this.filmFreeze = frozen;
+      this.filmFreezeFrames = 2;
+    } else {
+      // Nothing to hold: close the overlay now rather than leaving bars over a
+      // mission that has already started.
+      closeCinema();
+    }
+  }
+
+  private freezeVideoFrame(element: HTMLVideoElement): HTMLCanvasElement | null {
+    try {
+      if (!element.videoWidth || !element.videoHeight) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = element.videoWidth;
+      canvas.height = element.videoHeight;
+      const context = canvas.getContext('2d');
+      if (!context) return null;
+      context.drawImage(element, 0, 0, canvas.width, canvas.height);
+      canvas.style.position = 'absolute';
+      canvas.style.inset = '0';
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.style.objectFit = 'contain';
+      canvas.style.background = '#000';
+      canvas.style.zIndex = '30';
+      canvas.style.pointerEvents = 'none';
+      this.container.appendChild(canvas);
+      return canvas;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Let the frozen last frame go, once the mission has drawn a frame of its own. */
+  private releaseFilmFreeze() {
+    if (!this.filmFreeze) return;
+    this.filmFreezeFrames -= 1;
+    if (this.filmFreezeFrames > 0) return;
+    this.filmFreeze.remove();
+    this.filmFreeze = null;
+    // The frame and the overlay go together: bars over a mission, or a mission
+    // under a frozen film frame, are both worse than the cut.
+    closeCinema();
   }
 
   // ---------------------------------------------------------------------------
@@ -7922,6 +8116,7 @@ export class KtaGameEngine {
       // it - so the one device that needed the load cut never asked for it.
       this.renderFrame(rawDt);
       if (perfOn) perfEnd('render');
+      this.releaseFilmFreeze();
       if (this.isSoftwareGl) this.afterDraw(tick);
       else this.frameId = requestAnimationFrame(tick);
     };
