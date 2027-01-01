@@ -56,6 +56,9 @@ const MISSION_AUTOSAVE_SECONDS = 10;
  * street over. The helicopter keeps the longest sight in the game at 34 m - it
  * is what makes an escape hard, not what makes it impossible.
  */
+/** How fast he can turn on the spot, radians per second. */
+const MAX_TURN_RATE = 9.5;
+
 const COP_SIGHT_RADIUS = 26;
 const HELI_SIGHT_RADIUS = 34;
 
@@ -694,6 +697,8 @@ export class KtaGameEngine {
   /** Per-kind gates, so a burst of bullets is not a burst of heat. */
   private heatCooldowns: Record<string, number> = {};
   /** Whether any officer can see the player, refreshed once per frame. */
+  /** How fast he is turning right now, radians per second; drives the lean. */
+  private playerTurnRate = 0;
   private pursuitSeen = false;
   /** Where the pursuit is heading: him while he is in sight, else where he was. */
   private pursuitX = 0;
@@ -8349,7 +8354,17 @@ export class KtaGameEngine {
         let diff = targetYaw - this.playerYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        this.playerYaw += diff * Math.min(1, dt * 13);
+        // A body has a top turning speed. The old line turned him by up to 13
+        // times the remaining angle per second, so a change of direction was a
+        // swivel on the spot: 180 degrees in a fifth of a second, feet planted.
+        // 9.5 rad/s is a hard pivot a person can actually make, and the roll he
+        // leans into it with is what makes the turn read as his body moving.
+        const wanted = diff * Math.min(1, dt * 13);
+        const capped = THREE.MathUtils.clamp(wanted, -MAX_TURN_RATE * dt, MAX_TURN_RATE * dt);
+        this.playerYaw += capped;
+        this.playerTurnRate = dt > 0 ? capped / dt : 0;
+      } else {
+        this.playerTurnRate = 0;
       }
     }
 
@@ -8360,8 +8375,14 @@ export class KtaGameEngine {
       let diff = targetYaw - this.playerYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.playerYaw += diff * Math.min(1, dt * 16);
+      const wanted = diff * Math.min(1, dt * 16);
+      const capped = THREE.MathUtils.clamp(wanted, -MAX_TURN_RATE * dt, MAX_TURN_RATE * dt);
+      this.playerYaw += capped;
+      this.playerTurnRate = dt > 0 ? capped / dt : 0;
     }
+
+    // Lean into the turn, and settle back when he is not turning.
+    this.heroCharacter?.setLean(-THREE.MathUtils.clamp(this.playerTurnRate / MAX_TURN_RATE, -1, 1) * 0.11);
 
     // Follow camera. Walking forward swings the view around behind him, so the
     // camera looks down the street he is actually heading down instead of always

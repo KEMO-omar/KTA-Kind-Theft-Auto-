@@ -84,9 +84,15 @@ const STRIDE_TIME_SCALE_MAX = 6.5;
  *
  * It was 6.5, which the player never dropped below: his on-foot speed is
  * 6.9 * speedMultiplier (8.14 for Kimo), so the walk clip was dead code and he
- * was always running. It sits between a walk and a run for this rig now.
+ * was always running.
+ *
+ * Then it was 2.5, which is below his walking speed of 3.0 * 1.18 = 3.54, so
+ * the walk clip was still dead code - measured in the engine, holding forward
+ * played the run clip and nothing else. Kareem's "ظبط شخصية كيمو شوية في حركته"
+ * is partly this: he has never seen Kimo walk. The line now sits between his
+ * walk (3.54) and his sprint (5.31).
  */
-const RUN_ABOVE = 2.5;
+const RUN_ABOVE = 4.1;
 
 /**
  * aim raises the arms, holds them up for about a second, then drops them on its
@@ -352,6 +358,8 @@ export interface CharacterInstance {
   setPrimitiveVisible: (visible: boolean) => void;
   /** The pose the model is playing right now, for state checks and debug. */
   getPose: () => CharacterPose;
+  /** Roll the body into a turn; radians, positive rolls to his left. */
+  setLean: (radians: number) => void;
   /** Ground speed each locomotion clip was measured at, in metres per second. */
   getStrideSpeeds: () => Partial<Record<CharacterPose, number>>;
   dispose: () => void;
@@ -506,6 +514,11 @@ export function createCharacterInstance(
   let jumpBlend = 0;
   /** Seconds into a swing, or -1 when no swing is playing. */
   let swingTime = -1;
+  /** A slow clock for the standing pose, so he is not a statue. */
+  let idleClock = Math.random() * 10;
+  /** Body roll into a turn, in radians; damped toward the engine's request. */
+  let leanTarget = 0;
+  let leanNow = 0;
 
   const addRotation = (bone: THREE.Object3D | null, x: number, y: number, z: number) => {
     if (!bone) return;
@@ -554,6 +567,26 @@ export function createCharacterInstance(
       swingTime += dt;
       if (swingTime > SWING_SECONDS) swingTime = -1;
       else poseSwing(swingTime);
+    }
+
+    // Lean into a turn: the whole body rolls a few degrees the way he is
+    // turning, which is what stops a change of direction reading as a swivel on
+    // the spot.
+    leanNow = THREE.MathUtils.damp(leanNow, leanTarget, 9, dt);
+    body.rotation.z = -leanNow;
+
+    // A standing body is never still. The idle clip is a single cycle and it
+    // measured as almost frozen - the hand moved a centimetre a second - so the
+    // weight shift and the occasional look around are posed here, on top of it.
+    if (current === 'idle' && !hold && !oneShot && jumpBlend < 0.01) {
+      idleClock += dt;
+      const shift = Math.sin(idleClock * 0.62);
+      const breathe = Math.sin(idleClock * 1.9);
+      addRotation(jumpBones.spine, 0.012 * breathe, 0.035 * shift, 0.02 * shift);
+      addRotation(jumpBones.thighL, 0, 0, 0.02 * shift);
+      addRotation(jumpBones.thighR, 0, 0, 0.02 * shift);
+      const look = Math.sin(idleClock * 0.27) * Math.sin(idleClock * 0.11);
+      addRotation(boneNamed(root, 'head', 'Head'), 0.02 * breathe, 0.16 * look, 0);
     }
   };
 
@@ -730,6 +763,9 @@ export function createCharacterInstance(
     update,
     setPose,
     clearPose,
+    setLean: (radians: number) => {
+      leanTarget = THREE.MathUtils.clamp(radians, -0.14, 0.14);
+    },
     setSeated,
     setPrimitiveVisible,
     getPose: () => current,
