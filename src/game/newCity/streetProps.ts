@@ -53,11 +53,63 @@ function rng(seed: number): () => number {
 
 const AWNING_COLOURS = [0x8c3b2f, 0x2f5d4a, 0x2b4a72, 0xb08a4a, 0x6d4b6b, 0xa8503f];
 
-interface Placement {
+export interface PropPlacement {
   position: THREE.Vector3;
   rotationY: number;
   colour?: number;
   scale?: number;
+}
+
+/**
+ * The props themselves: one geometry and one material per kind, shared by the
+ * Corniche frontage and by the plan district's blocks so the two can never
+ * drift into different looks. Dimensions are the Corniche's own.
+ */
+export interface StreetPropKit {
+  geos: {
+    awning: THREE.BufferGeometry;
+    ac: THREE.BufferGeometry;
+    dish: THREE.BufferGeometry;
+    bin: THREE.BufferGeometry;
+    pot: THREE.BufferGeometry;
+    step: THREE.BufferGeometry;
+    tank: THREE.BufferGeometry;
+    stairHead: THREE.BufferGeometry;
+    roofDish: THREE.BufferGeometry;
+  };
+  mats: {
+    fabric: THREE.Material;
+    metal: THREE.Material;
+    plastic: THREE.Material;
+    terracotta: THREE.Material;
+    concrete: THREE.Material;
+  };
+}
+
+export function makeStreetPropKit(): StreetPropKit {
+  // An awning is a shallow sloped box; the slope is baked into the geometry.
+  const awning = new THREE.BoxGeometry(3.6, 0.08, 1.5);
+  awning.rotateX(-0.22);
+  return {
+    geos: {
+      awning,
+      ac: new THREE.BoxGeometry(0.72, 0.5, 0.34),
+      dish: new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10),
+      bin: new THREE.CylinderGeometry(0.28, 0.24, 0.84, 8),
+      pot: new THREE.CylinderGeometry(0.3, 0.22, 0.6, 8),
+      step: new THREE.BoxGeometry(1.9, 0.16, 0.9),
+      tank: new THREE.CylinderGeometry(0.85, 0.85, 2.0, 10),
+      stairHead: new THREE.BoxGeometry(3.0, 2.6, 2.4),
+      roofDish: new THREE.CylinderGeometry(0.7, 0.7, 0.1, 12),
+    },
+    mats: {
+      fabric: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x9a9c98, roughness: 0.6, metalness: 0.35 }),
+      plastic: new THREE.MeshStandardMaterial({ color: 0x3a3f3a, roughness: 0.8 }),
+      terracotta: new THREE.MeshStandardMaterial({ color: 0xa4613f, roughness: 0.85 }),
+      concrete: new THREE.MeshStandardMaterial({ color: 0xb9b3a4, roughness: 0.9 }),
+    },
+  };
 }
 
 export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFurnitureResult {
@@ -77,15 +129,15 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
     );
   }
 
-  const tanks: Placement[] = [];
-  const stairHeads: Placement[] = [];
-  const roofDishes: Placement[] = [];
-  const awnings: Placement[] = [];
-  const acs: Placement[] = [];
-  const dishes: Placement[] = [];
-  const bins: Placement[] = [];
-  const pots: Placement[] = [];
-  const steps: Placement[] = [];
+  const tanks: PropPlacement[] = [];
+  const stairHeads: PropPlacement[] = [];
+  const roofDishes: PropPlacement[] = [];
+  const awnings: PropPlacement[] = [];
+  const acs: PropPlacement[] = [];
+  const dishes: PropPlacement[] = [];
+  const bins: PropPlacement[] = [];
+  const pots: PropPlacement[] = [];
+  const steps: PropPlacement[] = [];
 
   options.slots.forEach((slot, index) => {
     const rand = rng(1013 + index * 7919);
@@ -176,7 +228,7 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
     name: string,
     geometry: THREE.BufferGeometry,
     material: THREE.Material,
-    placements: Placement[],
+    placements: PropPlacement[],
     tintPerInstance = false,
   ) => {
     if (!placements.length) return;
@@ -204,25 +256,17 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
     group.add(mesh);
   };
 
-  const fabric = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x9a9c98, roughness: 0.6, metalness: 0.35 });
-  const plastic = new THREE.MeshStandardMaterial({ color: 0x3a3f3a, roughness: 0.8 });
-  const terracotta = new THREE.MeshStandardMaterial({ color: 0xa4613f, roughness: 0.85 });
-  const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b3a4, roughness: 0.9 });
-
-  // An awning is a shallow sloped box; the slope is baked into the geometry.
-  const awningGeo = new THREE.BoxGeometry(3.6, 0.08, 1.5);
-  awningGeo.rotateX(-0.22);
-  add('props-awning', awningGeo, fabric, awnings, true);
-  add('props-ac', new THREE.BoxGeometry(0.72, 0.5, 0.34), metal, acs);
-  add('props-dish', new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10), metal, dishes);
-  add('props-bin', new THREE.CylinderGeometry(0.28, 0.24, 0.84, 8), plastic, bins);
-  add('props-pot', new THREE.CylinderGeometry(0.3, 0.22, 0.6, 8), terracotta, pots);
-  add('props-step', new THREE.BoxGeometry(1.9, 0.16, 0.9), concrete, steps);
+  const kit = makeStreetPropKit();
+  add('props-awning', kit.geos.awning, kit.mats.fabric, awnings, true);
+  add('props-ac', kit.geos.ac, kit.mats.metal, acs);
+  add('props-dish', kit.geos.dish, kit.mats.metal, dishes);
+  add('props-bin', kit.geos.bin, kit.mats.plastic, bins);
+  add('props-pot', kit.geos.pot, kit.mats.terracotta, pots);
+  add('props-step', kit.geos.step, kit.mats.concrete, steps);
   // Rooftop silhouette: dark against the sky, lit on the near side by the street.
-  add('props-tank', new THREE.CylinderGeometry(0.85, 0.85, 2.0, 10), plastic, tanks);
-  add('props-stairhead', new THREE.BoxGeometry(3.0, 2.6, 2.4), concrete, stairHeads);
-  add('props-roofdish', new THREE.CylinderGeometry(0.7, 0.7, 0.1, 12), metal, roofDishes);
+  add('props-tank', kit.geos.tank, kit.mats.plastic, tanks);
+  add('props-stairhead', kit.geos.stairHead, kit.mats.concrete, stairHeads);
+  add('props-roofdish', kit.geos.roofDish, kit.mats.metal, roofDishes);
 
   const counts: Record<string, number> = {
     awnings: awnings.length,

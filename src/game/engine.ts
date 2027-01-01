@@ -1453,6 +1453,10 @@ export class KtaGameEngine {
         await maybeYield();
         const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
         this.city.buildings.push(...planBuildings.colliders);
+        // A block that got no building gives its plot back to the street, so the
+        // city stops showing bare cream platforms in the middle of blocks.
+        for (const block of planBuildings.emptyBlocks) planGround.hidePlot(block);
+        console.info('[plan] furniture', JSON.stringify(planBuildings.furniture));
 
         // [edge] The inland edge of the built district. The plan is sparse by
         // design - 110 blocks over 668 by 790 m - so a player who walked off the

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAN_ARTERIAL, PLAN_BLOCKS, planToWorld, worldToPlan } from '../planFrame';
 import type { BuildingCollider } from '../city';
+import { buildBlockFurniture, type FurnitureFace, type FurnitureRoof } from './blockFurniture';
 
 /**
  * The buildings on the plan's 110 blocks.
@@ -93,6 +94,31 @@ export interface PlanBuildingsResult {
   /** Lots left empty because an old-town building stands on them. */
   skipped: number;
   colliders: BuildingCollider[];
+  /** Blocks that ended up with no building at all, by PLAN_BLOCKS index. */
+  emptyBlocks: number[];
+  /** Street furniture placed on the blocks' faces and roofs. */
+  furniture: Record<string, number>;
+}
+
+/** Top of a block plot: the surface a building stands on and its props stand on. */
+const PLOT_TOP = 0.16;
+
+/**
+ * Cream, four ways.
+ *
+ * The plan measures one wall colour off its image, and a city built from one
+ * colour in one shape reads as a copy-paste: a row of thirty identical cream
+ * boxes. These are that same cream at four shades, so a street has neighbours
+ * that differ without a new colour entering the palette. The plan's own orange
+ * block keeps its own colour and is not shaded.
+ */
+const WALL_SHADES = [1.0, 0.93, 1.06, 0.87];
+
+function shade(hex: number, factor: number): number {
+  const r = Math.min(255, Math.round(((hex >> 16) & 0xff) * factor));
+  const g = Math.min(255, Math.round(((hex >> 8) & 0xff) * factor));
+  const b = Math.min(255, Math.round((hex & 0xff) * factor));
+  return (r << 16) | (g << 8) | b;
 }
 
 /**
@@ -116,7 +142,11 @@ export function buildPlanBuildings(
   const glassGeos: THREE.BufferGeometry[] = [];
   const frameGeos: THREE.BufferGeometry[] = [];
   const doorGeos: THREE.BufferGeometry[] = [];
+  const corniceGeos: THREE.BufferGeometry[] = [];
   const colliders: BuildingCollider[] = [];
+  const emptyBlocks: number[] = [];
+  const faces: FurnitureFace[] = [];
+  const roofs: FurnitureRoof[] = [];
   let skipped = 0;
 
   PLAN_BLOCKS.forEach(([px, pz, wPlan, dPlan], index) => {
@@ -124,7 +154,8 @@ export function buildPlanBuildings(
     // mission 9's lobby and corridor and mission 12's room. A block building
     // here would bury them, which is exactly what it did to block 95 until the
     // player was stopped 0.9 m inside its door.
-    if (index + 1 === 87 || index + 1 === 95) { skipped += 1; return; }
+    if (index + 1 === 87 || index + 1 === 95) { skipped += 1; emptyBlocks.push(index); return; }
+    let placedAny = false;
     const area = wPlan * dPlan;
     const height = heightFor(index + 1, area);
     const { x, z } = planToWorld(px, pz);
@@ -135,7 +166,7 @@ export function buildPlanBuildings(
     const inset = 1.4;
     const innerW = wWorld - inset * 2;
     const innerD = dWorld - inset * 2;
-    if (innerW < 5 || innerD < 5) return;
+    if (innerW < 5 || innerD < 5) { emptyBlocks.push(index); return; }
 
     // A long block gets two buildings with an alley between them; a square one
     // gets one. The plan's alleys are the gaps between blocks, so the gap inside
@@ -230,7 +261,9 @@ export function buildPlanBuildings(
 
       const body = new THREE.BoxGeometry(lw, height, ld);
       body.translate(lx, height / 2 + 0.02, lz);
-      const wallColour = inside(plan.x, plan.z, ORANGE_BLOCK) ? ORANGE : WALL;
+      const wallColour = inside(plan.x, plan.z, ORANGE_BLOCK)
+        ? ORANGE
+        : shade(WALL, WALL_SHADES[index % WALL_SHADES.length]);
       if (!wallGeos.has(wallColour)) wallGeos.set(wallColour, []);
       wallGeos.get(wallColour)!.push(body);
 
@@ -238,13 +271,20 @@ export function buildPlanBuildings(
       // two roof colours alternate block by block, and the blocks it names in
       // section 6 keep their own colour. A street of thirty buildings is not
       // one colour.
-      let roofColour = index % 2 === 0 ? ROOF_TERRACOTTA : ROOF_CREAM;
+      // Three roof colours by hash rather than strict alternation: alternation
+      // is still a pattern, and two colours over 110 blocks is a checkerboard.
+      const roofRoll = (index * 5) % 7;
+      let roofColour = roofRoll < 3 ? ROOF_TERRACOTTA : roofRoll < 6 ? ROOF_CREAM : ROOF_RED;
       if (inside(plan.x, plan.z, RED_ROOFS)) roofColour = ROOF_RED;
       else if (inside(plan.x, plan.z, ORANGE_BLOCK)) roofColour = ORANGE;
       else if (inside(plan.x, plan.z, WHITE_CROSS) || inside(plan.x, plan.z, BIG_WHITE)) roofColour = ROOF_CREAM;
 
-      const roof = new THREE.BoxGeometry(lw + 0.5, 0.4, ld + 0.5);
-      roof.translate(lx, height + 0.22, lz);
+      // The parapet varies in thickness and overhang, which is what breaks a
+      // roofline that would otherwise be one long straight edge.
+      const roofThickness = 0.3 + (index % 3) * 0.12;
+      const roofOverhang = 0.35 + (index % 4) * 0.12;
+      const roof = new THREE.BoxGeometry(lw + roofOverhang, roofThickness, ld + roofOverhang);
+      roof.translate(lx, height + 0.02 + roofThickness / 2, lz);
       if (!roofGeos.has(roofColour)) roofGeos.set(roofColour, []);
       roofGeos.get(roofColour)!.push(roof);
 
@@ -256,15 +296,28 @@ export function buildPlanBuildings(
       const floorH = height / floors;
       const paneW = 1.3 + ((index * 3) % 3) * 0.1;
       const paneH = Math.min(2.0, floorH * 0.55);
-      const faces: Array<[number, number, number, number, number]> = [
+      const faceList: Array<[number, number, number, number, number]> = [
         // [face centre x, face centre z, face width, rotation y, outward sign]
         [lx, lz + ld / 2, lw, 0, 1],
         [lx, lz - ld / 2, lw, Math.PI, -1],
         [lx + lw / 2, lz, ld, Math.PI / 2, 1],
         [lx - lw / 2, lz, ld, -Math.PI / 2, -1],
       ];
-      faces.forEach(([fx, fz, faceW, rotY], fi) => {
+      faceList.forEach(([fx, fz, faceW, rotY], fi) => {
         if (faceW < 6) return;
+        // The face's own furniture, in the face's own frame. A block has four
+        // street faces, so this is what turns an alley between two flat walls
+        // into a street: awnings, ACs, a dish, a bin, a pot, a step.
+        faces.push({
+          x: fx,
+          z: fz,
+          width: faceW,
+          rotation: rotY,
+          wallHeight: height,
+          groundY: PLOT_TOP,
+          seed: index * 31 + fi * 7 + 1,
+          door: fi === 0,
+        });
         const place = (geo: THREE.PlaneGeometry, along: number, y: number, out: number) => {
           geo.rotateY(rotY);
           if (rotY === 0) geo.translate(fx + along, y, fz + out);
@@ -321,9 +374,28 @@ export function buildPlanBuildings(
         }
       });
 
+      // A cornice line under the parapet on about half the buildings: the one
+      // horizontal detail that stops a flat box reading as an untextured slab.
+      if (index % 2 === 0) {
+        const cornice = new THREE.BoxGeometry(lw + 0.16, 0.22, ld + 0.16);
+        cornice.translate(lx, height - 0.35, lz);
+        corniceGeos.push(cornice);
+      }
+
       colliders.push({ x: lx, z: lz, w: lw, d: ld, h: height });
+      roofs.push({ x: lx, z: lz, w: lw, d: ld, h: height, groundY: 0.02 + roofThickness, seed: index * 13 + 5 });
+      placedAny = true;
     }
+    // A block whose every lot was skipped keeps no plot: the ground takes it
+    // back instead of leaving a bare cream platform in the middle of the block.
+    if (!placedAny) emptyBlocks.push(index);
   });
+
+  // Street furniture for the blocks. Same props, same materials, same sizes as
+  // the Corniche frontage - instanced, so all of it is nine draw calls for the
+  // whole district instead of nine per building.
+  const furniture = buildBlockFurniture({ faces, roofs });
+  group.add(furniture.group);
 
   for (const [colour, geos] of wallGeos) {
     const walls = new THREE.Mesh(
@@ -360,6 +432,13 @@ export function buildPlanBuildings(
     );
     group.add(glass);
   }
+  if (corniceGeos.length) {
+    const cornices = new THREE.Mesh(
+      mergeAll(corniceGeos),
+      new THREE.MeshStandardMaterial({ color: FRAME, roughness: 0.9 }),
+    );
+    group.add(cornices);
+  }
   if (doorGeos.length) {
     const doors = new THREE.Mesh(
       mergeAll(doorGeos),
@@ -369,7 +448,7 @@ export function buildPlanBuildings(
   }
 
   scene.add(group);
-  return { group, count: colliders.length, skipped, colliders };
+  return { group, count: colliders.length, skipped, colliders, emptyBlocks, furniture: furniture.counts };
 }
 
 /** Merge indexed box geometries into one, the same helper the ground uses. */

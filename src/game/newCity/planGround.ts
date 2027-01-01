@@ -38,6 +38,18 @@ export interface PlanGroundResult {
   group: THREE.Group;
   blocks: number;
   arterialLength: number;
+  /**
+   * Hide the plot of one plan block, by its index in PLAN_BLOCKS.
+   *
+   * A plot is the raised cream footprint of a block, and it is only right when
+   * a building stands on it. Thirty-two blocks are skipped (courtyards, the
+   * arterial, blocks that clash with the old town), and each one was leaving a
+   * bare cream platform up to forty metres across standing 16 cm proud in the
+   * middle of a block - a car park with nothing in it. The buildings are planned
+   * after the ground is laid, so the ground offers this and the planner calls it
+   * for every block it leaves empty.
+   */
+  hidePlot: (blockIndex: number) => void;
 }
 
 /** The built city's footprint in world metres, from the plan's own box. */
@@ -63,11 +75,22 @@ export function buildPlanGround(scene: THREE.Scene): PlanGroundResult {
   slab.receiveShadow = true;
   group.add(slab);
 
-  // One geometry for every block plot: 110 boxes merged into a single draw
-  // call, each one its footprint from the table.
+  // One geometry for every block plot: 110 boxes in ONE instanced draw call,
+  // each one its footprint from the table. Instanced rather than merged so a
+  // block that ends up with no building on it can be taken back out again
+  // (hidePlot below); a merged mesh cannot lose one box without being rebuilt.
   const plotMat = new THREE.MeshStandardMaterial({ color: PLOT, roughness: 0.9 });
-  const plotGeos: THREE.BufferGeometry[] = [];
-  for (const [px, pz, wPlan, dPlan] of PLAN_BLOCKS) {
+  const plotBox = new THREE.BoxGeometry(1, 0.16, 1);
+  const plots = new THREE.InstancedMesh(plotBox, plotMat, PLAN_BLOCKS.length);
+  plots.name = 'plan-plots';
+  plots.receiveShadow = true;
+  plots.castShadow = false;
+  // block index -> instance index, or -1 where the block has no plot at all.
+  const instanceByBlock: number[] = new Array(PLAN_BLOCKS.length).fill(-1);
+  const plotMatrix = new THREE.Matrix4();
+  let plotCount = 0;
+  for (let blockIndex = 0; blockIndex < PLAN_BLOCKS.length; blockIndex += 1) {
+    const [px, pz, wPlan, dPlan] = PLAN_BLOCKS[blockIndex];
     const c = planToWorld(px, pz);
     // A quarter turn: the plan's width becomes the world's Z extent.
     //
@@ -90,13 +113,14 @@ export function buildPlanGround(scene: THREE.Scene): PlanGroundResult {
       width = LANE_CLEAR_X - west;
       centreX = (west + LANE_CLEAR_X) / 2;
     }
-    const g = new THREE.BoxGeometry(width, 0.16, wPlan);
-    g.translate(centreX, 0.08, c.z);
-    plotGeos.push(g);
+    plotMatrix.makeScale(width, 1, wPlan);
+    plotMatrix.setPosition(centreX, 0.08, c.z);
+    plots.setMatrixAt(plotCount, plotMatrix);
+    instanceByBlock[blockIndex] = plotCount;
+    plotCount += 1;
   }
-  const plots = new THREE.Mesh(mergeAll(plotGeos), plotMat);
-  plots.receiveShadow = true;
-  plots.castShadow = false;
+  plots.count = plotCount;
+  plots.instanceMatrix.needsUpdate = true;
   group.add(plots);
 
   // The diagonal arterial. Catmull-Rom through the plan's points, then a ribbon
@@ -173,7 +197,22 @@ export function buildPlanGround(scene: THREE.Scene): PlanGroundResult {
   group.add(corniche);
 
   scene.add(group);
-  return { group, blocks: PLAN_BLOCKS.length, arterialLength: Math.round(length) };
+
+  // Take a plot back out when no building stands on its block. Scale zero rather
+  // than a new instance count: the instance keeps its slot, so a block index
+  // never has to be looked up twice.
+  const hidden = new Set<number>();
+  const hidePlot = (blockIndex: number) => {
+    const instance = instanceByBlock[blockIndex];
+    if (instance === undefined || instance < 0 || hidden.has(blockIndex)) return;
+    hidden.add(blockIndex);
+    plotMatrix.makeScale(0, 0, 0);
+    plotMatrix.setPosition(0, -10, 0);
+    plots.setMatrixAt(instance, plotMatrix);
+    plots.instanceMatrix.needsUpdate = true;
+  };
+
+  return { group, blocks: PLAN_BLOCKS.length, arterialLength: Math.round(length), hidePlot };
 }
 
 /** Merge indexed box geometries into one, without pulling in the examples' util. */
