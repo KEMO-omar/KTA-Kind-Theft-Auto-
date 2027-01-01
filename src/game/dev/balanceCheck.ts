@@ -154,4 +154,4 @@ for (let f = 0; f < 90 * 60; f++) cool.tick(1 / 60);
 check('heat cools back to nothing when the street goes quiet', cool.stars === 0 && cool.heat === 0, `${cool.stars} stars after 90 s`);
 
 console.log(failures === 0 ? '\nall checks passed' : `\n${failures} check(s) failed`);
-if (failures > 0) process.exit(1);
+if (failures > 0) throw new Error(`${failures} balance check(s) failed`);

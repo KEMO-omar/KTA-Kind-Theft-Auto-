@@ -9713,14 +9713,21 @@ export class KtaGameEngine {
   private updateWantedSystem(dt: number) {
     soundEngine.setPoliceSiren(this.wantedStars > 0 && !this.isWasted);
 
-    // Repeat gates run down, and heat cools once the street has been quiet for a
-    // few seconds. Without this a single burst stayed at five stars forever:
-    // nothing in the old system ever took heat away.
+    // Repeat gates run down every frame, whether or not anyone is looking.
     for (const key of Object.keys(this.heatCooldowns)) {
       if (this.heatCooldowns[key] > 0) this.heatCooldowns[key] = Math.max(0, this.heatCooldowns[key] - dt);
     }
     this.heatIdle += dt;
-    if (this.heatIdle > QUIET_BEFORE_COOLING && this.crimeHeat > 0) {
+
+    const px = this.getPlayerPosX();
+    const pz = this.getPlayerPosZ();
+    const nearCop = this.policeHaveEyesOn(px, pz);
+
+    // Heat only comes off while nobody can see him. A chase in progress holds
+    // the stars up; breaking line of sight is what starts the meter coming
+    // down, and the meter going down is what drops the stars one at a time
+    // before the clean escape clears them.
+    if (!nearCop && this.heatIdle > QUIET_BEFORE_COOLING && this.crimeHeat > 0) {
       this.crimeHeat = Math.max(0, this.crimeHeat - COOL_PER_SECOND * dt);
       const cooledTo = starsForHeat(this.crimeHeat);
       if (cooledTo < this.wantedStars) {
@@ -9733,27 +9740,7 @@ export class KtaGameEngine {
       this.wantedHideTimer = 0;
       return;
     }
-    const px = this.getPlayerPosX();
-    const pz = this.getPlayerPosZ();
-    let nearCop = false;
-    for (const v of this.vehicles) {
-      if (v.isPolice && !v.isTraffic && !v.exploded && Math.hypot(v.x - px, v.z - pz) < 36) {
-        nearCop = true;
-        break;
-      }
-    }
-    for (const p of this.peds) {
-      if (p.isPolice && !p.dead && Math.hypot(p.x - px, p.z - pz) < 36) {
-        nearCop = true;
-        break;
-      }
-    }
-    for (const h of this.policeHelis) {
-      if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < 42) {
-        nearCop = true;
-        break;
-      }
-    }
+
     if (!nearCop) {
       this.wantedHideTimer += dt / 11;
       if (this.wantedHideTimer >= 1) {
@@ -9766,6 +9753,25 @@ export class KtaGameEngine {
     } else {
       this.wantedHideTimer = Math.max(0, this.wantedHideTimer - dt * 0.15);
     }
+  }
+
+  /**
+   * Whether any officer, cruiser or helicopter can see the player right now.
+   *
+   * One test, used by both halves of the chase: it holds the heat up while he
+   * is being watched and it is what the escape timer counts against.
+   */
+  private policeHaveEyesOn(px: number, pz: number) {
+    for (const v of this.vehicles) {
+      if (v.isPolice && !v.isTraffic && !v.exploded && Math.hypot(v.x - px, v.z - pz) < 36) return true;
+    }
+    for (const p of this.peds) {
+      if (p.isPolice && !p.dead && Math.hypot(p.x - px, p.z - pz) < 36) return true;
+    }
+    for (const h of this.policeHelis) {
+      if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < 42) return true;
+    }
+    return false;
   }
 
   private damagePlayer(amt: number) {
