@@ -1,0 +1,111 @@
+From e5c7c954c6c5cdab72b742a86891f00b2e9ab5dd Mon Sep 17 00:00:00 2001
+From: KTA <kta@local>
+Date: Fri, 1 Jan 2027 07:26:43 +0200
+Subject: [PATCH 2/2] Heat only cools when no officer can see him
+
+The meter used to come off during a chase, which reads as the stars leaking
+away while he is being shot at. Cooling is now gated on the same sight test the
+escape timer uses, pulled out into policeHaveEyesOn().
+---
+ src/game/dev/balanceCheck.ts |  2 +-
+ src/game/engine.ts           | 56 ++++++++++++++++++++----------------
+ 2 files changed, 32 insertions(+), 26 deletions(-)
+
+diff --git a/src/game/dev/balanceCheck.ts b/src/game/dev/balanceCheck.ts
+index adc104e..373604c 100644
+--- a/src/game/dev/balanceCheck.ts
++++ b/src/game/dev/balanceCheck.ts
+@@ -154,4 +154,4 @@ for (let f = 0; f < 90 * 60; f++) cool.tick(1 / 60);
+ check('heat cools back to nothing when the street goes quiet', cool.stars === 0 && cool.heat === 0, `${cool.stars} stars after 90 s`);
+ 
+ console.log(failures === 0 ? '\nall checks passed' : `\n${failures} check(s) failed`);
+-if (failures > 0) process.exit(1);
++if (failures > 0) throw new Error(`${failures} balance check(s) failed`);
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index b8fc6e2..c1d7548 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -9701,14 +9701,21 @@ export class KtaGameEngine {
+   private updateWantedSystem(dt: number) {
+     soundEngine.setPoliceSiren(this.wantedStars > 0 && !this.isWasted);
+ 
+-    // Repeat gates run down, and heat cools once the street has been quiet for a
+-    // few seconds. Without this a single burst stayed at five stars forever:
+-    // nothing in the old system ever took heat away.
++    // Repeat gates run down every frame, whether or not anyone is looking.
+     for (const key of Object.keys(this.heatCooldowns)) {
+       if (this.heatCooldowns[key] > 0) this.heatCooldowns[key] = Math.max(0, this.heatCooldowns[key] - dt);
+     }
+     this.heatIdle += dt;
+-    if (this.heatIdle > QUIET_BEFORE_COOLING && this.crimeHeat > 0) {
++
++    const px = this.getPlayerPosX();
++    const pz = this.getPlayerPosZ();
++    const nearCop = this.policeHaveEyesOn(px, pz);
++
++    // Heat only comes off while nobody can see him. A chase in progress holds
++    // the stars up; breaking line of sight is what starts the meter coming
++    // down, and the meter going down is what drops the stars one at a time
++    // before the clean escape clears them.
++    if (!nearCop && this.heatIdle > QUIET_BEFORE_COOLING && this.crimeHeat > 0) {
+       this.crimeHeat = Math.max(0, this.crimeHeat - COOL_PER_SECOND * dt);
+       const cooledTo = starsForHeat(this.crimeHeat);
+       if (cooledTo < this.wantedStars) {
+@@ -9721,27 +9728,7 @@ export class KtaGameEngine {
+       this.wantedHideTimer = 0;
+       return;
+     }
+-    const px = this.getPlayerPosX();
+-    const pz = this.getPlayerPosZ();
+-    let nearCop = false;
+-    for (const v of this.vehicles) {
+-      if (v.isPolice && !v.isTraffic && !v.exploded && Math.hypot(v.x - px, v.z - pz) < 36) {
+-        nearCop = true;
+-        break;
+-      }
+-    }
+-    for (const p of this.peds) {
+-      if (p.isPolice && !p.dead && Math.hypot(p.x - px, p.z - pz) < 36) {
+-        nearCop = true;
+-        break;
+-      }
+-    }
+-    for (const h of this.policeHelis) {
+-      if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < 42) {
+-        nearCop = true;
+-        break;
+-      }
+-    }
++
+     if (!nearCop) {
+       this.wantedHideTimer += dt / 11;
+       if (this.wantedHideTimer >= 1) {
+@@ -9756,6 +9743,25 @@ export class KtaGameEngine {
+     }
+   }
+ 
++  /**
++   * Whether any officer, cruiser or helicopter can see the player right now.
++   *
++   * One test, used by both halves of the chase: it holds the heat up while he
++   * is being watched and it is what the escape timer counts against.
++   */
++  private policeHaveEyesOn(px: number, pz: number) {
++    for (const v of this.vehicles) {
++      if (v.isPolice && !v.isTraffic && !v.exploded && Math.hypot(v.x - px, v.z - pz) < 36) return true;
++    }
++    for (const p of this.peds) {
++      if (p.isPolice && !p.dead && Math.hypot(p.x - px, p.z - pz) < 36) return true;
++    }
++    for (const h of this.policeHelis) {
++      if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < 42) return true;
++    }
++    return false;
++  }
++
+   private damagePlayer(amt: number) {
+     if (this.isWasted || amt <= 0 || this.activeCheats.has('godmode')) return;
+     this.damageFlashTimer = 0.36;
+-- 
+2.34.1
+

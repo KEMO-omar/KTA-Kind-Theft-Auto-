@@ -1,0 +1,1159 @@
+From 4a9181e9261f26682f3eb589659a7da650727b82 Mon Sep 17 00:00:00 2001
+From: KTA <kta@local>
+Date: Fri, 1 Jan 2027 07:23:33 +0200
+Subject: [PATCH 1/2] Fight feel: heat escalates over a chase, the melee swing
+ lands, the weapons have classes, and a jump is a jump
+
+- Police heat: every event is worth less, repeat kinds are gated (a burst of
+  bullets cannot add heat per bullet), and heat cools when the street goes
+  quiet. Nine SMG bullets into a cruiser used to be a five-star lockdown.
+- The melee weapon swings in a cone in front of the player, staggers what it
+  hits, dents cars, and drops a civilian in one swing.
+- Weapon table in one place: pistol weakest and slowest, SMG fast and short
+  ranged, rifle hardest hitting and longest; projectile life is range/speed
+  instead of the same 1.85 s for every gun.
+- Jump: a tucked procedural pose through the arc instead of the fall clip,
+  which is why he flipped onto his back. Fall is kept for a long drop.
+- Respawn clears the clamped death pose, so he no longer comes back lying down
+  and moving on the floor until he jumps.
+- npm run balance:check asserts the weapon classes and the heat policy.
+---
+ package.json                 |   3 +-
+ proof/drive.mjs              | 135 +++++++++++++++++++++++++
+ proof/scene.html             |  17 ++++
+ proof/scene.ts               |  66 +++++++++++++
+ src/game/characters.ts       | 121 ++++++++++++++++++++++-
+ src/game/dev/balanceCheck.ts | 157 +++++++++++++++++++++++++++++
+ src/game/engine.ts           | 185 +++++++++++++++++++++++++----------
+ src/game/wanted.ts           |  89 +++++++++++++++++
+ src/game/weaponSpecs.ts      |  69 +++++++++++++
+ 9 files changed, 782 insertions(+), 60 deletions(-)
+ create mode 100644 proof/drive.mjs
+ create mode 100644 proof/scene.html
+ create mode 100644 proof/scene.ts
+ create mode 100644 src/game/dev/balanceCheck.ts
+ create mode 100644 src/game/wanted.ts
+ create mode 100644 src/game/weaponSpecs.ts
+
+diff --git a/package.json b/package.json
+index d8eb1e7..b178684 100644
+--- a/package.json
++++ b/package.json
+@@ -10,7 +10,8 @@
+     "preview": "vite preview --host 0.0.0.0 --port 3000",
+     "dialogue:check": "esbuild src/dialogue/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/dialogue-check.mjs --log-level=warning && node node_modules/.cache/dialogue-check.mjs",
+     "cinema:check": "esbuild src/cinema/dev/check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/cinema-check.mjs --log-level=warning && node node_modules/.cache/cinema-check.mjs",
+-    "characters:check": "esbuild src/game/dev/charactersCheck.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/characters-check.mjs --log-level=warning && node node_modules/.cache/characters-check.mjs"
++    "characters:check": "esbuild src/game/dev/charactersCheck.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/characters-check.mjs --log-level=warning && node node_modules/.cache/characters-check.mjs",
++    "balance:check": "esbuild src/game/dev/balanceCheck.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/balance-check.mjs --log-level=warning && node node_modules/.cache/balance-check.mjs"
+   },
+   "dependencies": {
+     "lucide-react": "^0.511.0",
+diff --git a/proof/drive.mjs b/proof/drive.mjs
+new file mode 100644
+index 0000000..143fbee
+--- /dev/null
++++ b/proof/drive.mjs
+@@ -0,0 +1,135 @@
++// A tiny Chrome DevTools Protocol driver: launch headless Chrome, open a page,
++// run a list of steps (wait / eval / screenshot) and write the screenshots.
++// Node 22 ships a global WebSocket, so this needs no packages.
++//
++// usage: node proof/drive.mjs <url> <steps.json> <outDir>
++import { spawn } from 'node:child_process';
++import { mkdirSync, writeFileSync } from 'node:fs';
++
++const url = process.argv[2];
++const stepsPath = process.argv[3];
++const outDir = process.argv[4] ?? '/downloads/scene';
++const steps = JSON.parse(await (await import('node:fs/promises')).readFile(stepsPath, 'utf8'));
++mkdirSync(outDir, { recursive: true });
++
++const PORT = 9333 + Math.floor(Math.random() * 200);
++const chrome = spawn(
++  'google-chrome',
++  [
++    '--headless=new',
++    '--no-sandbox',
++    '--disable-gpu-sandbox',
++    '--disable-dev-shm-usage',
++    '--use-angle=swiftshader',
++    '--enable-unsafe-swiftshader',
++    '--hide-scrollbars',
++    '--mute-audio',
++    '--window-size=1280,720',
++    `--remote-debugging-port=${PORT}`,
++    'about:blank',
++  ],
++  { stdio: ['ignore', 'pipe', 'pipe'] },
++);
++let chromeLog = '';
++chrome.stderr.on('data', (d) => (chromeLog += d.toString()));
++chrome.stdout.on('data', (d) => (chromeLog += d.toString()));
++
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++
++async function targetUrl() {
++  for (let i = 0; i < 100; i++) {
++    try {
++      const res = await fetch(`http://127.0.0.1:${PORT}/json/list`);
++      const list = await res.json();
++      const page = list.find((t) => t.type === 'page');
++      if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
++    } catch {
++      /* not up yet */
++    }
++    await sleep(200);
++  }
++  throw new Error('chrome devtools never came up\n' + chromeLog.slice(-2000));
++}
++
++const wsUrl = await targetUrl();
++const ws = new WebSocket(wsUrl);
++await new Promise((resolve, reject) => {
++  ws.addEventListener('open', resolve, { once: true });
++  ws.addEventListener('error', reject, { once: true });
++});
++
++let nextId = 1;
++const pending = new Map();
++const logs = [];
++ws.addEventListener('message', (ev) => {
++  const msg = JSON.parse(ev.data);
++  if (msg.id && pending.has(msg.id)) {
++    const { resolve, reject } = pending.get(msg.id);
++    pending.delete(msg.id);
++    if (msg.error) reject(new Error(JSON.stringify(msg.error)));
++    else resolve(msg.result);
++    return;
++  }
++  if (msg.method === 'Runtime.consoleAPICalled') {
++    logs.push(
++      `${msg.params.type}: ` + msg.params.args.map((a) => a.value ?? a.description ?? a.type).join(' '),
++    );
++  }
++  if (msg.method === 'Runtime.exceptionThrown') {
++    const d = msg.params.exceptionDetails;
++    logs.push('EXCEPTION: ' + (d.exception?.description ?? d.text));
++  }
++});
++
++function send(method, params = {}) {
++  const id = nextId++;
++  return new Promise((resolve, reject) => {
++    pending.set(id, { resolve, reject });
++    ws.send(JSON.stringify({ id, method, params }));
++  });
++}
++
++await send('Page.enable');
++await send('Runtime.enable');
++await send('Log.enable').catch(() => {});
++await send('Page.navigate', { url });
++
++async function evaluate(expression) {
++  const res = await send('Runtime.evaluate', {
++    expression,
++    awaitPromise: true,
++    returnByValue: true,
++    allowUnsafeEvalBlockedByCSP: true,
++  });
++  if (res.exceptionDetails) {
++    throw new Error(
++      'eval failed: ' +
++        (res.exceptionDetails.exception?.description ?? res.exceptionDetails.text) +
++        '\n--- expression ---\n' +
++        expression,
++    );
++  }
++  return res.result?.value;
++}
++
++const results = {};
++for (const step of steps) {
++  if (step.wait) await sleep(step.wait);
++  if (step.eval) {
++    try {
++      results[step.name ?? `eval${Object.keys(results).length}`] = await evaluate(step.eval);
++    } catch (err) {
++      results[step.name ?? 'error'] = String(err.message).slice(0, 4000);
++    }
++  }
++  if (step.shot) {
++    const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
++    writeFileSync(`${outDir}/${step.shot}.png`, Buffer.from(shot.data, 'base64'));
++    results[`shot:${step.shot}`] = `${outDir}/${step.shot}.png`;
++  }
++}
++
++console.log(JSON.stringify({ results, logs: logs.slice(-40) }, null, 2));
++ws.close();
++chrome.kill('SIGKILL');
++process.exit(0);
+diff --git a/proof/scene.html b/proof/scene.html
+new file mode 100644
+index 0000000..f2c2692
+--- /dev/null
++++ b/proof/scene.html
+@@ -0,0 +1,17 @@
++<!doctype html>
++<html lang="en">
++  <head>
++    <meta charset="utf-8" />
++    <title>KTA scene harness</title>
++    <style>
++      html, body { margin: 0; height: 100%; background: #0b1220; overflow: hidden; }
++      #mount { position: fixed; inset: 0; }
++      #stats { position: fixed; left: 8px; top: 8px; font: 12px/1.35 monospace; color: #a7f3d0; background: #000a; padding: 5px 8px; white-space: pre; z-index: 10; }
++    </style>
++  </head>
++  <body>
++    <div id="mount"></div>
++    <div id="stats">booting</div>
++    <script type="module" src="./scene.ts"></script>
++  </body>
++</html>
+diff --git a/proof/scene.ts b/proof/scene.ts
+new file mode 100644
+index 0000000..3d63d8b
+--- /dev/null
++++ b/proof/scene.ts
+@@ -0,0 +1,66 @@
++// Local harness that boots the real game engine without React, so a headless
++// browser can drive one exact moment (a jump, a death, a swing) and photograph
++// it. Not part of the app build: vite only builds index.html.
++import { CHARACTERS } from '../src/data/characters';
++import { KtaGameEngine } from '../src/game/engine';
++
++const mount = document.getElementById('mount')!;
++const stats = document.getElementById('stats')!;
++
++const params = new URLSearchParams(location.search);
++const characterId = params.get('character') ?? 'kimo';
++const character = CHARACTERS.find((c) => c.id === characterId) ?? CHARACTERS[0];
++
++const engine = new KtaGameEngine({
++  container: mount,
++  character,
++  language: params.get('lang') === 'en' ? 'en' : 'ar',
++  onHudUpdate: () => {},
++  onPauseRequest: () => {},
++});
++
++(window as unknown as { __kta: KtaGameEngine }).__kta = engine;
++(window as unknown as { __ready: boolean }).__ready = false;
++const errors: string[] = [];
++(window as unknown as { __errors: string[] }).__errors = errors;
++window.addEventListener('error', (e) => errors.push(`${e.message} @ ${e.filename}:${e.lineno}`));
++window.addEventListener('unhandledrejection', (e) => errors.push('rejection: ' + String((e as PromiseRejectionEvent).reason)));
++(window as unknown as { __phase: string }).__phase = 'building';
++
++// A deterministic frame stepper: the internal loop is stopped (setPaused) and
++// the harness advances the simulation by hand, so a headless software renderer
++// that takes a second per frame cannot smear the moment being photographed.
++(window as unknown as { __step: (frames: number, dt?: number, render?: boolean) => number }).__step = (
++  frames,
++  dt = 1 / 60,
++  render = true,
++) => {
++  const engineAny = engine as unknown as {
++    update: (dt: number) => void;
++    renderFrame: (dt: number) => void;
++  };
++  for (let i = 0; i < frames; i++) {
++    engineAny.update(dt);
++    // Only the last frame is drawn: a software rasteriser takes about a second
++    // per frame of this city, and the screenshots only need the moment.
++    if (render && i === frames - 1) engineAny.renderFrame(dt);
++  }
++  return frames;
++};
++
++const poll = () => {
++  const progress = engine.buildProgress();
++  (window as unknown as { __phase: string }).__phase = progress.phase;
++  stats.textContent = `${progress.phase} ${progress.done ?? 0}/${progress.total ?? 0}`;
++  if (progress.phase === 'ready') {
++    (window as unknown as { __ready: boolean }).__ready = true;
++    stats.textContent = 'ready';
++    return;
++  }
++  if (progress.phase === 'failed') {
++    stats.textContent = 'failed';
++    return;
++  }
++  window.setTimeout(poll, 120);
++};
++window.setTimeout(poll, 120);
+diff --git a/src/game/characters.ts b/src/game/characters.ts
+index 129339c..0aa35b6 100644
+--- a/src/game/characters.ts
++++ b/src/game/characters.ts
+@@ -48,7 +48,20 @@ export type CharacterPose =
+   | 'hit'
+   | 'interaction'
+   | 'punch'
+-  | 'shoot';
++  | 'shoot'
++  /**
++   * A body through a jump's arc, tucked. No clip ships a jump - the rigs carry
++   * `fall`, which is a body going down backwards - so this pose is posed on the
++   * bones instead (see applyProcedural). It was Kareem's "كيمو لما ببنط بيتقلب
++   * على ضهرو": a jump used to play the fall clip on the way down.
++   */
++  | 'jump'
++  /**
++   * The melee swing: one arm sweeping across the body over a third of a second.
++   * The rig's `punch` clip is a straight jab and leaves a bat hanging at the
++   * hip, so the swing is posed here too.
++   */
++  | 'swing';
+ 
+ /**
+  * Ground speed each locomotion cycle covers, measured off the clips themselves as
+@@ -469,6 +482,87 @@ export function createCharacterInstance(
+   if (walkClip) strideSpeeds.walk = measureClipSpeed(body, walkClip);
+   if (runClip) strideSpeeds.run = measureClipSpeed(body, runClip);
+ 
++  // ---- Procedural poses: the jump and the melee swing
++  //
++  // Neither ships a clip. `fall` is a body going down backwards, which is why a
++  // jump read as landing on his back, and `punch` is a straight jab that leaves
++  // a bat at the hip. Both are posed here on top of whatever clip is running:
++  // the mixer writes the clip pose, then these offsets are added to it, so a
++  // walk, a run or an idle keeps breathing underneath.
++  const jumpBones = {
++    thighL: boneNamed(root, 'thigh_l', 'Thigh.L', 'ThighL', 'UpperLeg.L'),
++    thighR: boneNamed(root, 'thigh_r', 'Thigh.R', 'ThighR', 'UpperLeg.R'),
++    calfL: boneNamed(root, 'calf_l', 'Calf.L', 'CalfL', 'LowerLeg.L'),
++    calfR: boneNamed(root, 'calf_r', 'Calf.R', 'CalfR', 'LowerLeg.R'),
++    upperArmL: boneNamed(root, 'upperarm_l', 'UpperArm.L', 'Arm.L', 'LeftArm'),
++    upperArmR: boneNamed(root, 'upperarm_r', 'UpperArm.R', 'Arm.R', 'RightArm'),
++    lowerArmR: boneNamed(root, 'lowerarm_r', 'LowerArm.R', 'Forearm.R', 'RightForearm'),
++    spine: boneNamed(root, 'spine_02', 'Spine2', 'Spine_02', 'Spine'),
++  };
++
++  /** How long the swing takes, and how far into it the arm is fully across. */
++  const SWING_SECONDS = 0.34;
++  let jumping = false;
++  let jumpBlend = 0;
++  /** Seconds into a swing, or -1 when no swing is playing. */
++  let swingTime = -1;
++
++  const addRotation = (bone: THREE.Object3D | null, x: number, y: number, z: number) => {
++    if (!bone) return;
++    bone.rotation.x += x;
++    bone.rotation.y += y;
++    bone.rotation.z += z;
++  };
++
++  /**
++   * The jump's shape: knees drawn up and out, arms carried slightly back, a
++   * small forward lean. Applied as an offset, so it rides over the walk cycle
++   * and the body still moves while it is in the air.
++   */
++  const poseJump = (blend: number) => {
++    addRotation(jumpBones.thighL, -0.95 * blend, 0, 0.1 * blend);
++    addRotation(jumpBones.thighR, -0.62 * blend, 0, -0.08 * blend);
++    addRotation(jumpBones.calfL, 1.35 * blend, 0, 0);
++    addRotation(jumpBones.calfR, 0.95 * blend, 0, 0);
++    addRotation(jumpBones.upperArmL, -0.55 * blend, 0, -0.22 * blend);
++    addRotation(jumpBones.upperArmR, -0.4 * blend, 0, 0.22 * blend);
++    addRotation(jumpBones.spine, 0.14 * blend, 0, 0);
++  };
++
++  /**
++   * The swing's shape over its third of a second: the right arm lifts behind
++   * the shoulder and then sweeps down and across the body, which is what a bat
++   * or a stick does when it hits something.
++   */
++  const poseSwing = (t: number) => {
++    const phase = THREE.MathUtils.clamp(t / SWING_SECONDS, 0, 1);
++    // Wind up quickly, swing through, then settle: sin(pi * phase) peaks at the
++    // middle, so the arm is fully across exactly when the hit lands.
++    const arc = Math.sin(Math.PI * Math.min(1, phase * 1.15));
++    const windUp = Math.max(0, 1 - phase * 3.2);
++    addRotation(jumpBones.upperArmR, -2.35 * arc + 0.55 * windUp, 0, -0.35 * arc);
++    addRotation(jumpBones.lowerArmR, -0.5 * arc, 0, 0);
++    addRotation(jumpBones.upperArmL, -0.25 * arc, 0, 0.1 * arc);
++    addRotation(jumpBones.spine, 0.06 * arc, -0.42 * arc, 0);
++  };
++
++  const applyProcedural = (dt: number) => {
++    jumpBlend = THREE.MathUtils.damp(jumpBlend, jumping ? 1 : 0, 16, dt);
++    if (jumpBlend > 0.002) poseJump(jumpBlend);
++    else jumpBlend = 0;
++    if (swingTime >= 0) {
++      swingTime += dt;
++      if (swingTime > SWING_SECONDS) swingTime = -1;
++      else poseSwing(swingTime);
++    }
++  };
++
++  /** Every animation step goes through here, so the procedural layer always runs. */
++  const advance = (dt: number) => {
++    mixer.update(dt);
++    applyProcedural(dt);
++  };
++
+   let current: CharacterPose = 'idle';
+   // punch, shoot, hit and interaction play once and hand control back. death plays
+   // once and clamps on its settled frame, because looping it reads as dying over and
+@@ -501,6 +595,15 @@ export function createCharacterInstance(
+   actions.idle?.play();
+ 
+   const setPose = (pose: CharacterPose) => {
++    // The two procedural poses have no clip to look up.
++    if (pose === 'jump') {
++      jumping = true;
++      return;
++    }
++    if (pose === 'swing') {
++      swingTime = 0;
++      return;
++    }
+     const action = actions[pose];
+     if (!action) return;
+     if (ONE_SHOT.includes(pose) || CLAMPED_HOLD.includes(pose)) {
+@@ -532,6 +635,14 @@ export function createCharacterInstance(
+   };
+ 
+   const clearPose = (pose?: CharacterPose) => {
++    if (pose === 'jump') {
++      jumping = false;
++      return;
++    }
++    if (pose === 'swing') {
++      swingTime = -1;
++      return;
++    }
+     if (pose && hold !== pose) return;
+     hold = null;
+     // Only a blanket clear cancels a swing that is still playing.
+@@ -543,7 +654,7 @@ export function createCharacterInstance(
+     if (oneShot) {
+       const action = actions[oneShot];
+       play(oneShot);
+-      mixer.update(dt);
++      advance(dt);
+       // LoopOnce + clampWhenFinished parks the action on its last frame, so the
+       // finished pose shows for exactly one update and is then handed back.
+       if (action && action.time >= action.getClip().duration - 0.001) oneShot = null;
+@@ -551,7 +662,7 @@ export function createCharacterInstance(
+     }
+     if (hold) {
+       play(hold);
+-      mixer.update(dt);
++      advance(dt);
+       const held = actions[hold];
+       if (hold === 'aim' && held) {
+         const freezeAt = held.getClip().duration * AIM_HOLD_FRACTION;
+@@ -574,7 +685,7 @@ export function createCharacterInstance(
+     }
+     if (seated) {
+       play('seated');
+-      mixer.update(dt);
++      advance(dt);
+       return;
+     }
+     const pose: CharacterPose = canRun && speed > RUN_ABOVE ? 'run' : speed > 0.35 ? 'walk' : 'idle';
+@@ -589,7 +700,7 @@ export function createCharacterInstance(
+       const measured = strideSpeeds[pose] ?? (pose === 'run' ? RUN_CLIP_SPEED : WALK_CLIP_SPEED);
+       action.timeScale = THREE.MathUtils.clamp(speed / Math.max(0.05, measured), 0.65, STRIDE_TIME_SCALE_MAX);
+     }
+-    mixer.update(dt);
++    advance(dt);
+   };
+ 
+   const primitiveMeshes: THREE.Mesh[] = [];
+diff --git a/src/game/dev/balanceCheck.ts b/src/game/dev/balanceCheck.ts
+new file mode 100644
+index 0000000..adc104e
+--- /dev/null
++++ b/src/game/dev/balanceCheck.ts
+@@ -0,0 +1,157 @@
++// Checks the weapon table and the police-heat policy against the report that
++// started the change: the pistol out-gunned the SMG and the rifle, and the game
++// reached five stars in a second.
++//
++// Run with: npm run balance:check
++import { GUN_SPECS, MELEE, dps } from '../weaponSpecs';
++import {
++  COOL_PER_SECOND,
++  HEAT,
++  HEAT_SOURCE_COOLDOWN,
++  QUIET_BEFORE_COOLING,
++  STAR_HEAT,
++  starsForHeat,
++} from '../wanted';
++
++let failures = 0;
++const check = (label: string, ok: boolean, detail: string) => {
++  if (!ok) failures += 1;
++  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail ? '  -  ' + detail : ''}`);
++};
++
++// ---------------------------------------------------------------- weapons
++console.log('Weapon table');
++console.log('weapon    dmg/shot  pellets  shots/s   dps   reach  spread');
++for (const [id, s] of Object.entries(GUN_SPECS)) {
++  console.log(
++    `${id.padEnd(9)} ${String(s.dmg).padStart(6)} ${String(s.pellets).padStart(9)} ` +
++      `${(1 / s.cd).toFixed(2).padStart(8)} ${dps(s).toFixed(0).padStart(6)} ${String(s.range).padStart(6)} m ` +
++      `${s.spread.toFixed(3).padStart(6)} rad`,
++  );
++}
++console.log(
++  `melee     ${String(MELEE.dmg).padStart(6)}         - ${(1 / MELEE.cd).toFixed(2).padStart(8)} ` +
++    `${(MELEE.dmg / MELEE.cd).toFixed(0).padStart(6)} ${String(MELEE.reach).padStart(6)} m   cone ${MELEE.arc.toFixed(2)} rad`,
++);
++
++check(
++  'pistol is the weakest weapon by damage per second',
++  dps(GUN_SPECS.pistol) < dps(GUN_SPECS.smg) && dps(GUN_SPECS.pistol) < dps(GUN_SPECS.rifle),
++  `pistol ${dps(GUN_SPECS.pistol).toFixed(0)} vs smg ${dps(GUN_SPECS.smg).toFixed(0)}, rifle ${dps(GUN_SPECS.rifle).toFixed(0)}`,
++);
++check(
++  'pistol is the slowest of the three',
++  GUN_SPECS.pistol.cd > GUN_SPECS.rifle.cd && GUN_SPECS.pistol.cd > GUN_SPECS.smg.cd,
++  `${GUN_SPECS.pistol.cd}s between shots`,
++);
++check(
++  'rifle hits hardest per bullet',
++  GUN_SPECS.rifle.dmg > GUN_SPECS.smg.dmg && GUN_SPECS.rifle.dmg > GUN_SPECS.pistol.dmg,
++  `rifle ${GUN_SPECS.rifle.dmg}, pistol ${GUN_SPECS.pistol.dmg}, smg ${GUN_SPECS.smg.dmg}`,
++);
++check(
++  'machine gun is the fastest firing gun',
++  GUN_SPECS.smg.cd < GUN_SPECS.rifle.cd && GUN_SPECS.smg.cd < GUN_SPECS.pistol.cd,
++  `${(1 / GUN_SPECS.smg.cd).toFixed(1)} rounds/s`,
++);
++check(
++  'rifle out-ranges the pistol',
++  GUN_SPECS.rifle.range > GUN_SPECS.pistol.range,
++  `rifle ${GUN_SPECS.rifle.range} m vs pistol ${GUN_SPECS.pistol.range} m`,
++);
++check(
++  'the machine gun is shorter ranged than the rifle',
++  GUN_SPECS.smg.range < GUN_SPECS.rifle.range,
++  `smg ${GUN_SPECS.smg.range} m vs rifle ${GUN_SPECS.rifle.range} m`,
++);
++
++// ------------------------------------------------------------------ heat
++/** A small model of the engine's heat rules: gates, then cooling. */
++class HeatModel {
++  heat = 0;
++  stars = 0;
++  idle = 0;
++  private gates: Record<string, number> = {};
++  add(delta: number, source?: string) {
++    if (source) {
++      const gate = HEAT_SOURCE_COOLDOWN[source] ?? 0;
++      if (gate > 0) {
++        if ((this.gates[source] ?? 0) > 0) return;
++        this.gates[source] = gate;
++      }
++    }
++    this.heat = Math.min(1000, this.heat + delta);
++    this.idle = 0;
++    this.stars = Math.max(this.stars, starsForHeat(this.heat));
++  }
++  tick(dt: number) {
++    for (const key of Object.keys(this.gates)) {
++      if (this.gates[key] > 0) this.gates[key] = Math.max(0, this.gates[key] - dt);
++    }
++    this.idle += dt;
++    if (this.idle > QUIET_BEFORE_COOLING && this.heat > 0) {
++      this.heat = Math.max(0, this.heat - COOL_PER_SECOND * dt);
++      this.stars = starsForHeat(this.heat);
++    }
++  }
++}
++
++console.log('\nHeat policy');
++console.log('stars at heat:', STAR_HEAT.map((h, i) => `${i}=${h}`).join('  '));
++
++// One second of SMG fire into a police car: 12 bullets at the old 75 each.
++const burst = new HeatModel();
++for (let i = 0; i < 12; i++) {
++  burst.add(HEAT.bulletOnPoliceVehicle, 'bulletOnPoliceVehicle');
++  for (let f = 0; f < 5; f++) burst.tick(1 / 60);
++}
++check(
++  'a second of machine-gun fire at a police car is not five stars',
++  burst.stars <= 2,
++  `12 bullets in 1 s -> ${burst.stars} stars (${burst.heat.toFixed(0)} heat)`,
++);
++
++// One dead officer.
++const oneKill = new HeatModel();
++oneKill.add(HEAT.killPolice);
++check('one dead officer is not a lockdown', oneKill.stars <= 1, `${oneKill.stars} stars`);
++
++// Relentless: a kill every 1.5 s. How long to five stars?
++const chase = new HeatModel();
++let t = 0;
++let kills = 0;
++while (chase.stars < 5 && t < 600) {
++  chase.add(HEAT.killPolice);
++  kills += 1;
++  for (let f = 0; f < 90; f++) {
++    chase.tick(1 / 60);
++    t += 1 / 60;
++  }
++}
++check(
++  'a sustained chase reaches five stars',
++  chase.stars === 5 && t > 15,
++  `${kills} kills over ${t.toFixed(0)} s`,
++);
++
++// Sustained fire into police cars.
++const spray = new HeatModel();
++t = 0;
++while (spray.stars < 5 && t < 600) {
++  spray.add(HEAT.bulletOnPoliceVehicle, 'bulletOnPoliceVehicle');
++  for (let f = 0; f < 5; f++) {
++    spray.tick(1 / 60);
++    t += 1 / 60;
++  }
++}
++check('continuous fire into cruisers eventually locks the city down', spray.stars === 5, `${t.toFixed(0)} s of fire`);
++
++// Cooling: five stars, then nothing for a minute.
++const cool = new HeatModel();
++cool.heat = 900;
++cool.stars = 5;
++for (let f = 0; f < 90 * 60; f++) cool.tick(1 / 60);
++check('heat cools back to nothing when the street goes quiet', cool.stars === 0 && cool.heat === 0, `${cool.stars} stars after 90 s`);
++
++console.log(failures === 0 ? '\nall checks passed' : `\n${failures} check(s) failed`);
++if (failures > 0) process.exit(1);
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index c5690c4..b8fc6e2 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -102,6 +102,15 @@ const CAFE_PARTS = {
+   railEast: { dx: 10.2, dz: 1.8, w: 0.18, d: 15.4 },
+   railBack: { dx: 2.35, dz: -5.9, w: 15.7, d: 0.18 },
+ } as const;
++import { GUN_SPECS, MELEE } from './weaponSpecs';
++import {
++  COOL_PER_SECOND,
++  HEAT,
++  HEAT_SOURCE_COOLDOWN,
++  QUIET_BEFORE_COOLING,
++  heatFloorForStars,
++  starsForHeat,
++} from './wanted';
+ import { StealthRun, createConeMesh, type StealthGuard } from './stealth';
+ import { MISSION_09, guardVision } from '../data/mission09NameInFile';
+ import { CORNICHE_SPAWNS } from './cornicheSpawns';
+@@ -620,6 +629,10 @@ export class KtaGameEngine {
+   private currentLevel = 1;
+   private wantedStars = 0;
+   private crimeHeat = 0;
++  /** Seconds since the last crime; heat only comes off while this is long. */
++  private heatIdle = 0;
++  /** Per-kind gates, so a burst of bullets is not a burst of heat. */
++  private heatCooldowns: Record<string, number> = {};
+   private wantedHideTimer = 0;
+   private isWasted = false;
+   private actionCooldown = 0;
+@@ -4411,7 +4424,7 @@ export class KtaGameEngine {
+ 
+     if (best.isTraffic) {
+       best.isTraffic = false;
+-      this.addCrimeHeat(55);
++      this.addCrimeHeat(HEAT.stealCar);
+       this.speak(
+         this.language === 'ar' ? 'سواق الغلابة' : 'Angry Driver',
+         this.language === 'ar' ? 'يا عم انت بتسحب عربيتي كده عادي؟!' : 'Hey! You just took my ride!',
+@@ -4539,7 +4552,7 @@ export class KtaGameEngine {
+           false,
+           false,
+         );
+-        this.addCrimeHeat(75);
++        this.addCrimeHeat(HEAT.tankShell);
+         return;
+       }
+ 
+@@ -4580,7 +4593,7 @@ export class KtaGameEngine {
+           false,
+           false,
+         );
+-        this.addCrimeHeat(32);
++        this.addCrimeHeat(HEAT.heliGun, 'heliGun');
+         return;
+       }
+ 
+@@ -4607,21 +4620,47 @@ export class KtaGameEngine {
+     }
+ 
+     if (this.activeWeapon === 'melee') {
+-      this.actionCooldown = 0.34;
++      // A swing, not a shot. It used to be a radius with no direction and 38
++      // damage - enough to take three swings at a civilian who had already
++      // walked away, which is why it read as "مبتضربش حد". Now it is a cone in
++      // front of him, it hits everything inside it at once, it staggers what it
++      // hits, and a swing drops a civilian where he stands.
++      this.actionCooldown = MELEE.cd;
+       playWeaponFire(this.playerRig.weaponMeshes.melee);
+-      const reach = 2.75 * Math.max(1, this.currentPlayerScale * 0.78);
++      this.heroCharacter?.setPose('swing');
++      const reach = MELEE.reach * Math.max(1, this.currentPlayerScale * 0.78);
++      const facingX = Math.sin(this.playerYaw);
++      const facingZ = Math.cos(this.playerYaw);
++      const arcCos = Math.cos(MELEE.arc / 2);
++      let landed = false;
+       for (const ped of this.peds) {
+-        if (ped.dead) continue;
+-        const d = Math.hypot(ped.x - this.playerX, ped.z - this.playerZ);
+-        if (d < reach) {
+-          this.damagePed(
+-            ped,
+-            Math.round(38 * dmgMul),
+-            Math.sin(this.playerYaw) * (this.activeCheats.has('superpunch') ? 5.0 : 1.0),
+-            Math.cos(this.playerYaw) * (this.activeCheats.has('superpunch') ? 5.0 : 1.0),
+-          );
+-        }
++        if (ped.dead || ped.isPartner || ped.isBuddy) continue;
++        const dx = ped.x - this.playerX;
++        const dz = ped.z - this.playerZ;
++        const d = Math.hypot(dx, dz);
++        if (d > reach) continue;
++        // Behind him is not in the swing. A body standing on top of him has no
++        // usable direction, so that one always counts.
++        if (d > 0.4 && (dx * facingX + dz * facingZ) / d < arcCos) continue;
++        const push = this.activeCheats.has('superpunch') ? 5.0 : 1.15;
++        this.damagePed(ped, Math.round(MELEE.dmg * dmgMul), (dx / (d || 1)) * push, (dz / (d || 1)) * push);
++        // He has to be able to see that the swing connected.
++        this.pedInstances.get(ped)?.setPose('hit');
++        landed = true;
++      }
++      // A car takes a dent from a swing; it does not shrug it off entirely.
++      for (const v of this.vehicles) {
++        if (v === this.drivenVehicle || v.exploded) continue;
++        const dx = v.x - this.playerX;
++        const dz = v.z - this.playerZ;
++        const d = Math.hypot(dx, dz);
++        if (d > MELEE.vehicleReach) continue;
++        if (d > 0.4 && (dx * facingX + dz * facingZ) / d < arcCos) continue;
++        this.damageVehicle(v, MELEE.vehicleDmg);
++        this.spawnBurst(v.x, v.y + 1, v.z, 0xfbbf24, 4, 6);
++        landed = true;
+       }
++      if (landed) soundEngine.playAction('crash');
+       if (this.activeCheats.has('superpunch')) {
+         for (const v of this.vehicles) {
+           if (v === this.drivenVehicle || v.exploded) continue;
+@@ -4650,18 +4689,7 @@ export class KtaGameEngine {
+       }
+     }
+ 
+-    const specs: Record<
+-      Exclude<WeaponId, 'melee'>,
+-      { cd: number; speed: number; dmg: number; pellets: number; spread: number; color: number; explosive: boolean }
+-    > = {
+-      pistol: { cd: 0.26, speed: 56, dmg: 26, pellets: 1, spread: 0.02, color: 0xfef08a, explosive: false },
+-      smg: { cd: 0.1, speed: 58, dmg: 16, pellets: 1, spread: 0.06, color: 0xfbbf24, explosive: false },
+-      shotgun: { cd: 0.62, speed: 50, dmg: 22, pellets: 5, spread: 0.2, color: 0xf97316, explosive: false },
+-      rifle: { cd: 0.13, speed: 68, dmg: 24, pellets: 1, spread: 0.025, color: 0x38bdf8, explosive: false },
+-      rpg: { cd: 1.05, speed: 36, dmg: 120, pellets: 1, spread: 0, color: 0xef4444, explosive: true },
+-    };
+-
+-    const s = specs[this.activeWeapon];
++    const s = GUN_SPECS[this.activeWeapon];
+     this.actionCooldown = s.cd;
+     playWeaponFire(this.playerRig.weaponMeshes[this.activeWeapon]);
+     this.muzzleFlashTimer = 0.06;
+@@ -4706,7 +4734,10 @@ export class KtaGameEngine {
+         vy,
+         Math.cos(yaw) * horizSpeed,
+         yaw,
+-        s.explosive ? 2.4 : 1.85,
++        // Flight time is the weapon's reach, in seconds: a pistol bullet dies
++        // at 55 m and a rifle bullet carries to 95 m. Every gun used to get the
++        // same 1.85 s, which put a pistol round 100 m down the street.
++        s.range / s.speed,
+         Math.round(s.dmg * dmgMul),
+         s.color,
+         s.explosive || this.activeCheats.has('explosiveammo'),
+@@ -4716,7 +4747,7 @@ export class KtaGameEngine {
+     }
+ 
+     if (this.activeWeapon === 'rpg' || this.activeCheats.has('explosiveammo')) {
+-      this.addCrimeHeat(65);
++      this.addCrimeHeat(HEAT.rpgShot);
+     }
+   }
+ 
+@@ -4750,9 +4781,9 @@ export class KtaGameEngine {
+       this.stats.takedowns += 1;
+       this.addRespect(ped.isHostile || ped.isPolice ? 55 : 15);
+       if (ped.isPolice) {
+-        this.addCrimeHeat(130);
++        this.addCrimeHeat(HEAT.killPolice);
+       } else if (!ped.isHostile) {
+-        this.addCrimeHeat(75);
++        this.addCrimeHeat(HEAT.killCivilian);
+       }
+ 
+       const dropMesh = createPickupMesh('cash');
+@@ -4790,11 +4821,11 @@ export class KtaGameEngine {
+       ped.x += dirX * 0.45;
+       ped.z += dirZ * 0.45;
+       if (ped.isPolice) {
+-        this.addCrimeHeat(55);
++        this.addCrimeHeat(HEAT.hitPolice, 'hitPolice');
+       } else if (!ped.isHostile) {
+         ped.fleeTimer = 5.0;
+         ped.yaw = Math.atan2(ped.x - this.playerX, ped.z - this.playerZ);
+-        this.addCrimeHeat(35);
++        this.addCrimeHeat(HEAT.hitCivilian, 'hitCivilian');
+       }
+     }
+   }
+@@ -4819,9 +4850,9 @@ export class KtaGameEngine {
+         v.trafficRider = undefined;
+       }
+       if (v.isPolice) {
+-        this.addCrimeHeat(v.isTank ? 220 : 120);
++        this.addCrimeHeat(v.isTank ? HEAT.destroyTank : HEAT.destroyPoliceVehicle);
+       } else {
+-        this.addCrimeHeat(70);
++        this.addCrimeHeat(HEAT.destroyCivilianVehicle);
+       }
+       this.triggerExplosion(v.x, v.z, v.y + 1.0);
+       if (this.drivenVehicle === v) {
+@@ -4889,18 +4920,29 @@ export class KtaGameEngine {
+     }
+   }
+ 
+-  private addCrimeHeat(heatDelta: number) {
++  /**
++   * Add police heat for a crime.
++   *
++   * `source` names a kind of crime that can repeat faster than it should count:
++   * a burst of bullets into one car used to add 75 heat per bullet, so nine
++   * bullets - under a second of SMG fire - were a five-star lockdown. A source
++   * with an entry in HEAT_SOURCE_COOLDOWN cannot add heat again until its gate
++   * has run out.
++   */
++  private addCrimeHeat(heatDelta: number, source?: string) {
+     if (heatDelta <= 0) return;
++    if (source) {
++      const gate = HEAT_SOURCE_COOLDOWN[source] ?? 0;
++      if (gate > 0) {
++        if ((this.heatCooldowns[source] ?? 0) > 0) return;
++        this.heatCooldowns[source] = gate;
++      }
++    }
+     this.crimeHeat = Math.min(1000, this.crimeHeat + heatDelta);
++    this.heatIdle = 0;
+     this.wantedHideTimer = 0;
+ 
+-    let targetStars = 0;
+-    if (this.crimeHeat >= 650) targetStars = 5;
+-    else if (this.crimeHeat >= 420) targetStars = 4;
+-    else if (this.crimeHeat >= 240) targetStars = 3;
+-    else if (this.crimeHeat >= 100) targetStars = 2;
+-    else if (this.crimeHeat >= 1) targetStars = 1;
+-
++    const targetStars = starsForHeat(this.crimeHeat);
+     if (targetStars > this.wantedStars) {
+       this.addWanted(targetStars - this.wantedStars);
+     }
+@@ -4910,8 +4952,7 @@ export class KtaGameEngine {
+     if (delta <= 0) return;
+     const prev = this.wantedStars;
+     const next = Math.min(5, this.wantedStars + delta);
+-    const minHeat = [0, 40, 120, 260, 440, 680][next] ?? 0;
+-    this.crimeHeat = Math.max(this.crimeHeat, minHeat);
++    this.crimeHeat = Math.max(this.crimeHeat, heatFloorForStars(next));
+     if (next > prev) {
+       this.wantedStars = next;
+       this.wantedHideTimer = 0;
+@@ -5044,7 +5085,7 @@ export class KtaGameEngine {
+       h.rig.bodyMat.color.setHex(0x18181b);
+       this.cash += 500;
+       this.addRespect(120);
+-      this.addCrimeHeat(180);
++      this.addCrimeHeat(HEAT.chopperDown);
+       soundEngine.playExplosion();
+       this.spawnBurst(h.x, h.y + 1.4, h.z, 0xf97316, 18, 15, 6);
+       this.showBanner(
+@@ -5053,7 +5094,7 @@ export class KtaGameEngine {
+         3.2,
+       );
+     } else {
+-      this.addCrimeHeat(45);
++      this.addCrimeHeat(HEAT.hitChopper, 'hitChopper');
+     }
+   }
+ 
+@@ -7138,6 +7179,14 @@ export class KtaGameEngine {
+ 
+   public respawnPlayer() {
+     this.isWasted = false;
++    // The death clip clamps on its last frame and holds it. Nothing cleared it
++    // on respawn, so he came back lying on the ground and only stood up when a
++    // jump cleared the pose: "بيرجع نايم على الأرض ... مش بيتحرك الا لما اخليه
++    // ينط". Every held pose goes, so the first frame back is a standing body.
++    this.heroCharacter?.clearPose();
++    this.heroCharacter?.setSeated(false);
++    this.heatIdle = 0;
++    this.heatCooldowns = {};
+     this.health = this.maxHealth;
+     this.armor = 50;
+     this.wantedStars = 0;
+@@ -7340,7 +7389,7 @@ export class KtaGameEngine {
+                 driven.speed *= 0.88;
+                 this.triggerCameraShake(0.24, 0.16);
+                 this.damageVehicle(other, 145);
+-                this.addCrimeHeat(other.isPolice ? 90 : 45);
++                this.addCrimeHeat(other.isPolice ? HEAT.ramPolice : HEAT.ramCivilian, 'ram');
+               } else {
+                 a.speed *= 0.45 * (1 - pushA * 0.35);
+                 b.speed *= 0.45 * (1 - pushB * 0.35);
+@@ -7364,7 +7413,7 @@ export class KtaGameEngine {
+                     1.8,
+                   );
+                 }
+-                if (a.isPolice || b.isPolice) this.addCrimeHeat(65);
++                if (a.isPolice || b.isPolice) this.addCrimeHeat(HEAT.ramPolice, 'ram');
+               }
+             } else {
+               a.speed *= 0.45 * (1 - pushA * 0.35);
+@@ -8231,10 +8280,21 @@ export class KtaGameEngine {
+       this.playerVy = 0;
+     }
+ 
+-    // Falling has a clip of its own; it holds while the player is off the ground
+-    // and coming down, and hands back to the locomotion pose on landing.
+-    if (this.playerY > groundY + 0.25 && this.playerVy < -1.0) this.heroCharacter?.setPose('fall');
+-    else this.heroCharacter?.clearPose('fall');
++    // A jump is a jump. It used to play `fall` on the way down - a body going
++    // over onto its back - which is Kareem's "كيمو لما ببنط بيتقلب على ضهرو".
++    // The tucked jump pose covers the arc; `fall` is kept for a long drop, where
++    // the body really is falling and not coming back up.
++    const airborne = this.playerY > groundY + 0.25;
++    if (airborne && this.playerVy < -16) {
++      this.heroCharacter?.clearPose('jump');
++      this.heroCharacter?.setPose('fall');
++    } else if (airborne) {
++      this.heroCharacter?.clearPose('fall');
++      this.heroCharacter?.setPose('jump');
++    } else {
++      this.heroCharacter?.clearPose('fall');
++      this.heroCharacter?.clearPose('jump');
++    }
+ 
+     // Water channel safety rescue (keeps player safely on bridges or beach!)
+     if (this.isInWaterChannel(this.playerX, this.playerZ, this.playerY)) {
+@@ -9363,7 +9423,7 @@ export class KtaGameEngine {
+               hit = true;
+               this.spawnBurst(p.x, p.y, p.z, 0xfbbf24, 4, 7);
+               this.damageVehicle(v, p.damage);
+-              if (v.isPolice) this.addCrimeHeat(75);
++              if (v.isPolice) this.addCrimeHeat(HEAT.bulletOnPoliceVehicle, 'bulletOnPoliceVehicle');
+               break;
+             }
+           }
+@@ -9640,6 +9700,23 @@ export class KtaGameEngine {
+ 
+   private updateWantedSystem(dt: number) {
+     soundEngine.setPoliceSiren(this.wantedStars > 0 && !this.isWasted);
++
++    // Repeat gates run down, and heat cools once the street has been quiet for a
++    // few seconds. Without this a single burst stayed at five stars forever:
++    // nothing in the old system ever took heat away.
++    for (const key of Object.keys(this.heatCooldowns)) {
++      if (this.heatCooldowns[key] > 0) this.heatCooldowns[key] = Math.max(0, this.heatCooldowns[key] - dt);
++    }
++    this.heatIdle += dt;
++    if (this.heatIdle > QUIET_BEFORE_COOLING && this.crimeHeat > 0) {
++      this.crimeHeat = Math.max(0, this.crimeHeat - COOL_PER_SECOND * dt);
++      const cooledTo = starsForHeat(this.crimeHeat);
++      if (cooledTo < this.wantedStars) {
++        this.wantedStars = cooledTo;
++        this.emitHud();
++      }
++    }
++
+     if (this.wantedStars <= 0) {
+       this.wantedHideTimer = 0;
+       return;
+diff --git a/src/game/wanted.ts b/src/game/wanted.ts
+new file mode 100644
+index 0000000..45cad4e
+--- /dev/null
++++ b/src/game/wanted.ts
+@@ -0,0 +1,89 @@
++/**
++ * How much police heat a crime is worth, and how fast it cools.
++ *
++ * Kareem's report: "اللعبة بتوصل خمس نجوم في ثانية". The old table was the
++ * reason. A single bullet into a police car added 75 heat, the five-star line
++ * was 650, and nothing ever took heat away - so nine SMG bullets (under a
++ * second of fire) reached a full five-star lockdown, and so did five dead cops.
++ *
++ * Three things changed:
++ *
++ * 1. Every event is worth less, and the ones that repeat per frame or per
++ *    bullet are worth a fraction of what they were.
++ * 2. A repeated kind of crime is gated (see HEAT_SOURCE_COOLDOWN): a burst of
++ *    bullets into the same car cannot add heat on every single bullet.
++ * 3. Heat cools when the player stops committing crimes (COOL_PER_SECOND after
++ *    QUIET_BEFORE_COOLING seconds), so a full lockdown needs a run of mayhem
++ *    rather than one button press.
++ *
++ * With these numbers a five-star chase is roughly ten dead officers, or about
++ * forty-five seconds of continuous fire into police cars, or a couple of dozen
++ * civilians - and it falls apart again if he stops.
++ */
++export const HEAT = {
++  /** Taking a civilian's car out of traffic. */
++  stealCar: 40,
++  /** A tank shell. */
++  tankShell: 30,
++  /** A helicopter's gun run. */
++  heliGun: 8,
++  /** Firing the RPG itself (the blast adds its own damage heat). */
++  rpgShot: 30,
++  /** Killing an officer. */
++  killPolice: 70,
++  /** Killing a civilian. */
++  killCivilian: 45,
++  /** Wounding an officer without dropping him. */
++  hitPolice: 12,
++  /** Shoving a civilian. */
++  hitCivilian: 8,
++  /** Wrecking a police cruiser. */
++  destroyPoliceVehicle: 90,
++  /** Wrecking an army tank. */
++  destroyTank: 150,
++  /** Wrecking a civilian car. */
++  destroyCivilianVehicle: 45,
++  /** Shooting down a police helicopter. */
++  chopperDown: 150,
++  /** A bullet into a helicopter. */
++  hitChopper: 10,
++  /** A bullet into a police car (gated, see HEAT_SOURCE_COOLDOWN). */
++  bulletOnPoliceVehicle: 6,
++  /** Ramming a police car. */
++  ramPolice: 25,
++  /** Ramming a civilian car. */
++  ramCivilian: 18,
++} as const;
++
++/** Heat at which each star count starts. Index is the star count. */
++export const STAR_HEAT = [0, 40, 120, 260, 440, 700] as const;
++
++export function starsForHeat(heat: number): number {
++  let stars = 0;
++  for (let i = 1; i < STAR_HEAT.length; i++) if (heat >= STAR_HEAT[i]) stars = i;
++  return stars;
++}
++
++/** The least heat that can be standing behind a given star count. */
++export function heatFloorForStars(stars: number): number {
++  return STAR_HEAT[Math.max(0, Math.min(5, stars))];
++}
++
++/**
++ * Seconds before the same kind of crime can add heat again. A source with no
++ * entry here is uncapped: a kill is a kill, there is no way to farm it faster
++ * than the officers arrive.
++ */
++export const HEAT_SOURCE_COOLDOWN: Record<string, number> = {
++  bulletOnPoliceVehicle: 0.4,
++  hitChopper: 0.35,
++  heliGun: 0.5,
++  ram: 0.6,
++  hitPolice: 0.35,
++  hitCivilian: 0.5,
++};
++
++/** Seconds of quiet before heat starts coming off. */
++export const QUIET_BEFORE_COOLING = 3.5;
++/** Heat lost per second once quiet. */
++export const COOL_PER_SECOND = 12;
+diff --git a/src/game/weaponSpecs.ts b/src/game/weaponSpecs.ts
+new file mode 100644
+index 0000000..b3c096f
+--- /dev/null
++++ b/src/game/weaponSpecs.ts
+@@ -0,0 +1,69 @@
++import type { WeaponId } from '../types/game';
++
++/**
++ * What each weapon is for, in one table.
++ *
++ * Kareem's report was that the pistol out-gunned the machine gun and the rifle,
++ * and the numbers behind it agree: the pistol did 26 a shot and the SMG 16, so
++ * the small weapon hit harder per bullet than the "big" ones and every weapon
++ * reached as far as its projectile had life. The classes are now separated on
++ * three axes at once - damage per shot, rate of fire, and reach:
++ *
++ * - pistol: weakest and slowest, but accurate and the only one that is cheap to
++ *   spam; the starting weapon, not a better rifle.
++ * - smg: fast and suppressive, lowest damage per bullet, short reach and a wide
++ *   cone, so it wins by volume at close range.
++ * - shotgun: one burst up close, useless past about 25 m.
++ * - rifle: hardest hitting single shot and the longest reach, on a slower
++ *   cadence than the SMG.
++ * - rpg: unchanged, an explosive.
++ *
++ * `range` is real: a projectile's flight time is range / speed, so a pistol
++ * bullet dies at 55 m and a rifle bullet carries to 95 m.
++ */
++export interface GunSpec {
++  /** Seconds between shots. */
++  cd: number;
++  /** Damage per projectile. */
++  dmg: number;
++  /** Projectile speed, m/s. */
++  speed: number;
++  /** How far the projectile can travel before it drops, in metres. */
++  range: number;
++  /** Cone half-width, radians. */
++  spread: number;
++  pellets: number;
++  color: number;
++  explosive: boolean;
++}
++
++export const GUN_SPECS: Record<Exclude<WeaponId, 'melee'>, GunSpec> = {
++  pistol: { cd: 0.34, dmg: 24, speed: 70, range: 55, spread: 0.012, pellets: 1, color: 0xfef08a, explosive: false },
++  smg: { cd: 0.085, dmg: 13, speed: 65, range: 45, spread: 0.05, pellets: 1, color: 0xfbbf24, explosive: false },
++  shotgun: { cd: 0.72, dmg: 18, speed: 55, range: 28, spread: 0.2, pellets: 7, color: 0xf97316, explosive: false },
++  rifle: { cd: 0.2, dmg: 46, speed: 85, range: 95, spread: 0.01, pellets: 1, color: 0x38bdf8, explosive: false },
++  rpg: { cd: 1.05, dmg: 120, speed: 36, range: 200, spread: 0, pellets: 1, color: 0xef4444, explosive: true },
++};
++
++/**
++ * The melee weapon. It is a swing, not a shot: no projectile, a short reach and
++ * a cone in front of the player. It has to actually drop someone - a civilian
++ * goes down in one swing, a hostile in two - because "it does not hit anyone"
++ * was the report, and 38 damage against 48-95 hp read as nothing happening.
++ */
++export const MELEE = {
++  cd: 0.42,
++  dmg: 55,
++  /** Metres from the player's centre, before the character's scale factor. */
++  reach: 2.9,
++  /** Full cone width in front of the player, radians (~110 degrees). */
++  arc: Math.PI * 0.61,
++  /** A swing that lands on a car dents it; it does not blow it up. */
++  vehicleDmg: 34,
++  vehicleReach: 3.4,
++};
++
++/** Damage per second, for the balance check and for anyone reading the table. */
++export function dps(spec: GunSpec): number {
++  return (spec.dmg * spec.pellets) / spec.cd;
++}
+-- 
+2.34.1
+
