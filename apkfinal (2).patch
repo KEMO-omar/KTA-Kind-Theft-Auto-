@@ -1,0 +1,62 @@
+diff --git a/public/apk/version.json b/public/apk/version.json
+index 895870d..23ca82a 100644
+--- a/public/apk/version.json
++++ b/public/apk/version.json
+@@ -1,6 +1,6 @@
+ {
+-  "versionCode": 15,
+-  "versionName": "1.1.5",
+-  "url": "https://kemo-omar.github.io/KTA-Kind-Theft-Auto-/apk/kta-1.1.5.apk",
+-  "notes": "كل اللي اتعمل النهاردة: لوحة البداية الجديدة، الشخصيات، لوحات المحلات، و العربية اللي في الشارع. و التطبيق بيحدّث نفسه لوحده."
++  "versionCode": 16,
++  "versionName": "1.1.6",
++  "url": "https://kemo-omar.github.io/KTA-Kind-Theft-Auto-/apk/kta-1.1.6.apk",
++  "notes": "نسخة ١.١.٦: المجسمات و الأصوات و النصوص جوه التطبيق، مفيش أي تنزيل بعد التثبيت، و اللعبة بتبدأ على طول."
+ }
+diff --git a/public/install/index.html b/public/install/index.html
+index 755cab8..3ccfb34 100644
+--- a/public/install/index.html
++++ b/public/install/index.html
+@@ -78,14 +78,14 @@
+     <span class="tag t">ملء الشاشة</span>
+   </div>
+ 
+-  <a class="btn" href="../apk/kta-1.1.5.apk" download>نزّل التطبيق<small>ملف APK — نسخة ١.١.٥ — حوالي ١٠ ميجا</small></a>
++  <a class="btn" href="../apk/kta-1.1.6.apk" download>نزّل التطبيق<small>ملف APK — نسخة ١.١.٦ — حوالي ٤٤ ميجا</small></a>
+ 
+   <div class="card">
+     <h2>إيه الفرق عن المتصفح؟</h2>
+     <ul>
+       <li>مفيش شريط عنوان ولا زراير متصفح — اللعبة على طول ملء الشاشة بالعرض.</li>
+       <li>كود اللعبة و الصور و النصوص جوه التطبيق نفسه، مش بتنزل من النت كل مرة.</li>
+-      <li>بيانات اللعبة (المجسمات و الأصوات) بتتحفظ على التليفون أول مرة، و بعد كده بتفتح من غير نت.</li>
++      <li>كل حاجة جوه التطبيق: المجسمات و الأصوات و النصوص، مفيش أي تنزيل بعد التثبيت.</li>
+       <li>نفس التحكم باللمس بالظبط زي المتصفح.</li>
+       <li>التطبيق بيحدّث نفسه من جوه: التحديث بينزل في الخلفية و انت بتلعب.</li>
+       <li>زرار <b>«خروج»</b> جوه القائمة بيقفل التطبيق بجد، بعد ما بيحفظ تقدمك.</li>
+@@ -93,13 +93,8 @@
+   </div>
+ 
+   <div class="card">
+-    <h2>أول تشغيل بس</h2>
+-    <p class="muted" style="margin:0 0 8px">أول ما تفتح التطبيق هتلاقي شاشة بتقولك إنه هينزّل بيانات اللعبة (حوالي ٧٢ ميجا) مرة واحدة بس.</p>
+-    <ul>
+-      <li><b>نزّل كل حاجة دلوقتي</b> — تسيبه يخلص على الواي فاي، و بعد كده كل حاجة جاهزة.</li>
+-      <li><b>العب على طول</b> — يبدأ اللعب فورًا، و الباقي بيكمّل لوحده و انت بتلعب.</li>
+-    </ul>
+-    <p class="note">بعد أول مرة، التطبيق بيفتح من غير ما ينزّل حاجة تاني.</p>
++    <h2>من غير تنزيل</h2>
++    <p class="muted" style="margin:0">مفيش شاشة تنزيل و لا انتظار: أول ما تفتح التطبيق اللعبة بتبدأ على طول، من غير نت، لأن كل حاجة نزلت مع التثبيت.</p>
+   </div>
+ 
+   <div class="card">
+diff --git a/release/approved-build.json b/release/approved-build.json
+index a218012..a8f663c 100644
+--- a/release/approved-build.json
++++ b/release/approved-build.json
+@@ -1,4 +1,4 @@
+ {
+   "_comment": "The one web build the app is allowed to take. Set buildId to the buildId of a verified build and merge this file; publish_manifest.py writes stable=true only when the build it is publishing has exactly this buildId. Clear it to nothing to approve nothing. A buildId from an older build approves nothing.",
+-  "buildId": "DrvyTeQf"
++  "buildId": "Cd0Hmlgo"
+ }
