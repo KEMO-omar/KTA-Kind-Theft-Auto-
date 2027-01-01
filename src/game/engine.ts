@@ -45,6 +45,38 @@ import { attachVehicleAnimation, preloadVehicleAssets, updateVehicleAnimation, v
  */
 /** Seconds of mission time between the periodic mid-mission saves. */
 const MISSION_AUTOSAVE_SECONDS = 10;
+
+/**
+ * How close an officer has to be to count as having eyes on the player.
+ *
+ * It was 36 m for a cruiser and 42 m for a helicopter, and the pursuit also
+ * teleported cruisers to 58 m around the player whenever they fell behind, so
+ * there was always a unit inside 36 m: five stars could not be escaped at all.
+ * A cruiser or an officer on foot now has to be within 26 m, which is about one
+ * street over. The helicopter keeps the longest sight in the game at 34 m - it
+ * is what makes an escape hard, not what makes it impossible.
+ */
+const COP_SIGHT_RADIUS = 26;
+const HELI_SIGHT_RADIUS = 34;
+
+/**
+ * How long the player has to stay out of every officer's sight to shake the
+ * chase off completely. The meter that used to take 11 s now takes 15 s, so a
+ * clean escape lands in the twenty-to-thirty second window even for a player
+ * who breaks away in a straight line in a fast car.
+ */
+const ESCAPE_SECONDS = 15;
+
+/**
+ * How fast the police helicopter can actually fly, in metres per second.
+ *
+ * It used to be moved by a lerp toward a point 22 m from the player, which is a
+ * speed limit only in name: the aircraft tracked a car doing 30 m/s without
+ * losing a metre, so once a chopper was up nobody could ever be out of sight.
+ * 24 m/s is faster than a cruiser and slower than a sports car, which is the
+ * right shape for "hard to escape, not impossible".
+ */
+const HELI_MAX_SPEED = 24;
 const NEW_CITY_ORIGIN = { x: -260, z: 0 };
 const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
 
@@ -641,6 +673,12 @@ export class KtaGameEngine {
   private heatIdle = 0;
   /** Per-kind gates, so a burst of bullets is not a burst of heat. */
   private heatCooldowns: Record<string, number> = {};
+  /** Whether any officer can see the player, refreshed once per frame. */
+  private pursuitSeen = false;
+  /** Where the pursuit is heading: him while he is in sight, else where he was. */
+  private pursuitX = 0;
+  private pursuitZ = 0;
+  private pursuitKnown = false;
   private wantedHideTimer = 0;
   private isWasted = false;
   private actionCooldown = 0;
@@ -4995,6 +5033,11 @@ export class KtaGameEngine {
     this.wantedHideTimer = 0;
 
     const targetStars = starsForHeat(this.crimeHeat);
+    // A crime in progress means they know where he is: the pursuit picks him up
+    // again from his current position, even if he had slipped away.
+    this.pursuitSeen = true;
+    this.pursuitKnown = false;
+
     if (targetStars > this.wantedStars) {
       this.addWanted(targetStars - this.wantedStars);
     }
@@ -5038,6 +5081,10 @@ export class KtaGameEngine {
 
   private ensurePolicePursuit() {
     if (this.wantedStars <= 0) return;
+    // No reinforcements while he is out of sight: the units already hunting him
+    // keep working the last place he was seen. Without this the pursuit refilled
+    // itself around the player every frame and an escape was impossible.
+    if (!this.pursuitSeen) return;
     const px = this.getPlayerPosX();
     const pz = this.getPlayerPosZ();
     const activeCruisers = this.vehicles.filter((v) => v.isPolice && !v.isTank && !v.isTraffic && !v.exploded);
@@ -5202,16 +5249,26 @@ export class KtaGameEngine {
         continue;
       }
 
+      // The chopper works the last place he was seen like everything else, so a
+      // player who slips away can outrun the search instead of the aircraft.
       h.orbitAngle += dt * 0.55;
-      const targetX = px + Math.cos(h.orbitAngle) * 22;
-      const targetZ = pz + Math.sin(h.orbitAngle) * 22;
+      const targetX = this.pursuitX + Math.cos(h.orbitAngle) * 22;
+      const targetZ = this.pursuitZ + Math.sin(h.orbitAngle) * 22;
       const targetY = Math.max(24, py + 17);
 
-      h.x = THREE.MathUtils.lerp(h.x, targetX, Math.min(1, dt * 1.8));
-      h.z = THREE.MathUtils.lerp(h.z, targetZ, Math.min(1, dt * 1.8));
+      // Fly, do not teleport: a capped speed is what lets a fast car pull away
+      // from the chopper and break the sight that keeps the chase alive.
+      const toX = targetX - h.x;
+      const toZ = targetZ - h.z;
+      const toDist = Math.hypot(toX, toZ);
+      const step = Math.min(toDist, HELI_MAX_SPEED * dt);
+      if (toDist > 1e-3) {
+        h.x += (toX / toDist) * step;
+        h.z += (toZ / toDist) * step;
+      }
       h.y = THREE.MathUtils.lerp(h.y, targetY, Math.min(1, dt * 2.2));
 
-      const lookYaw = Math.atan2(px - h.x, pz - h.z);
+      const lookYaw = Math.atan2(this.pursuitX - h.x, this.pursuitZ - h.z);
       let diff = lookYaw - h.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -5228,10 +5285,12 @@ export class KtaGameEngine {
       h.rig.group.position.set(h.x, h.y, h.z);
       h.rig.group.rotation.set(0.14, h.yaw, 0);
 
-      // Fire downward tracer shots at wantedStars >= 3
+      // Fire downward tracer shots at wantedStars >= 3, and only at a player it
+      // can actually see.
       const dist = Math.hypot(px - h.x, pz - h.z);
+      const heliSees = this.pursuitSeen && dist < HELI_SIGHT_RADIUS;
       h.shootCooldown -= dt;
-      if (this.wantedStars >= 3 && dist < 44 && h.shootCooldown <= 0 && !this.isWasted) {
+      if (this.wantedStars >= 3 && heliSees && dist < 44 && h.shootCooldown <= 0 && !this.isWasted) {
         h.shootCooldown = this.wantedStars >= 5 ? 0.85 : 1.35;
         const dx = px - h.x;
         const dy = py + 1.0 - h.y;
@@ -8656,6 +8715,19 @@ export class KtaGameEngine {
     const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
     const pz = this.getPlayerPosZ();
 
+    // One sight test a frame decides where the whole pursuit goes: at the player
+    // while anyone can see him, at the place he was last seen once nobody can.
+    // That is what makes a side street worth taking.
+    const seen = this.wantedStars > 0 && this.policeHaveEyesOn(px, pz);
+    this.pursuitSeen = seen;
+    if (seen || !this.pursuitKnown) {
+      this.pursuitX = px;
+      this.pursuitZ = pz;
+      this.pursuitKnown = true;
+    }
+    const tx = this.pursuitX;
+    const tz = this.pursuitZ;
+
     for (const v of this.vehicles) {
       if (v.isPolice && v.rig.sirenRed && v.rig.sirenBlue && !v.exploded) {
         v.flashTimer += dt * 10;
@@ -8710,8 +8782,8 @@ export class KtaGameEngine {
 
       // 5-Star Heavy Army Battle Tank AI
       if (v.isPolice && v.isTank && this.wantedStars > 0) {
-        const dx = px - v.x;
-        const dz = pz - v.z;
+        const dx = tx - v.x;
+        const dz = tz - v.z;
         const dist = Math.hypot(dx, dz);
         const targetYaw = Math.atan2(dx, dz);
 
@@ -8758,7 +8830,7 @@ export class KtaGameEngine {
         }
 
         v.shootCooldown -= dt;
-        if (v.shootCooldown <= 0 && dist < 56 && !this.isWasted) {
+        if (v.shootCooldown <= 0 && dist < 56 && seen && !this.isWasted) {
           v.shootCooldown = 2.9;
           v.barrelRecoil = 0.4;
           const fireYaw = v.yaw + v.turretYaw;
@@ -8793,12 +8865,15 @@ export class KtaGameEngine {
       }
 
       if (v.isPolice && !v.isTraffic && this.wantedStars > 0) {
-        const dx = px - v.x;
-        const dz = pz - v.z;
+        const dx = tx - v.x;
+        const dz = tz - v.z;
         const dist = Math.hypot(dx, dz);
 
-        // Spread patrol cars around the player ("في كل حتة") instead of queueing 20 cars behind
-        if (dist > 135) {
+        // Spread patrol cars around the player ("في كل حتة") instead of queueing
+        // 20 cars behind - but only while he is in sight. A cruiser that has lost
+        // him does not get dropped in front of him again; it drives to the last
+        // place he was seen like everybody else.
+        if (seen && dist > 135) {
           const flankAngle = Math.random() * Math.PI * 2;
           const sx = THREE.MathUtils.clamp(px + Math.cos(flankAngle) * 58, CITY_BOUNDS.minX + 12, CITY_BOUNDS.maxX - 12);
           const sz = THREE.MathUtils.clamp(pz + Math.sin(flankAngle) * 58, CITY_BOUNDS.minZ + 12, CITY_BOUNDS.maxZ - 12);
@@ -8809,14 +8884,16 @@ export class KtaGameEngine {
           v.yaw = Math.atan2(px - v.x, pz - v.z);
         }
 
-        const targetYaw = Math.atan2(px - v.x, pz - v.z);
+        const targetYaw = Math.atan2(tx - v.x, tz - v.z);
         let diff = targetYaw - v.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         v.yaw += THREE.MathUtils.clamp(diff, -2.2 * dt, 2.2 * dt);
 
         if (dist > 17) {
-          v.speed = 20 + this.wantedStars * 1.4;
+          // A hunt is slower than a chase: he has to be able to outrun a search
+          // in a car, or breaking line of sight would only buy him a second.
+          v.speed = seen ? 20 + this.wantedStars * 1.4 : 15;
           const col = this.resolveBuildingCollision(
             v.x + Math.sin(v.yaw) * v.speed * dt,
             v.z + Math.cos(v.yaw) * v.speed * dt,
@@ -9772,9 +9849,7 @@ export class KtaGameEngine {
     }
     this.heatIdle += dt;
 
-    const px = this.getPlayerPosX();
-    const pz = this.getPlayerPosZ();
-    const nearCop = this.policeHaveEyesOn(px, pz);
+    const nearCop = this.pursuitSeen;
 
     // Heat only comes off while nobody can see him. A chase in progress holds
     // the stars up; breaking line of sight is what starts the meter coming
@@ -9795,7 +9870,7 @@ export class KtaGameEngine {
     }
 
     if (!nearCop) {
-      this.wantedHideTimer += dt / 11;
+      this.wantedHideTimer += dt / ESCAPE_SECONDS;
       if (this.wantedHideTimer >= 1) {
         this.wantedStars = 0;
         this.crimeHeat = 0;
@@ -9815,16 +9890,40 @@ export class KtaGameEngine {
    * is being watched and it is what the escape timer counts against.
    */
   private policeHaveEyesOn(px: number, pz: number) {
+    // Ground units need a clear line: a cruiser one street over cannot see him
+    // through a building, which is what makes turning a corner worth doing.
     for (const v of this.vehicles) {
-      if (v.isPolice && !v.isTraffic && !v.exploded && Math.hypot(v.x - px, v.z - pz) < 36) return true;
+      if (v.isPolice && !v.isTraffic && !v.exploded && Math.hypot(v.x - px, v.z - pz) < COP_SIGHT_RADIUS) {
+        if (this.hasLineOfSight(v.x, v.z, px, pz)) return true;
+      }
     }
     for (const p of this.peds) {
-      if (p.isPolice && !p.dead && Math.hypot(p.x - px, p.z - pz) < 36) return true;
+      if (p.isPolice && !p.dead && Math.hypot(p.x - px, p.z - pz) < COP_SIGHT_RADIUS) {
+        if (this.hasLineOfSight(p.x, p.z, px, pz)) return true;
+      }
     }
+    // The helicopter looks down over the rooftops: no line test for it, which is
+    // exactly why it is the hard part of getting away.
     for (const h of this.policeHelis) {
-      if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < 42) return true;
+      if (!h.crashed && Math.hypot(h.x - px, h.z - pz) < HELI_SIGHT_RADIUS) return true;
     }
     return false;
+  }
+
+  /** Whether a straight line between two street points is clear of buildings. */
+  private hasLineOfSight(ax: number, az: number, bx: number, bz: number) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1e-3) return true;
+    // A sample every 4 m is enough for street blocks and cheap enough to run for
+    // every officer in range each frame.
+    const steps = Math.min(14, Math.max(1, Math.ceil(dist / 4)));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (this.pointInsideBuilding(ax + dx * t, 1.6, az + dz * t)) return false;
+    }
+    return true;
   }
 
   private damagePlayer(amt: number) {
