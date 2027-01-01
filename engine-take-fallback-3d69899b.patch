@@ -1,0 +1,19 @@
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 84ca884..6ba87f7 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -6098,7 +6098,13 @@ export class KtaGameEngine {
+       void this.voices.play(voice.character, voice.line).then((seconds) => {
+         if (this.storyScene !== scene) return;
+         scene.awaitingTake = false;
+-        scene.timer = Math.max(1.1, seconds + 0.55);
++        // A take that never arrives - a 404, a decode failure, an element that
++        // neither loads nor errors - must not cut the line short. The player
++        // always resolves (0 on error, and after six seconds regardless), so
++        // the scene cannot hang; on 0 the line falls back to its reading time,
++        // the same hold a text-only line gets, instead of 1.1 s whatever its
++        // length.
++        scene.timer = seconds > 0.2 ? Math.max(1.1, seconds + 0.55) : Math.max(1.1, read + 0.25);
+       });
+     } else {
+       scene.timer = read + 0.25;
