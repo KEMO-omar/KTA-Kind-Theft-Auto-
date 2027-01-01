@@ -1,5 +1,6 @@
 import React, { useSyncExternalStore } from 'react';
 import type { Language } from '../types/game';
+import { CAMPAIGN_END_FILM_ID } from '../data/campaign';
 import {
   currentCinema,
   requestSkipCinema,
@@ -42,9 +43,15 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
   const text = UI_TEXT[language];
   const title = language === 'ar' ? view.title.ar : view.title.en;
   const isOpening = view.opening;
+  // The end of the campaign is not "before the mission": there is no mission
+  // after it, and a banner saying one is about to start is the opposite of what
+  // is happening. It gets no label at all - the card that follows says
+  // everything - while the skip control and the progress hairline stay, because
+  // they are about the film, not about a mission.
+  const isCampaignEnd = view.missionId === CAMPAIGN_END_FILM_ID;
   // The title card belongs to the opening of the film and gets out of the way.
   // The opening film has its own card at the end instead.
-  const showTitle = !isOpening && view.elapsed < 3.2;
+  const showTitle = !isOpening && !isCampaignEnd && view.elapsed < 3.2;
   const bar = 'absolute inset-x-0 bg-black';
 
   return (
