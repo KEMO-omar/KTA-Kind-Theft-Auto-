@@ -11,8 +11,10 @@ import { pointOf } from '../game/landmarks';
  *
  * Abqarino carries the takes the archive recorded for this mission, L132 to
  * L156, matched by exact text in abqarino-take-map.csv. The gate scene carries
- * the Counsellor's own takes, mostashar L01-L10. Kimo's lines are still text
- * only, so the scene holds each one for a readable moment.
+ * the Counsellor's own takes, mostashar L01-L10. The gate scene's Kimo lines
+ * carry his takes 096 to 103; the bridge, the after-gate and the breach are not
+ * on his sheet, so those stay text only and the scene holds each one for a
+ * readable moment.
  */
 
 /**

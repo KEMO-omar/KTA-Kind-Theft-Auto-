@@ -10,6 +10,10 @@ import type { ScriptLine } from './voiceLines';
  * count (61). Abqarino carries takes 084 to 115, matched by exact text in
  * abqarino-take-map.csv. One line is the exception and it is named below.
  *
+ * Kimo carries 066 to 072 on the bag, 073 to 078 on the escape and 079 to 087
+ * before the station. One escape line, «يعني أسيبها؟», is not on his sheet and
+ * stays text only, and so does the whole opening scene.
+ *
  * THE SHAPE. The document is four scenes with two things to do between them: take
  * the bag, then get away with it. So the mission runs as
  *   scene (28) -> take the bag, 15 s -> three stars + escape scene (15)
@@ -79,19 +83,19 @@ export const MISSION_08_OPENING: ScriptLine[] = [
  */
 export const MISSION_08_BAG: ScriptLine[] = [
   abq('الحارس اللي على الشمال مش شايف حاجة.', 91),
-  kimo('والتاني؟'),
+  kimo('والتاني؟', 66),
   abq('التاني نازل من العربية، وبيفتح الشنطة التانية.', 92),
-  kimo('يعني الشنطة على الأرض لوحدها.'),
+  kimo('يعني الشنطة على الأرض لوحدها.', 67),
   abq('لوحدها ثانية واحدة. بعد كده حد هيشيلها.', 93),
-  kimo('أنا جاي.'),
+  kimo('أنا جاي.', 68),
   abq('لو لمستها، النجوم هتبدأ من تلاتة.', 94),
-  kimo('أنا عارف.'),
+  kimo('أنا عارف.', 69),
   abq('لأ، إنت مش عارف. تلاتة يعني دوريات في كل شارع، ومفيش طريق سهل.', 95),
-  kimo('وأنا هجري فين؟'),
+  kimo('وأنا هجري فين؟', 70),
   abq('الزقاق اللي وراك بيودّي على الكورنيش.', 96),
-  kimo('والشنطة تقيلة؟'),
+  kimo('والشنطة تقيلة؟', 71),
   abq('تقيلة. متشيلهاش على ضهرك.', 97),
-  kimo('هشيلها في إيدي.'),
+  kimo('هشيلها في إيدي.', 72),
   abq('واهرب. متبصش ورا.', 98),
 ];
 
@@ -101,19 +105,19 @@ export const MISSION_08_BAG: ScriptLine[] = [
  */
 export const MISSION_08_ESCAPE: ScriptLine[] = [
   abq('فيه دورية على الشمال، وواحدة جاية من ورا.', 99),
-  kimo('أروح فين؟'),
+  kimo('أروح فين؟', 73),
   abq('يمين. الزقاق الضيق.', 100),
-  kimo('الزقاق ده مقفول.'),
+  kimo('الزقاق ده مقفول.', 74),
   abq('مقفول على العربية، مش على الراجل.', 101),
-  kimo('والشنطة؟'),
+  kimo('والشنطة؟', 75),
   abq('الشنطة هي اللي بتخليك بطيء.', 102),
   kimo('يعني أسيبها؟'),
   abq('لو سبتها، المهمة ضاعت.', 103),
-  kimo('يبقى أنا مش هسيبها.'),
+  kimo('يبقى أنا مش هسيبها.', 76),
   abq('فيه سلم حديد على يمينك. اطلع منه، وأنا هستناك فوق.', 104),
-  kimo('فوق فين؟'),
+  kimo('فوق فين؟', 77),
   abq('سطح بيوصل على شارع تاني، وفيه عربية واقفة.', 105),
-  kimo('عربية مين؟'),
+  kimo('عربية مين؟', 78),
   abq('عربية أنا جبتها. اطلع.', 106),
 ];
 
@@ -122,27 +126,27 @@ export const MISSION_08_ESCAPE: ScriptLine[] = [
  * scene: العربية واقفة في شارع جانبي قصاد مقر الشرطة، والنور الأحمر فوق الباب شغال.
  */
 export const MISSION_08_STATION: ScriptLine[] = [
-  kimo('وقفت ليه؟'),
+  kimo('وقفت ليه؟', 79),
   abq('عشان وصلنا.', 107),
-  kimo('ده قسم شرطة.'),
+  kimo('ده قسم شرطة.', 80),
   abq('ده المكان الوحيد اللي فيه الورق.', 108),
-  kimo('والتلاتة نجوم؟'),
+  kimo('والتلاتة نجوم؟', 81),
   abq('التلاتة لسه. عشان كده إنت مش هتتحرك في الشارع.', 109),
-  kimo('الوصل بيقول رقم قيد.'),
+  kimo('الوصل بيقول رقم قيد.', 82),
   abq('ورقم القيد بيتسجل فوق، في مكتب المأمور.', 110),
-  kimo('عرفت منين؟'),
+  kimo('عرفت منين؟', 83),
   // The recorded take (111) says «والرقم ده بيودّي على اللي بيسجّل» where the
   // document has «والرقم بيودّي على اللي سجّله». Same sentence; the take is the
   // recorded performance of this line, and the subtitle follows the audio rather
   // than leaving one line of eighteen silent.
   abq('اسم الشركة مش في السجل، ورقمها في. والرقم ده بيودّي على اللي بيسجّل.', 111),
-  kimo('طيب. أنا داخل.'),
+  kimo('طيب. أنا داخل.', 84),
   abq('الباب اللي على الشمال باب خدمة. مش مقفول.', 112),
-  kimo('وإنت؟'),
+  kimo('وإنت؟', 85),
   abq('هقعد هنا على الراديو. لو الدورية لفت عليّا، هتحرك. ولو سمعت إنذار، هطلع.', 113),
-  kimo('ولو مطلعش؟'),
+  kimo('ولو مطلعش؟', 86),
   abq('هطلع أنا. بس متخلّينيش أطلع.', 114),
-  kimo('خد الوصل.'),
+  kimo('خد الوصل.', 87),
   abq('سيبه معاك. أنا شفت اللي محتاج أشوفه.', 115),
 ];
 

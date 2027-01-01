@@ -12,7 +12,9 @@ import type { ScriptLine } from './voiceLines';
  * Bilal is text only. His seven recorded takes are the paper-shop sentences in
  * voiceLines.ts, and a take is never attached to words it does not say. Abqarino
  * carries the takes the archive recorded for this mission: 079 to 083, matched by
- * the line's exact text in abqarino-take-map.csv.
+ * the line's exact text in abqarino-take-map.csv. Kimo carries 057 to 060 on the
+ * roof and 061 to 065 after it; the press scene's six lines are not on his sheet,
+ * so they stay text only.
  *
  * WHERE IT PLAYS. «سطح مطبعة وسط البلد، بالليل» is the roof of the print works on
  * block 72, and that roof is not a proposal: the block registers its deck at
@@ -68,17 +70,17 @@ export const MISSION_07_PRESS: ScriptLine[] = [
  */
 export const MISSION_07_ROOF: ScriptLine[] = [
   bilal('قرب. أنا مش بحب أتكلم من بعيد.'),
-  kimo('أنا قريب.'),
+  kimo('أنا قريب.', 57),
   bilal('إنت اللي كسر بابي.'),
-  kimo('وأنا اللي هكسر التاني.'),
+  kimo('وأنا اللي هكسر التاني.', 58),
   bilal('أنا على السطح ده من عشر سنين. محدش طلع عليّا.'),
   abq('الدرون ده مش لعبة. ليه وشين.', 79),
   bilal('الدرون ده بيسأل قبل ما يضرب؟ لأ. أنا اللي بسأل.'),
-  kimo('وبتسأل مين؟'),
+  kimo('وبتسأل مين؟', 59),
   bilal('بسأل نفسي، وبعدين بضرب.'),
   abq('كيمو، الدرون بيرتفع.', 80),
   bilal('متجريش. الجري بيخلّي الضرب أوجع.'),
-  kimo('أنا مش هجري.'),
+  kimo('أنا مش هجري.', 60),
   bilal('يبقى إنت أول واحد.'),
   abq('باب السلم وراه. لو نزل، خلصت.', 81),
   bilal('السلم ده بتاعي. متبصش عليه.'),
@@ -91,17 +93,17 @@ export const MISSION_07_ROOF: ScriptLine[] = [
  */
 export const MISSION_07_AFTER: ScriptLine[] = [
   bilal('خلصت؟'),
-  kimo('خلصت.'),
+  kimo('خلصت.', 61),
   bilal('طيب. أنا مش هقول حاجة تانية.'),
-  kimo('مين اللي دفع؟'),
+  kimo('مين اللي دفع؟', 62),
   bilal('مش هقول.'),
-  kimo('إنت قلت كلام كتير في السيرفر.'),
+  kimo('إنت قلت كلام كتير في السيرفر.', 63),
   bilal('قلت كلام. مقلتش أسماء.'),
   abq('الاسم مش في السيرفر. الاسم في ورق.', 82),
   bilal('يبقى أنا مالي؟'),
-  kimo('إنت اللي واخد الفلوس.'),
+  kimo('إنت اللي واخد الفلوس.', 64),
   bilal('أنا واخد. واللي بيدفع مش بيسأل عني.'),
-  kimo('وأنا هسأل عنه.'),
+  kimo('وأنا هسأل عنه.', 65),
   bilal('اسأل. هو مش هيرد عليك.'),
   bilal('بس لو سألت، قوله إني عملت اللي عليّا.'),
   abq('والشنطة اللي في وسط البلد؟', 83),

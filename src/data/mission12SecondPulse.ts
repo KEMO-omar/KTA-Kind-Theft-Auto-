@@ -1,4 +1,4 @@
-import type { ScriptLine } from './voiceLines';
+import { asilaSaid, type ScriptLine } from './voiceLines';
 import { abq, aseela, kimo, type CampaignMission } from './campaignMission';
 import { pointOf } from '../game/landmarks';
 
@@ -19,9 +19,15 @@ import { pointOf } from '../game/landmarks';
  * L206, matched by exact text in abqarino-take-map.csv. Two of his lines are
  * single words the archive recorded twice - «لأ.» as L189 and L198, «ساكت.» as
  * L192 and L201 - so those four calls carry their number explicitly, by scene,
- * rather than by text. Aseela speaks here for the first time in the campaign and
- * her lines are text only. The room itself has no bed, no monitor and no
- * lying-down pose yet; see the missing-assets note.
+ * rather than by text. Kimo's room lines carry 115 to 121 and his last line is
+ * 122. Aseela speaks here for the first time in the campaign, and the room's
+ * first ten lines are the current recording, asila_010 to asila_019, passed
+ * explicitly: the aseela counter in campaignMission.ts is module-level and would
+ * hand this room the wrong takes. The last two lines stay on aseela 11 and 12,
+ * because the delivery's asila_020 and asila_021 were byte-identical to those
+ * older files and were never added under the asila names - same audio, and it is
+ * the audio this room already played for them. The room itself has no bed, no
+ * monitor and no lying-down pose yet; see the missing-assets note.
  */
 
 /**
@@ -51,30 +57,34 @@ export const MISSION_12_KIMO_RECEPTION: ScriptLine[] = [
  * camera: الكاميرا على إيدها على الغطا، وبعدين على الباب وهو بيتفتح.
  */
 export const MISSION_12_ROOM: ScriptLine[] = [
-  kimo('أصيلة.'),
-  aseela('صوتك عالي.'),
-  kimo('أنا كنت جاي أودعك.'),
-  aseela('تودعني؟'),
-  kimo('قالوا إنك...'),
-  aseela('قالوا إيه؟'),
-  kimo('مش مهم.'),
-  aseela('وإنت بتبص على المونيتور كده ليه؟'),
+  kimo('أصيلة.', 115),
+  asilaSaid(10, 'صوتك عالي.'),
+  kimo('أنا كنت جاي أودعك.', 116),
+  asilaSaid(11, 'تودعني؟'),
+  kimo('قالوا إنك...', 117),
+  asilaSaid(12, 'قالوا إيه؟'),
+  kimo('مش مهم.', 118),
+  asilaSaid(13, 'وإنت بتبص على المونيتور كده ليه؟'),
   abq('أنا؟', 186),
-  aseela('إنت. من أول ما دخلت.'),
+  asilaSaid(14, 'إنت. من أول ما دخلت.'),
   abq('أنا مبصيتش.', 187),
-  aseela('بصيت، وأنا شفته.'),
-  kimo('هو كان عارف.'),
-  aseela('عارف إيه؟'),
-  kimo('إنك عايشة.'),
-  aseela('وعرفت من إمتى؟'),
+  asilaSaid(15, 'بصيت، وأنا شفته.'),
+  kimo('هو كان عارف.', 119),
+  asilaSaid(16, 'عارف إيه؟'),
+  kimo('إنك عايشة.', 120),
+  asilaSaid(17, 'وعرفت من إمتى؟'),
   abq('من أول ليلة.', 188),
-  aseela('وقلتله؟'),
+  asilaSaid(18, 'وقلتله؟'),
   abq('لأ.', 189),
-  aseela('ليه؟'),
+  asilaSaid(19, 'ليه؟'),
   abq('لأنه كان هيتورّ.', 190),
-  kimo('وأنا كنت هتورّ؟'),
-  aseela('إنت كنت هتورّ.'),
-  aseela('وأنا كنت هقوم لوحدي.'),
+  kimo('وأنا كنت هتورّ؟', 121),
+  // The delivery's asila_020 and asila_021 were byte-identical to the older
+  // aseela takes for these same two lines, so they were never added under the
+  // asila names. These two stay on the old files, by number, which is the audio
+  // the room already played for them.
+  aseela('إنت كنت هتورّ.', 11),
+  aseela('وأنا كنت هقوم لوحدي.', 12),
 ];
 
 /**
@@ -105,7 +115,7 @@ export const MISSION_12_KIMO_EXIT: ScriptLine[] = [
  * مهمة 12 · آخر سطر
  */
 export const MISSION_12_KIMO_LAST_LINE: ScriptLine[] = [
-  kimo('أنا كنت هخسرها مرتين.'),
+  kimo('أنا كنت هخسرها مرتين.', 122),
 ];
 
 /**

@@ -11,6 +11,10 @@ import type { ScriptLine } from './voiceLines';
  * (kimo_026 to kimo_036) and Abqarino's (missions 01-12 v2). Nothing here is
  * rewritten or reordered.
  *
+ * Kimo's sheet takes are wired where the sheet has them: 026 to 032 in the alley
+ * and 033 to 036 with the grocer. The street scene's six Kimo lines are not on
+ * the sheet, so they stay text only.
+ *
  * The writing gives this mission one path only, so there is no per-character
  * variant: both Kimo and Abqarino speak whichever character the player took.
  */
@@ -45,19 +49,19 @@ export const MISSION_05_STREET: ScriptLine[] = [
  */
 export const MISSION_05_ALLEY: ScriptLine[] = [
   abq('اللي على السطوح شافك.', 34),
-  kimo('عايزه يشوفني.'),
+  kimo('عايزه يشوفني.', 26),
   abq('والست اللي في الدور الأرضي فتحت الشباك.', 35),
-  kimo('تقفل؟'),
+  kimo('تقفل؟', 27),
   abq('مش هتقفل. هي بتشوف.', 36),
-  kimo('يبقى مفيش قزاز يتكسر.'),
+  kimo('يبقى مفيش قزاز يتكسر.', 28),
   abq('ومفيش عربية تتقلب. الشارع ده ضيق.', 37),
-  kimo('وأنا أعمل إيه في الضيق؟'),
+  kimo('وأنا أعمل إيه في الضيق؟', 29),
   abq('تخليهم هما اللي يتحركوا. إنت واقف.', 38),
-  kimo('الوقوف ده مش أسلوبي.'),
+  kimo('الوقوف ده مش أسلوبي.', 30),
   abq('النهاردة أسلوبك.', 39),
-  kimo('واللي على السطوح؟'),
+  kimo('واللي على السطوح؟', 31),
   abq('هينزل. اللي على السطوح بينزل لما يخاف.', 40),
-  kimo('وأنا هخليه يخاف.'),
+  kimo('وأنا هخليه يخاف.', 32),
 ];
 
 /**
@@ -67,19 +71,19 @@ export const MISSION_05_ALLEY: ScriptLine[] = [
  */
 export const MISSION_05_GROCER: ScriptLine[] = [
   grocer('ستة؟'),
-  kimo('ستة.'),
+  kimo('ستة.', 33),
   grocer('وواحد منهم كان على السطوح؟'),
   abq('نزل.', 41),
   grocer('أنا قاعد هنا من سنة ٨٤. مفيش حد دخل البقالة دي بالطريقة دي.'),
-  kimo('إنت كويس؟'),
+  kimo('إنت كويس؟', 34),
   grocer('أنا كويس. الدرج اللي ورا بيودّي على السطوح، وأنا قافله.'),
   abq('عشان كده محدش طلع غير واحد.', 42),
   grocer('هما مش من الحارة.'),
-  kimo('عرفت منين؟'),
+  kimo('عرفت منين؟', 35),
   grocer('اللي من الحارة بياخد بالحساب. دول كانوا بيسألوا عن العنوان.'),
   abq('سألوا عن إيه بالظبط؟', 43),
   grocer('سألوا عن المطبعة.'),
-  kimo('مين اللي بعتهم؟'),
+  kimo('مين اللي بعتهم؟', 36),
   grocer('محدش بعت حد. دول كان معاهم ورق مطبوع.'),
 ];
 

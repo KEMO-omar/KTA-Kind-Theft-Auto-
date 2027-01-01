@@ -15,7 +15,8 @@ import { pointOf } from '../game/landmarks';
  * beats carry their numbers explicitly at each call, the Counsellor from L20 and
  * Abdel Ghaffar from L08, so a line inserted here can never shift the audio under the
  * words. Abqarino carries L157 to L172, matched by exact text in
- * abqarino-take-map.csv. Kimo is text only.
+ * abqarino-take-map.csv. The top-floor scene's Kimo lines carry his takes 104 to
+ * 114; the lobby and the lift are not on his sheet, so those stay text only.
  */
 
 /**
