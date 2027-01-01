@@ -1,0 +1,58 @@
+diff --git a/src/components/GameHud.tsx b/src/components/GameHud.tsx
+index e550baa..51fda0e 100644
+--- a/src/components/GameHud.tsx
++++ b/src/components/GameHud.tsx
+@@ -135,28 +135,38 @@ export const GameHud: React.FC<GameHudProps> = ({
+   // goes above his head instead, where the target's own head is.
+   const aimScreenX = hud.aimTargetScreen?.x ?? 0.5;
+   const aimScreenY = hud.aimTargetScreen?.y ?? 0.5;
++  // Where a target's name may be printed.
++  //
++  // The screen is not all free space: the top row of pills, the phone pill at
++  // the bottom and the two thumb zones belong to the controls. A name printed
++  // over any of them is worse than no name - it cannot be read and it hides a
++  // button - so the chip lives in a band between them, is clamped inside that
++  // band, and is dropped entirely when the marker it belongs to is itself in a
++  // control zone.
++  const CHIP_TOP = 0.17;
++  const CHIP_BOTTOM = 0.80;
++  const inHudZone = (x: number, y: number) =>
++    y < 0.15 || y > 0.82 || (x > 0.72 && y > 0.52) || (x < 0.28 && y > 0.52);
++
+   const aimChip = (() => {
+     if (!hud.aimTargetName) return null;
++    if (inHudZone(aimScreenX, aimScreenY)) return null;
+     const box = hud.playerScreenBox;
+     const chipHalfW = 0.07;
+-    const below = aimScreenY + 0.012;
+-    const overPlayer =
++    // Over the player's own head: above it, where nothing else is.
++    if (
+       box !== null &&
+       aimScreenX + chipHalfW > box.left &&
+       aimScreenX - chipHalfW < box.right &&
+-      below + 0.05 > box.top &&
+-      below < box.bottom;
+-    if (overPlayer && box) return { x: aimScreenX, y: box.top - 0.012, above: true };
+-    // The objective counter hangs at the top of the screen, dead centre. A
+-    // target named up there used to print its chip straight through it, so a
+-    // target in that band is named below the reticle instead.
+-    const underCounter = Math.abs(aimScreenX - 0.5) < 0.13 && aimScreenY < 0.12;
+-    if (underCounter) return { x: aimScreenX, y: aimScreenY + 0.05, above: false };
+-    // A target high in the frame used to be named *above* its own reticle,
+-    // which put the chip over the top edge of the screen, half of it gone. A
+-    // name is only worth printing where it can be read whole, so a target near
+-    // the top is named below the reticle instead.
+-    return { x: aimScreenX, y: below, above: false };
++      aimScreenY + 0.012 + 0.05 > box.top &&
++      aimScreenY + 0.012 < box.bottom
++    ) {
++      const y = Math.min(CHIP_BOTTOM, Math.max(CHIP_TOP, box.top - 0.012));
++      return { x: Math.min(0.92, Math.max(0.08, aimScreenX)), y, above: true };
++    }
++    // Otherwise under the reticle, clamped so the chip never leaves the band.
++    const y = Math.min(CHIP_BOTTOM, Math.max(CHIP_TOP, aimScreenY + 0.012));
++    return { x: Math.min(0.92, Math.max(0.08, aimScreenX)), y, above: false };
+   })();
+ 
+   // A film owns the screen, and so does the end of the campaign: no health bar,
