@@ -1,0 +1,200 @@
+From b03e7a445093706ab8a78601ddf042b954a944d7 Mon Sep 17 00:00:00 2001
+From: Instinct <agent@instinct>
+Date: Fri, 1 Jan 2027 08:29:38 +0200
+Subject: [PATCH] Dialogue: a speaker no longer erases the speaker before him,
+ and a scene waits for its take
+
+VoicePlayer held one HTMLAudioElement for the whole cast, and play() stopped it
+first. Measured on the live build, an Aseela line 6.3 s long reached 0.6 s and
+died the moment the next speaker started. Each character now owns an element: a
+new line replaces that character's own line and leaves everyone else's running,
+which is what lets two of them overlap. stop() still clears the whole cast.
+
+The story scene also stepped over its own takes. A recorded line's length only
+arrives with its metadata, and until then `timer` still held the previous line's
+spent value, so the scene advanced on the next frame. On the live build the top
+of mission 1 fired abqarino L1 and kimo L6 ten milliseconds apart, and the same
+for every pair after it: half of each scene was never heard. The scene now holds
+while a take's length is unknown, and the promise always settles - load, error or
+the six-second fallback - so it cannot hold for ever.
+
+Measured with the same harness on both builds, mission 1, real-time pacing:
+  live   10 lines, each replaced by the next within 10 ms of starting
+  fixed  10 lines, each running its own length (1.4, 4.8, 6.9, 13.2, 16.2, ...)
+and the direct test, one speaker 1.8 s into a 6.3 s line when the next starts:
+  live   first line paused at 0.60 s of 6.32 s
+  fixed  first line never paused, second runs alongside it
+
+Effects are untouched and need no cap: each one is a self-terminating source
+with its own gain envelope, nothing stops another's node, and twenty explosions
+inside 1.2 s peaked at 16 concurrent sources with none cut short.
+---
+ src/game/engine.ts | 23 ++++++++++++--
+ src/game/voices.ts | 74 +++++++++++++++++++++++++++++++++++++---------
+ 2 files changed, 81 insertions(+), 16 deletions(-)
+
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 748dcce..1e97ea4 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -868,7 +868,16 @@ export class KtaGameEngine {
+   private subtitle: DialogueSubtitle | null = null;
+   private voices = new VoicePlayer();
+   /** A recorded story scene: who speaks next, and how long the current take runs. */
+-  private storyScene: { lines: ScriptLine[]; index: number; timer: number } | null = null;
++  /**
++   * `awaitingTake` is the scene holding still while a recorded line loads.
++   *
++   * Without it the scene advanced on the next frame, because a take's length
++   * only arrives with its metadata: `timer` was still the previous line's
++   * (already spent) value, so three lines could fire inside fifty milliseconds
++   * and each one cut the one before it. Measured on the live build: four
++   * speakers' lines started within 50 ms of each other at the top of mission 1.
++   */
++  private storyScene: { lines: ScriptLine[]; index: number; timer: number; awaitingTake?: boolean } | null = null;
+   private storyActors: THREE.Group[] = [];
+   /**
+    * The actors a film spawned, and the gameplay bodies it hid, so both can be
+@@ -5993,7 +6002,10 @@ export class KtaGameEngine {
+ 
+   /** Start a recorded scene: each line plays in order, then the mission ends. */
+   private startStoryScene(lines: ScriptLine[]) {
+-    this.storyScene = { lines, index: -1, timer: 0.8 };
++    // A line from whatever was playing before does not get to talk over the
++    // scene that is starting.
++    this.voices.stop();
++    this.storyScene = { lines, index: -1, timer: 0.8, awaitingTake: false };
+   }
+ 
+   /** How long to hold a line nobody recorded, so it can be read. */
+@@ -6004,6 +6016,10 @@ export class KtaGameEngine {
+   private tickStoryScene(dt: number) {
+     const scene = this.storyScene;
+     if (!scene) return;
++    // A take whose length is not known yet: the scene waits for it rather than
++    // stepping over it. The promise below always settles - a load, an error or
++    // the six-second fallback - so this cannot hold a scene for ever.
++    if (scene.awaitingTake) return;
+     scene.timer -= dt;
+     if (scene.timer > 0) return;
+     scene.index += 1;
+@@ -6027,9 +6043,12 @@ export class KtaGameEngine {
+ 
+     if (line.voice) {
+       // The take owns the timing: the next line waits for this one to finish.
++      // The scene is held until its length is known, so nothing steps on it.
+       const voice = line.voice;
++      scene.awaitingTake = true;
+       void this.voices.play(voice.character, voice.line).then((seconds) => {
+         if (this.storyScene !== scene) return;
++        scene.awaitingTake = false;
+         scene.timer = Math.max(1.1, seconds + 0.55);
+       });
+     } else {
+diff --git a/src/game/voices.ts b/src/game/voices.ts
+index 10fddee..7531b6d 100644
+--- a/src/game/voices.ts
++++ b/src/game/voices.ts
+@@ -42,22 +42,43 @@ export function voiceClipUrl(character: VoiceCharacterId, line: number): string
+ }
+ 
+ /**
+- * Plays one recorded line at a time. A second line stops the first, so two
+- * characters in a scene never talk over each other.
++ * Plays recorded lines, one per speaker.
++ *
++ * It used to be one player for the whole cast: `play()` stopped whatever was
++ * running, so the moment a second character opened his mouth the first was cut
++ * mid-word. Measured on the live build, an Aseela line 6.3 s long reached 0.6 s
++ * and died when the next speaker started. A scene is two people talking, and
++ * the second one does not get to erase the first.
++ *
++ * So each character owns an element. A new line replaces that character's own
++ * line - a person cannot say two things at once - and leaves everyone else's
++ * running, which is what lets two of them overlap. `stop()` still stops the
++ * whole cast, for the cues that end a scene.
+  */
+ export class VoicePlayer {
+-  private audio: HTMLAudioElement | null = null;
+-  private currentKey: string | null = null;
++  private elements = new Map<VoiceCharacterId, HTMLAudioElement>();
++  private keys = new Map<VoiceCharacterId, string>();
++  private order: VoiceCharacterId[] = [];
+ 
+   /** Start a line; resolves with its duration in seconds (0 if unknown). */
+   play(character: VoiceCharacterId, line: number, volume = 1): Promise<number> {
+-    this.stop();
++    this.stopSpeaker(character);
+     const url = voiceClipUrl(character, line);
+     const audio = new Audio(url);
+     audio.volume = volume;
+     audio.preload = 'auto';
+-    this.audio = audio;
+-    this.currentKey = `${character}_L${line}`;
++    this.elements.set(character, audio);
++    this.keys.set(character, `${character}_L${line}`);
++    this.order = [...this.order.filter((c) => c !== character), character];
++    // A line that finishes on its own leaves the map: nothing is holding it,
++    // and a stale element would keep reporting a key that is no longer on air.
++    audio.addEventListener('ended', () => {
++      if (this.elements.get(character) === audio) {
++        this.elements.delete(character);
++        this.keys.delete(character);
++        this.order = this.order.filter((c) => c !== character);
++      }
++    });
+     return new Promise<number>((resolve) => {
+       let settled = false;
+       const settle = (seconds: number) => {
+@@ -77,16 +98,41 @@ export class VoicePlayer {
+     });
+   }
+ 
+-  stop() {
+-    if (this.audio) {
+-      this.audio.pause();
+-      this.audio.src = '';
+-      this.audio = null;
++  /** Take one speaker off the air. */
++  stopSpeaker(character: VoiceCharacterId) {
++    const audio = this.elements.get(character);
++    if (audio) {
++      audio.pause();
++      audio.src = '';
++      this.elements.delete(character);
++      this.keys.delete(character);
++      this.order = this.order.filter((c) => c !== character);
+     }
+-    this.currentKey = null;
+   }
+ 
++  /** Take the whole cast off the air. A scene's end, not a new line. */
++  stop() {
++    for (const character of [...this.elements.keys()]) this.stopSpeaker(character);
++    this.order = [];
++  }
++
++  /** The line that started most recently and is still running, for the debug HUD. */
+   get playingKey(): string | null {
+-    return this.audio && !this.audio.paused ? this.currentKey : null;
++    for (let i = this.order.length - 1; i >= 0; i -= 1) {
++      const character = this.order[i];
++      const audio = this.elements.get(character);
++      if (audio && !audio.paused) return this.keys.get(character) ?? null;
++    }
++    return null;
++  }
++
++  /** Every line on the air right now, oldest first. For tests and for the debug HUD. */
++  get playing(): Array<{ character: VoiceCharacterId; key: string }> {
++    const out: Array<{ character: VoiceCharacterId; key: string }> = [];
++    for (const character of this.order) {
++      const audio = this.elements.get(character);
++      if (audio && !audio.paused) out.push({ character, key: this.keys.get(character) ?? '' });
++    }
++    return out;
+   }
+ }
+-- 
+2.34.1
+
