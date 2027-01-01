@@ -1,8 +1,8 @@
 import { CharacterProfile } from '../types/game';
 import keyArtImg from '../assets/images/kta_key_art.jpg';
-import kimoPortraitImg from '../assets/images/kta_char_kimo_1795031533338.jpg';
+import kimoPortraitImg from '../assets/images/kta_char_kimo_card.jpg';
 import aseelaPortraitImg from '../assets/images/kta_char_nour_1795031534468.jpg';
-import abqarinoPortraitImg from '../assets/images/kta_char_abqarino_1795035899450.jpg';
+import abqarinoPortraitImg from '../assets/images/kta_char_abqarino_card.jpg';
 import tarekPortraitImg from '../assets/images/kta_char_tarek_1795031534961.jpg';
 
 export const INTRO_KEY_ART_URL = keyArtImg;                // 1344x756 (1.78:1, key art)
