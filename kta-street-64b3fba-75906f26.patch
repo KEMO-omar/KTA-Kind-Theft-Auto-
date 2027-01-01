@@ -1,0 +1,190 @@
+From f399fe9d9ced7a3ac71896d6172d4cef7509f0b9 Mon Sep 17 00:00:00 2001
+From: KTA <kta@local>
+Date: Fri, 1 Jan 2027 07:03:36 +0200
+Subject: [PATCH] Street: pedestrians stream to the player, walk the pavement,
+ and stop turning at random
+
+---
+ src/game/engine.ts | 140 ++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 133 insertions(+), 7 deletions(-)
+
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 9660b76..0f4294c 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -635,6 +635,8 @@ export class KtaGameEngine {
+   /** Abqarino's car, waiting at the exit for as long as the attempt lasts. */
+   private mission09Car: VehicleEntity | null = null;
+   private peds: PedEntity[] = [];
++  /** Counts down between pedestrian streaming passes; see streamPedestrians. */
++  private pedStreamTimer = 0;
+   private policeHelis: PoliceHeliEntity[] = [];
+   private partnerNpc: PedEntity | null = null;
+   private buddyNpc: PedEntity | null = null;
+@@ -8859,11 +8861,116 @@ export class KtaGameEngine {
+     }
+   }
+ 
++  /**
++   * Keeps the pavement around the player populated.
++   *
++   * Pedestrians are placed once, spread over the whole street network, and
++   * nothing ever moves them back: walk one block and every civilian is behind
++   * you, so the street reads empty while seventy are alive somewhere else in
++   * the city. A civilian who has drifted past the far radius is picked up and
++   * put back down on a pavement near the player, ahead of them more often than
++   * not. Stationed posts, police, partners, buddies and hostiles stay where they
++   * are: those belong to a mission or a post, not to the street dressing.
++   */
++  private streamPedestrians(dt: number, px: number, pz: number) {
++    this.pedStreamTimer -= dt;
++    if (this.pedStreamTimer > 0) return;
++    this.pedStreamTimer = 0.5;
++
++    let moved = 0;
++    for (const ped of this.peds) {
++      // A handful a second, so a long walk never spends a frame respawning a crowd.
++      if (moved >= 6) break;
++      if (ped.dead || ped.stationed || ped.isPolice || ped.isPrisoner) continue;
++      if (ped.isPartner || ped.isBuddy || ped.isHostile) continue;
++      if (Math.hypot(ped.x - px, ped.z - pz) < 95) continue;
++
++      const spot = this.pavementOutOfView(px, pz);
++      if (!spot) continue;
++      ped.x = spot.x;
++      ped.z = spot.z;
++      ped.y = this.getSupportingSurfaceY(spot.x, spot.z, 0, 1.2);
++      ped.yaw = spot.yaw;
++      ped.fleeTimer = 0;
++      ped.turnTimer = 2.5 + Math.random() * 4;
++      ped.rig.group.position.set(ped.x, ped.y, ped.z);
++      ped.rig.group.rotation.y = ped.yaw;
++      moved += 1;
++    }
++  }
++
++  /**
++   * A point on a pavement near the player, or null when no road is close enough.
++   *
++   * The road is the one nearest the player, not a random one: a civilian dropped
++   * on a street across the city is no better than the one who walked away, and
++   * picking at random keeps the pavement in front of the player exactly as empty
++   * as it was.
++   */
++  /**
++   * The road centre line nearest a point, which axis it runs on, and how far the
++   * point is from it. The gap is what tells a pavement from a traffic lane.
++   */
++  private nearestRoad(x: number, z: number): { road: number; alongX: boolean; gap: number } {
++    let road = 0;
++    let alongX = true;
++    let gap = Infinity;
++    for (const r of ROAD_CENTERS) {
++      if (isRoadRemoved(r)) continue;
++      const dz = Math.abs(z - r);
++      if (dz < gap) { gap = dz; road = r; alongX = true; }
++      const dx = Math.abs(x - r);
++      if (dx < gap) { gap = dx; road = r; alongX = false; }
++    }
++    return { road, alongX, gap };
++  }
++
++  /** A pavement spot near the player that is not in the frame he is looking at. */
++  private pavementOutOfView(px: number, pz: number): { x: number; z: number; yaw: number } | null {
++    let fallback: { x: number; z: number; yaw: number } | null = null;
++    for (let attempt = 0; attempt < 4; attempt += 1) {
++      const spot = this.pavementNear(px, pz);
++      if (!spot) return fallback;
++      fallback = spot;
++      const p = new THREE.Vector3(spot.x, 1.5, spot.z).project(this.camera);
++      const inFrame = Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1;
++      if (!inFrame) return spot;
++    }
++    return fallback;
++  }
++
++  private pavementNear(px: number, pz: number): { x: number; z: number; yaw: number } | null {
++    const roads = ROAD_CENTERS.filter((v) => !isRoadRemoved(v));
++    if (roads.length === 0) return null;
++    let nearestCross = roads[0];
++    let crossGap = Math.abs(pz - roads[0]);
++    let nearestAlong = roads[0];
++    let alongGap = Math.abs(px - roads[0]);
++    for (const road of roads) {
++      const dz = Math.abs(pz - road);
++      if (dz < crossGap) { crossGap = dz; nearestCross = road; }
++      const dx = Math.abs(px - road);
++      if (dx < alongGap) { alongGap = dx; nearestAlong = road; }
++    }
++    // Whichever street the player is standing closer to: the one running past
++    // them east to west, or the one running north to south.
++    const onCrossStreet = crossGap <= alongGap;
++    const along = (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 40);
++    const side = Math.random() < 0.5 ? 7.6 : -7.6;
++    const x = onCrossStreet ? px + along : nearestAlong + side;
++    const z = onCrossStreet ? nearestCross + side : pz + along;
++    const yaw = onCrossStreet ? (along > 0 ? Math.PI / 2 : -Math.PI / 2) : (along > 0 ? 0 : Math.PI);
++    const settled = this.settleSpawn(x, z, 0, 0.75);
++    return { x: settled.x, z: settled.z, yaw };
++  }
++
+   private updatePedestrians(dt: number) {
+     const px = this.getPlayerPosX();
+     const py = this.drivenVehicle ? this.drivenVehicle.y : this.playerY;
+     const pz = this.getPlayerPosZ();
+ 
++    this.streamPedestrians(dt, px, pz);
++
+     if (this.partnerNpc) {
+       const d = Math.hypot(this.partnerNpc.x - px, this.partnerNpc.z - pz);
+       if (d < 12) {
+@@ -8979,11 +9086,9 @@ export class KtaGameEngine {
+         continue;
+       }
+ 
+-      ped.turnTimer -= dt;
+-      if (ped.turnTimer <= 0) {
+-        ped.yaw += (Math.random() - 0.5) * 2.2;
+-        ped.turnTimer = 2.5 + Math.random() * 4;
+-      }
++      // The timed random turn is gone: a civilian who changes direction every few
++      // seconds for no reason reads as a bug, not as a person. What turns them now
++      // is something in the way - a kerb they were about to step off, a wall ahead.
+ 
+       if (this.drivenVehicle && dToPlayer < 2.4 && Math.abs(this.drivenVehicle.speed) > 7) {
+         this.damagePed(ped, 100, Math.sin(this.drivenVehicle.yaw), Math.cos(this.drivenVehicle.yaw));
+@@ -8994,8 +9099,29 @@ export class KtaGameEngine {
+       const moveSpeed = ped.fleeTimer > 0 ? ped.speed * 2.3 : ped.speed;
+       if (ped.fleeTimer > 0) ped.fleeTimer -= dt;
+ 
+-      const nx = ped.x + Math.sin(ped.yaw) * moveSpeed * dt;
+-      const nz = ped.z + Math.cos(ped.yaw) * moveSpeed * dt;
++      let nx = ped.x + Math.sin(ped.yaw) * moveSpeed * dt;
++      let nz = ped.z + Math.cos(ped.yaw) * moveSpeed * dt;
++
++      // A civilian walks the pavement, not the lane. Nothing in the walker knew a
++      // kerb existed: the only geometry test was against buildings, so a step into
++      // the roadway was taken like any other and the street filled up with people
++      // standing in the traffic. If the next step lands inside the lane, the walker
++      // is put back on the pavement it came from and turned to walk along it.
++      // Crossing is not modelled, so they keep to their own side.
++      const kerb = this.nearestRoad(nx, nz);
++      if (kerb.gap < 6.4) {
++        const side = (kerb.alongX ? ped.z : ped.x) >= kerb.road ? 1 : -1;
++        if (kerb.alongX) {
++          ped.z = kerb.road + side * 7.6;
++          ped.yaw = Math.sin(ped.yaw) >= 0 ? Math.PI / 2 : -Math.PI / 2;
++        } else {
++          ped.x = kerb.road + side * 7.6;
++          ped.yaw = Math.cos(ped.yaw) >= 0 ? 0 : Math.PI;
++        }
++        nx = ped.x + Math.sin(ped.yaw) * moveSpeed * dt;
++        nz = ped.z + Math.cos(ped.yaw) * moveSpeed * dt;
++      }
++
+       const col = this.resolveBuildingCollision(nx, nz, 0.45, ped.y);
+       const hitSeaEdge =
+         (nx > MAINLAND_SHORE_X - 8 && nx < ISLAND_BOUNDS.minX + 4) ||
+-- 
+2.34.1
+
