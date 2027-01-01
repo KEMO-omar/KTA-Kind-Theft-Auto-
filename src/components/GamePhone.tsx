@@ -105,7 +105,7 @@ function usePhone(): PhoneState {
 }
 
 /** The small control at the bottom of the screen, where the dialogue box was. */
-export function PhoneButton({ language }: { language: Language }) {
+export function PhoneButton({ language, compact = false }: { language: Language; compact?: boolean }) {
   const state = usePhone();
   const t = UI[language];
   const unread = unreadCount(state);
@@ -120,7 +120,9 @@ export function PhoneButton({ language }: { language: Language }) {
         if (state.open) closePhone();
         else openPhone();
       }}
-      className={`pointer-events-auto relative flex items-center gap-1.5 rounded-full border px-3 py-1.5 shadow-lg transition-colors cursor-pointer ${
+      className={`pointer-events-auto relative flex items-center border shadow-lg transition-colors cursor-pointer ${
+        compact ? 'justify-center gap-1 rounded-lg px-2 py-1.5' : 'gap-1.5 rounded-full px-3 py-1.5'
+      } ${
         ringing
           ? 'border-amber-300/80 bg-amber-500 text-neutral-950'
           : 'border-white/20 bg-neutral-950/85 text-neutral-200 hover:bg-neutral-900'
@@ -129,7 +131,9 @@ export function PhoneButton({ language }: { language: Language }) {
     >
       {ringing && <span className="absolute inset-0 animate-ping rounded-full border border-amber-300/50" aria-hidden />}
       <Smartphone className={`h-4 w-4 ${ringing ? 'text-neutral-950' : 'text-amber-400'}`} />
-      <span className="font-arabic text-[11px] font-bold leading-none">{answer ? t.replyShort : t.phone}</span>
+      {!compact && (
+        <span className="font-arabic text-[11px] font-bold leading-none">{answer ? t.replyShort : t.phone}</span>
+      )}
       {answer ? (
         <span data-phone-answer="1" className="grid h-4 min-w-4 place-items-center rounded-full bg-neutral-950 px-1 font-hud text-[10px] font-bold leading-none text-amber-300">
           !
@@ -374,7 +378,14 @@ function ScreenHeader({
       </button>
       <div className="min-w-0 flex-1">
         <div className="font-arabic truncate text-[11px] font-bold text-white">{title}</div>
-        {subtitle ? <div className="font-arabic truncate text-[8px] text-neutral-400">{subtitle}</div> : null}
+        {/* The place line: where the scene is happening. It was cut to one
+            truncated line, which on a 390-tall phone left «قسم الشرطة · مكتب
+            المأمور · بعد نص الـ…» - the one line that says where he is, with
+            the answer cut off. Two lines now, and it wraps instead of
+            ellipsising. */}
+        {subtitle ? (
+          <div className="font-arabic line-clamp-2 text-[8px] leading-tight text-neutral-400">{subtitle}</div>
+        ) : null}
       </div>
       {right}
     </div>

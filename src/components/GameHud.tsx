@@ -314,6 +314,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         <div
           data-next-mission={hud.nextSpot.title}
           className="pointer-events-none absolute left-1/2 top-[max(4px,env(safe-area-inset-top))] z-20 -translate-x-1/2 flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-neutral-950/85 px-2.5 py-[3px] shadow-lg"
+          style={hud.bannerMessage ? { top: 30 } : undefined}
         >
           <span
             className="grid h-3.5 w-3.5 shrink-0 place-items-center"
@@ -389,6 +390,11 @@ export const GameHud: React.FC<GameHudProps> = ({
             >
               {muted ? <VolumeX className="w-4 h-4 text-neutral-400" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
             </button>
+            {/* The phone is a mode toggle, so it lives with the toggles. It
+                used to sit at the bottom centre, which is the one strip of
+                screen the dialogue needs: a caption flush to the bottom edge
+                had to fight it for the space. */}
+            <PhoneButton language={language} compact />
             {showTouch && weaponSwitcher(true)}
           </div>
           {showExtras && (
@@ -557,7 +563,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
 
               {hud.interiorPrompt && (
-                <div className="p-2.5 rounded-lg bg-neutral-950/95 border border-amber-400/60 text-white max-w-[265px] space-y-1.5 shadow-xl">
+                <div className="p-2 rounded-lg bg-neutral-950/95 border border-amber-400/60 text-white max-w-[212px] space-y-1 shadow-xl">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                     {hud.interiorPrompt.isSafehouse ? (
                       <Home className="w-3.5 h-3.5 shrink-0 text-teal-400" />
@@ -573,7 +579,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => onExecuteShopOption(hud.interiorPrompt!.shopId, opt.id)}
-                        className="pointer-events-auto w-full px-2 py-1.5 rounded bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/60 flex items-center justify-between gap-2 text-start text-[11px] cursor-pointer transition-colors"
+                        className="pointer-events-auto w-full px-1.5 py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-white/10 hover:border-amber-400/60 flex items-center justify-between gap-1.5 text-start text-[10px] cursor-pointer transition-colors"
                       >
                         <div className="min-w-0">
                           <div className="font-semibold text-white truncate">{opt.label[language]}</div>
@@ -745,11 +751,26 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Transient Center Banner */}
+      {/* Transient banner: a notice, and never in the middle of the screen.
+          It used to sit in the column flow between the top row and the
+          controls, which put «الكورنيش الجديد اتفتح» across the middle of the
+          road in every frame the verifier shot. It now hangs under the top
+          row, centred in the gap between the stats card and the right-hand
+          pills: top area, clear of the play area, still the first thing he
+          reads when something happens. */}
       {hud.bannerMessage && (
-        <div className="self-center px-5 py-2 rounded-lg bg-neutral-950/95 border border-amber-400/50 shadow-xl text-center z-10">
+        <div
+          data-banner={hud.bannerMessage.tone}
+          className="pointer-events-none absolute left-1/2 z-20 w-max max-w-[min(22rem,78vw)] -translate-x-1/2 rounded-lg border border-amber-400/50 bg-neutral-950/95 px-3 py-1 text-center shadow-xl"
+          /* The top strip, not the top row: 60 px put it straight through the
+             contextual prompt cards that start at 50. It sits in the very top
+             band instead, under the objective counter when a mission is
+             running, and the "next mission" chip steps down when a banner is
+             up so the two never share a line. */
+          style={{ top: hud.activeMission && !hud.isWasted ? 28 : 2 }}
+        >
           <div
-            className={`font-display text-base sm:text-xl font-bold tracking-wide ${
+            className={`font-display text-[12px] sm:text-base font-bold leading-tight tracking-wide ${
               hud.bannerMessage.tone === 'success'
                 ? 'text-emerald-400'
                 : hud.bannerMessage.tone === 'alert'
@@ -765,18 +786,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Bottom Center: Subtitles + Speedometer + Compact Weapon & Angle Switcher */}
-      <div className="flex flex-col items-center gap-2 pb-1">
-        {hud.subtitle && (
-          <div className="touch-safe-bottom w-full flex justify-center">
-            <div className="max-w-[min(28rem,92vw)] px-3 py-1.5 rounded-lg bg-neutral-950/92 border border-white/15 text-center shadow-lg">
-              <span className="whitespace-nowrap text-xs sm:text-sm font-bold" style={{ color: hud.subtitle.color }}>
-                {hud.subtitle.speaker}:{' '}
-              </span>
-              <span className="text-xs sm:text-sm text-white font-medium">{hud.subtitle.text}</span>
-            </div>
-          </div>
-        )}
-
+      <div className="flex flex-col items-center gap-1 pb-1">
         <div className="pointer-events-auto flex flex-col items-center gap-1.5">
           {hud.inVehicle && (
             <div className="px-3.5 py-1.5 rounded-lg bg-neutral-950/92 border border-white/15 flex items-center gap-3">
@@ -808,16 +818,28 @@ export const GameHud: React.FC<GameHudProps> = ({
           {!showTouch && weaponSwitcher(false)}
         </div>
 
-        {/*
-          The phone, where the dialogue box used to sit: one small control at
-          the bottom of the screen, under everything else and between the two
-          thumbs. It is not a new row in the HUD - the box that used to take
-          this band is gone, and the messages it showed live on the phone now.
-        */}
-        <div className="pointer-events-none flex justify-center pb-[max(0px,env(safe-area-inset-bottom))]">
-          <PhoneButton language={language} />
-        </div>
       </div>
+
+      {/* The caption, on the bottom edge: full width between the stick and the
+          action buttons, flush to the bottom of the screen. At the bottom edge
+          it covers the nearest two metres of road, which nobody is looking at,
+          instead of the middle of the road, which is where he is looking. */}
+      {/* The caption gives way to a shop panel: while the panel is open it
+          already says where he is and what he can buy, and the welcome line
+          under it was the same sentence twice on one screen. */}
+      {hud.subtitle && !phoneOpen && !hud.interiorPrompt && (
+        <div
+          data-subtitle={hud.subtitle.speaker}
+          className="pointer-events-none absolute inset-x-0 bottom-[max(6px,env(safe-area-inset-bottom))] z-20 flex justify-center px-1"
+        >
+          <div className="max-w-[min(34rem,68vw)] rounded-lg border border-white/15 bg-neutral-950/92 px-2.5 py-1 text-center shadow-lg">
+            <span className="whitespace-nowrap text-[11px] font-bold sm:text-[13px]" style={{ color: hud.subtitle.color }}>
+              {hud.subtitle.speaker}:{' '}
+            </span>
+            <span className="text-[11px] font-medium text-white sm:text-[13px]">{hud.subtitle.text}</span>
+          </div>
+        </div>
+      )}
 
       {/* Virtual Analog Touch Controls for Mobile & Tablet */}
       {showTouch && !hud.isWasted && (
