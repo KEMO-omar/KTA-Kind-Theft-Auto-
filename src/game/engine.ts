@@ -325,6 +325,10 @@ interface VehicleEntity {
   wheelRadius?: number;
   /** Last frame's yaw, so the front wheels can steer into a turn. */
   prevYaw?: number;
+  /** Heading a traffic car is turning towards, instead of snapping to it. */
+  turnTarget?: number;
+  /** Which road axis this car is committed to: 'x' travels along x, 'z' along z. */
+  laneAxis?: 'x' | 'z';
   /** A kerbside car: solid, enterable, and never moved by the traffic AI. */
   isParked?: boolean;
 }
@@ -9188,6 +9192,69 @@ export class KtaGameEngine {
   }
 
   /**
+   * The lane a car belongs in.
+   *
+   * Cars used to aim at the road centre, so two of them on the same road met
+   * head-on. A car now keeps to its own side: the road nearest it is found, the
+   * side is the right-hand side of the heading it is already travelling, and it
+   * steers back onto that line instead of down the middle. A turn commits it to
+   * the new road's lane - the axis it is on decides which road it is following,
+   * so a car that has just turned does not go looking for the old one.
+   */
+  private trafficLane(v: VehicleEntity) {
+    const LANE = 2.8;
+    // Nearest old-town carriageway, in either direction, plus the Corniche.
+    const nearestCentre = (value: number) =>
+      ROAD_CENTERS.reduce((best, c) => (Math.abs(c - value) < Math.abs(best - value) ? c : best), ROAD_CENTERS[0]);
+    const onCorniche = Math.abs(v.z - PLAN_CORNICHE.roadCentreX) < PLAN_CORNICHE.carriageway / 2 + 6;
+    if (onCorniche) {
+      // The Corniche runs along x; its lanes are offsets in z.
+      const axis: 'x' | 'z' = 'x';
+      const heading = Math.sin(v.yaw) >= 0 ? 1 : -1;
+      // Facing +x, the right-hand side is +z.
+      const targetZ = PLAN_CORNICHE.roadCentreX + heading * LANE;
+      return { axis, target: targetZ, current: v.z, along: v.x };
+    }
+    const alongX = Math.abs(Math.sin(v.yaw)) >= Math.abs(Math.cos(v.yaw));
+    if (alongX) {
+      const centre = nearestCentre(v.z);
+      // Not on an old-town carriageway: the plan's own roads are not in this
+      // grid, and pulling a car towards the nearest grid line would drag it
+      // a hundred metres off the road it is actually driving.
+      if (Math.abs(v.z - centre) > 14) return null;
+      const heading = Math.sin(v.yaw) >= 0 ? 1 : -1;
+      // Facing +x, right is +z; facing -x, right is -z.
+      return { axis: 'x' as const, target: centre + heading * LANE, current: v.z, along: v.x };
+    }
+    const centre = nearestCentre(v.x);
+    if (Math.abs(v.x - centre) > 14) return null;
+    const heading = Math.cos(v.yaw) >= 0 ? 1 : -1;
+    // Facing +z, right is -x; facing -z, right is +x.
+    return { axis: 'z' as const, target: centre - heading * LANE, current: v.x, along: v.z };
+  }
+
+  /**
+   * What a road is worth, in metres per second.
+   *
+   * The Corniche is a 17 m carriageway with the sea on one side and takes 11.
+   * The old-town grid is 12 m between kerbs with shopfronts, parked cars and
+   * people stepping off the pavement, and takes 7. One flat number for both was
+   * the reason traffic looked like it was on rails.
+   */
+  private trafficSpeedLimit(x: number, z: number) {
+    // The Corniche runs along world z = roadCentreX, from the plan's fromZ to
+    // toZ, which in world x is NEW_CITY_ORIGIN.x - toZ .. NEW_CITY_ORIGIN.x - fromZ.
+    const cornicheFromX = NEW_CITY_ORIGIN.x - PLAN_CORNICHE.toZ;
+    const cornicheToX = NEW_CITY_ORIGIN.x - PLAN_CORNICHE.fromZ;
+    const onCorniche =
+      Math.abs(z - PLAN_CORNICHE.roadCentreX) < PLAN_CORNICHE.carriageway / 2 + 6 &&
+      x > cornicheFromX &&
+      x < cornicheToX;
+    if (onCorniche) return 11;
+    return 7;
+  }
+
+  /**
    * Turn a car's wheels by the distance it covered.
    *
    * The rate is speed / tyre radius, not a fixed constant: a wheel that spins at
@@ -9457,19 +9524,105 @@ export class KtaGameEngine {
       }
 
       if (v.isTraffic) {
-        v.speed = 11.0;
+        // Traffic that moves like traffic.
+        //
+        // It used to run at a flat 11 m/s everywhere and snap a quarter turn on
+        // the spot whenever a building got in the way, which reads as slot cars
+        // rather than a street. Now the speed comes from the road, a turn is
+        // driven round at a steering rate instead of teleported, and a walker in
+        // the road is braked for.
+        const limit = this.trafficSpeedLimit(v.x, v.z);
+        if (v.turnTarget !== undefined) {
+          let diff = v.turnTarget - v.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const step = Math.min(Math.abs(diff), 2.4 * dt);
+          v.yaw += Math.sign(diff) * step;
+          if (Math.abs(diff) <= 0.05) v.turnTarget = undefined;
+        }
+
+        // Keep to the right-hand lane of the road it is on. A car mid-turn does
+        // not chase a lane; it picks the new road up when the turn is done.
+        if (v.turnTarget === undefined) {
+          const lane = this.trafficLane(v);
+          if (lane) v.laneAxis = lane.axis;
+          if (!lane) {
+            // Off the grid: keep the heading it has and do not chase a lane.
+          } else {
+          const error = lane.target - lane.current;
+          const headingYaw = lane.axis === 'x' ? (Math.sin(v.yaw) >= 0 ? Math.PI / 2 : -Math.PI / 2) : (Math.cos(v.yaw) >= 0 ? 0 : Math.PI);
+          const correction = THREE.MathUtils.clamp(error * 0.16, -0.45, 0.45);
+          const wanted = headingYaw + correction;
+          let diff = wanted - v.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          v.yaw += THREE.MathUtils.clamp(diff, -1.6 * dt, 1.6 * dt);
+          }
+        }
+
+        let target = limit;
+        if (v.turnTarget !== undefined) target = Math.min(target, 4.5);
+
+        // The car in front, in the same lane and the same direction: keep a gap.
+        // The look-ahead grows with speed, so a car doing 9 m/s starts easing off
+        // before the 14 m it needs to pull up, and the last metres taper instead
+        // of asking for a flat 4.5 and then a hard 0.
+        const lookAhead = Math.max(14, v.speed * 2.2 + 6);
+        for (const other of this.vehicles) {
+          if (other === v || !other.isTraffic || other.exploded) continue;
+          const dxo = other.x - v.x;
+          const dzo = other.z - v.z;
+          const gap = Math.hypot(dxo, dzo);
+          if (gap > lookAhead || gap < 0.01) continue;
+          const ahead = (dxo * Math.sin(v.yaw) + dzo * Math.cos(v.yaw)) / gap;
+          if (ahead < 0.75) continue;
+          target = Math.min(target, gap < 7 ? 0 : Math.min(4.5, (gap - 7) * 0.8 + 1.5));
+          break;
+        }
+        // Crossing traffic: a car does not drive through the box another car is
+        // already in. Same-direction traffic is the gap rule above and head-on
+        // traffic is lane keeping's job, so only a car at a wide angle counts.
+        // When both are stopped the lower id goes first, which breaks the tie
+        // instead of leaving two cars facing each other for ever.
+        for (const other of this.vehicles) {
+          if (other === v || !other.isTraffic || other.exploded) continue;
+          const dxo = other.x - v.x;
+          const dzo = other.z - v.z;
+          const fwd = dxo * Math.sin(v.yaw) + dzo * Math.cos(v.yaw);
+          if (fwd < 0.5 || fwd > 11) continue;
+          const side = Math.abs(dxo * Math.cos(v.yaw) - dzo * Math.sin(v.yaw));
+          if (side > 2.9) continue;
+          const facing = Math.sin(v.yaw) * Math.sin(other.yaw) + Math.cos(v.yaw) * Math.cos(other.yaw);
+          if (facing > 0.64 || facing < -0.64) continue;
+          if (other.speed < 0.4 && other.id > v.id) continue;
+          target = Math.min(target, fwd < 6 ? 0 : 3);
+          break;
+        }
+        // A player on foot in front of the car: brake, and stop if he is close.
+        if (!this.drivenVehicle) {
+          const toPlayerX = px - v.x;
+          const toPlayerZ = pz - v.z;
+          const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
+          if (distToPlayer > 0.01 && distToPlayer < 16) {
+            const ahead = (toPlayerX * Math.sin(v.yaw) + toPlayerZ * Math.cos(v.yaw)) / distToPlayer;
+            if (ahead > 0.5) target = Math.min(target, distToPlayer < 9 ? 0 : 4);
+          }
+        }
+        v.speed = THREE.MathUtils.damp(v.speed, target, 2.4, dt);
+
         const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
         const nz = v.z + Math.cos(v.yaw) * v.speed * dt;
         // The kerb this bounces off is the city's edge, not the world's. Bound
         // to the world box it would turn round 300 m out over empty ground.
         if (nx < CITY_BOUNDS.minX + 12 || nx > CITY_BOUNDS.maxX - 12 || nz < CITY_BOUNDS.minZ + 12 || nz > CITY_BOUNDS.maxZ - 12) {
-          v.yaw += Math.PI;
+          if (v.turnTarget === undefined) v.turnTarget = v.yaw + Math.PI;
           v.x = THREE.MathUtils.clamp(v.x, CITY_BOUNDS.minX + 14, CITY_BOUNDS.maxX - 14);
           v.z = THREE.MathUtils.clamp(v.z, CITY_BOUNDS.minZ + 14, CITY_BOUNDS.maxZ - 14);
         } else {
           const col = this.resolveBuildingCollision(nx, nz, 1.8, v.y);
-          if (col.hit) v.yaw += Math.PI / 2;
-          else {
+          if (col.hit) {
+            if (v.turnTarget === undefined) v.turnTarget = v.yaw + Math.PI / 2;
+          } else {
             v.x = col.x;
             v.z = col.z;
           }
