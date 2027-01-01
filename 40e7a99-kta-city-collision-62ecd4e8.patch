@@ -1,0 +1,240 @@
+From 4f5913730c4b49fd58bc2a3ff4c76e233acd481e Mon Sep 17 00:00:00 2001
+From: Instinct <agent@instinct>
+Date: Fri, 1 Jan 2027 07:27:21 +0200
+Subject: [PATCH] City: generated buildings are solid, pedestrians are solid,
+ and the old stand-in crowd is gone
+
+The downtown high-rise path built its mesh and returned before addBuilding, so
+every generated low-poly building - the tallest ones in the old town, 34 of the
+39 generated ones - had a mesh and no collider, and could be walked through.
+The collider now goes in from the geometry's own extents, before the return.
+
+The walker resolved buildings and vehicles but never people, so every pedestrian
+was a ghost. resolvePlayerAgainstPeds stops the player at a body's width, the
+same way the vehicle resolver does.
+
+buildStreetLife's instanced box people were the pre-rebuild model set standing
+static in the new district with no collider. Both calls are gone; the Corniche
+pavement is populated by the engine's own walking pedestrians instead, with
+eighteen more spawn points along that street so it does not go empty.
+
+Abqarino stands beside the player at spawn, where the opening line says he is,
+instead of 240 m away in the old town.
+---
+ src/game/city.ts                  | 16 ++++++++
+ src/game/engine.ts                | 61 +++++++++++++++++++++++++++++--
+ src/game/newCity/build.ts         | 18 ++++-----
+ src/game/newCity/downtownBuild.ts | 19 ++--------
+ 4 files changed, 83 insertions(+), 31 deletions(-)
+
+diff --git a/src/game/city.ts b/src/game/city.ts
+index 8c49a90..8c21020 100644
+--- a/src/game/city.ts
++++ b/src/game/city.ts
+@@ -3083,6 +3083,22 @@ export async function buildCityWorld(
+           genMesh.castShadow = true;
+           genMesh.receiveShadow = true;
+           scene.add(genMesh);
++          // The mesh is solid, so the collider has to be registered before this
++          // returns. It used to return here without one, and the generated
++          // buildings - every downtown high-rise among them - were the only
++          // buildings in the city a player could walk straight through: the
++          // box primitives they replaced were collided in the old path below,
++          // and that path never ran for them. The extents are the geometry's
++          // own (bays and storeys rounded up), not the layout slot's, so the
++          // wall he is stopped by is the wall he can see.
++          addBuilding({
++            x: bx + b.dx,
++            z: bz + b.dz,
++            w: built.width,
++            d: built.depth,
++            h: built.height,
++            roofY: 0.2 + built.height + 0.6,
++          });
+           return;
+         }
+         // District height: the same layout built in the residential streets comes
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index c5690c4..4452cfc 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -48,6 +48,14 @@ const MISSION_AUTOSAVE_SECONDS = 10;
+ const NEW_CITY_ORIGIN = { x: -260, z: 0 };
+ const NEW_CITY_TO_WORLD = (x: number, z: number) => ({ x: -z + NEW_CITY_ORIGIN.x, z: x + NEW_CITY_ORIGIN.z });
+ 
++/**
++ * Where a new run starts: the east pavement of the district Corniche, half a
++ * block from the junction. Written once because the player, the buddy who
++ * stands beside him and anything else placed relative to the spawn all read it.
++ */
++const SPAWN_X = -254.0;
++const SPAWN_Z = 28;
++
+ 
+ /**
+  * [new-city] Aseela's café on the Corniche, and the spot chapter 1 sends the
+@@ -584,9 +592,9 @@ export class KtaGameEngine {
+     if (this.staticMerge) setStaticMergeEnabled(this.staticMerge, enabled);
+   }
+ 
+-  private playerX = -254.0;
++  private playerX = SPAWN_X;
+   private playerY = 0.2;
+-  private playerZ = 28;
++  private playerZ = SPAWN_Z;
+   private playerVx = 0;
+   private playerVy = 0;
+   private liftPromptKey = 0;
+@@ -2242,8 +2250,13 @@ export class KtaGameEngine {
+     // two leads never look like generic bodies.
+     const buddyLook = buddyIsAbqarino ? CHARACTER_LOOKS.abqarino : CHARACTER_LOOKS.kimo;
+     this.attachNpcModel(rig, buddyLook.modelId, buddyLook.height, undefined, buddyLook);
+-    const bx = -22;
+-    const bz = -46;
++    // Beside the player, where the opening line says he is: "your mate
++    // Abqarino is standing next to you". He used to stand at the old town's
++    // -22, -46, which is 240 m from the Corniche spawn the player now starts
++    // on, so the line pointed at nobody and the spawn frame had him alone.
++    // Derived from the spawn itself, so moving the spawn moves the buddy.
++    const bx = SPAWN_X + 1.7;
++    const bz = SPAWN_Z + 1.4;
+     rig.group.position.set(bx, 0, bz);
+     this.scene.add(rig.group);
+ 
+@@ -2613,6 +2626,37 @@ export class KtaGameEngine {
+     }
+   }
+ 
++  /**
++   * Walking into a person stops you, the same way a car does.
++   *
++   * The walker resolved buildings and vehicles and nothing else, so every
++   * pedestrian in the city was a ghost: the player walked through the people on
++   * the pavement, which is exactly what he reported. Peds have no velocity of
++   * their own worth pushing back on, so the player is moved out of the body and
++   * keeps only the part of his motion that runs along it.
++   */
++  private resolvePlayerAgainstPeds() {
++    const radius = 0.45 * Math.max(0.7, this.currentPlayerScale);
++    const minDist = 0.42 + radius;
++    for (const p of this.peds) {
++      if (p.dead) continue;
++      if (Math.abs(p.y - this.playerY) > 2.0) continue;
++      const dx = this.playerX - p.x;
++      const dz = this.playerZ - p.z;
++      const dist = Math.hypot(dx, dz);
++      if (dist >= minDist) continue;
++      const nx = dist > 0.001 ? dx / dist : 1;
++      const nz = dist > 0.001 ? dz / dist : 0;
++      this.playerX = p.x + nx * minDist;
++      this.playerZ = p.z + nz * minDist;
++      const into = this.playerVx * nx + this.playerVz * nz;
++      if (into < 0) {
++        this.playerVx -= into * nx;
++        this.playerVz -= into * nz;
++      }
++    }
++  }
++
+   private spawnSingleNpc(
+     idx: number,
+     options?: {
+@@ -2839,6 +2883,14 @@ export class KtaGameEngine {
+       [20, -10], [36, -2], [12, -18], [44, -12], [25, 6], [34, 12],
+       // along the Corniche kerb, both directions from the spawn corner
+       [100, -200], [108, -160], [100, -120], [108, -60], [100, 40], [108, 90], [100, 140], [108, 200],
++      // The pavement he walks on, both ways from the spawn corner. These stand
++      // where the old instanced crowd stood: that crowd was static, had no
++      // collider and belonged to the pre-rebuild art, so it is gone - and the
++      // street keeps its people because they are these, walking.
++      [-60, -6], [-40, -9], [-20, -4], [0, -8], [8, -11], [52, -6], [64, -9], [76, -4],
++      [88, -7], [120, -5], [140, -9], [160, -6],
++      // and the promenade on the water side
++      [-30, 12], [0, 14], [40, 11], [70, 15], [110, 12], [150, 14],
+     ];
+     cornichePeds.forEach(([px, pz], idx) => {
+       const world = NEW_CITY_TO_WORLD(px, pz);
+@@ -8150,6 +8202,7 @@ export class KtaGameEngine {
+       this.playerX = col.x;
+       this.playerZ = col.z;
+       this.resolvePlayerAgainstVehicles();
++      this.resolvePlayerAgainstPeds();
+ 
+       this.walkPhase += dt * Math.max(5.5, actualSpeed * 1.28);
+       this.heroCharacter?.update(dt, actualSpeed);
+diff --git a/src/game/newCity/build.ts b/src/game/newCity/build.ts
+index 577a79a..2c69308 100644
+--- a/src/game/newCity/build.ts
++++ b/src/game/newCity/build.ts
+@@ -2,7 +2,6 @@ import * as THREE from 'three';
+ import { buildCornicheStrip } from './corniche';
+ import { buildStreetFurniture } from './streetProps';
+ import { buildFacadeSpill } from './facadeLight';
+-import { buildStreetLife } from './streetLife';
+ import { buildParkedCars, type ParkedCarPlacement } from './parkedCars';
+ import { cornicheSlots, cornicheTerminusSlots, CORNICHE } from './layout';
+ import { loadBuildingManifest, placeGlbBuilding, prefetchGlbBuilding, type GlbCollider } from '../glbBuildings';
+@@ -301,16 +300,13 @@ export async function buildNewCity(options: NewCityOptions): Promise<NewCityResu
+   const parkedPlacements: ParkedCarPlacement[] = [];
+ 
+   if (options.life !== false) {
+-    group.add(buildStreetLife({
+-      fromX: CORNICHE.fromX + 40,
+-      toX: CORNICHE.toX - 40,
+-      promenadeNearZ: 9.5,
+-      promenadeFarZ: 17.0,
+-      buildingPavementZ: -8.6,
+-      groundY: 0.2,
+-      count: 34,
+-    }).group);
+-
++    // The crowd here used to be buildStreetLife(): 34 instanced box people,
++    // static and with no collider. That is the old game's model set standing in
++    // the new district, and Kareem reported it as exactly that - the characters
++    // from the old build, frozen, with Kimo walking through them. The street is
++    // populated now by the engine's own pedestrians (the skinned GLB rigs that
++    // walk, are tracked, and are solid), so the stand-ins are gone rather than
++    // deleted: the pavement still has people on it.
+     try {
+       // The kerbside cars are placements, not a group: the engine builds each
+       // one as a vehicle from the delivered sedan body, so a car that can be
+diff --git a/src/game/newCity/downtownBuild.ts b/src/game/newCity/downtownBuild.ts
+index 9d05809..93e910a 100644
+--- a/src/game/newCity/downtownBuild.ts
++++ b/src/game/newCity/downtownBuild.ts
+@@ -2,7 +2,6 @@ import * as THREE from 'three';
+ import { DOWNTOWN, downtownPlots, downtownStreets, downtownLamps } from './downtown';
+ import { buildFacadeSpill } from './facadeLight';
+ import { batchStaticDistrict } from './batching';
+-import { buildStreetLife } from './streetLife';
+ import { loadBuildingManifest, placeGlbBuilding, type GlbCollider } from '../glbBuildings';
+ 
+ /**
+@@ -212,21 +211,9 @@ export async function buildDowntown(options: {
+   // people and become part of the wall. One call, the same one the Corniche
+   // makes; it is built along local +X, so the group is turned to run up the
+   // north-south street.
+-  const lifeStreetX = DOWNTOWN.northSouth[1];
+-  const life = buildStreetLife({
+-    fromX: DOWNTOWN.z0 + 6,
+-    toX: DOWNTOWN.z1 - 6,
+-    promenadeNearZ: 3.4,
+-    promenadeFarZ: 6.0,
+-    buildingPavementZ: -3.4,
+-    groundY: 0.2,
+-    lampX: lampSpots.filter((spot) => Math.abs(spot.x - lifeStreetX) < 8).map((spot) => spot.z),
+-    count: 44,
+-    seed: 7331,
+-  });
+-  life.group.rotation.y = -Math.PI / 2;
+-  life.group.position.set(lifeStreetX, 0, 0);
+-  options.scene.add(life.group);
++  // The instanced stand-in crowd (buildStreetLife) that used to stand here is
++  // gone: static box people from the old asset set, no collider, walk-through.
++  // The engine's pedestrians are the street's people now.
+ 
+   options.scene.add(group);
+   return { group, buildings: plots.length, lamps: lampSpots.length, pointLights: lights.length, spills: spill.patches, batch };
+-- 
+2.34.1
+
