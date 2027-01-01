@@ -1,0 +1,257 @@
+From cb4de3be5de35bffbfe866b3d9eb20659e39d651 Mon Sep 17 00:00:00 2001
+From: Instinct Agent <agent@instinct.com>
+Date: Fri, 1 Jan 2027 08:03:11 +0200
+Subject: [PATCH] Campaign end: the delivered film, its title, and a fade into
+ the card
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The scene file arrives from the other side exactly in the shape the slot reads:
+id and missionId campaign-end, three contiguous move shots of 10, 7 and 8
+seconds, a 1.5 s tail, 26.5 s total, no cast, no lines, no card of its own.
+npm run cinema:check: no problems, one finished event, cuts land, lock -> unlock.
+Nothing in it needed changing.
+
+The overlay keeps the film's own title «الفجر» and drops only the «قبل المهمة»
+label above it, on this route alone.
+
+The card fades in over 420 ms instead of appearing in one frame: a film ends by
+releasing its last frame, and the handover should read as the film ending rather
+than the screen changing under him. Reduced motion turns the fade off.
+---
+ src/components/CampaignEndCard.tsx      |   2 +-
+ src/components/CinematicOverlay.tsx     |  20 ++--
+ src/data/films/scenes/campaign-end.json | 129 ++++++++++++++++++++++++
+ src/index.css                           |  23 +++++
+ 4 files changed, 166 insertions(+), 8 deletions(-)
+ create mode 100644 src/data/films/scenes/campaign-end.json
+
+diff --git a/src/components/CampaignEndCard.tsx b/src/components/CampaignEndCard.tsx
+index b81a97a..fff58f4 100644
+--- a/src/components/CampaignEndCard.tsx
++++ b/src/components/CampaignEndCard.tsx
+@@ -85,7 +85,7 @@ export function CampaignEndCard({ hud, language, onFinish }: CampaignEndCardProp
+ 
+   return (
+     <div
+-      className="absolute inset-0 z-50 select-none overflow-hidden"
++      className="campaign-card-in absolute inset-0 z-50 select-none overflow-hidden"
+       data-campaign-end
+       role="dialog"
+       aria-modal="true"
+diff --git a/src/components/CinematicOverlay.tsx b/src/components/CinematicOverlay.tsx
+index 3aadcd1..df0f39b 100644
+--- a/src/components/CinematicOverlay.tsx
++++ b/src/components/CinematicOverlay.tsx
+@@ -45,13 +45,13 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
+   const isOpening = view.opening;
+   // The end of the campaign is not "before the mission": there is no mission
+   // after it, and a banner saying one is about to start is the opposite of what
+-  // is happening. It gets no label at all - the card that follows says
+-  // everything - while the skip control and the progress hairline stay, because
+-  // they are about the film, not about a mission.
++  // is happening. It keeps the film's own title and loses the label above it;
++  // the skip control and the progress hairline stay, because they are about the
++  // film, not about a mission.
+   const isCampaignEnd = view.missionId === CAMPAIGN_END_FILM_ID;
+   // The title card belongs to the opening of the film and gets out of the way.
+   // The opening film has its own card at the end instead.
+-  const showTitle = !isOpening && !isCampaignEnd && view.elapsed < 3.2;
++  const showTitle = !isOpening && view.elapsed < 3.2;
+   const bar = 'absolute inset-x-0 bg-black';
+ 
+   return (
+@@ -92,10 +92,16 @@ function FilmFrame({ view, language }: { view: CinemaView; language: Language })
+       {showTitle && (
+         <div className="absolute inset-x-0 top-[12vh] flex justify-center pointer-events-none">
+           <div className="px-4 py-2 text-center">
+-            <div className="text-[11px] tracking-[0.35em] text-amber-300/80 font-hud uppercase">
+-              {language === 'ar' ? 'قبل المهمة' : 'Before the mission'}
++            {!isCampaignEnd && (
++              <div className="text-[11px] tracking-[0.35em] text-amber-300/80 font-hud uppercase">
++                {language === 'ar' ? 'قبل المهمة' : 'Before the mission'}
++              </div>
++            )}
++            <div
++              className={`${isCampaignEnd ? '' : 'mt-1 '}text-xl sm:text-2xl font-bold text-white/95 drop-shadow`}
++            >
++              {title}
+             </div>
+-            <div className="mt-1 text-xl sm:text-2xl font-bold text-white/95 drop-shadow">{title}</div>
+           </div>
+         </div>
+       )}
+diff --git a/src/data/films/scenes/campaign-end.json b/src/data/films/scenes/campaign-end.json
+new file mode 100644
+index 0000000..4d25826
+--- /dev/null
++++ b/src/data/films/scenes/campaign-end.json
+@@ -0,0 +1,129 @@
++{
++  "id": "campaign-end",
++  "missionId": "campaign-end",
++  "title": {
++    "en": "Dawn",
++    "ar": "الفجر"
++  },
++  "music": [
++    {
++      "at": 0,
++      "kind": "swell"
++    },
++    {
++      "at": 17,
++      "kind": "swell"
++    }
++  ],
++  "shots": [
++    {
++      "kind": "move",
++      "id": "the-front",
++      "start": 0,
++      "duration": 10,
++      "keys": [
++        {
++          "pos": {
++            "x": -72.5,
++            "y": 1.75,
++            "z": -16
++          },
++          "look": {
++            "x": -80.5,
++            "y": 4.3,
++            "z": 12
++          },
++          "fov": 42,
++          "t": 0
++        },
++        {
++          "pos": {
++            "x": -72.5,
++            "y": 1.6,
++            "z": -10
++          },
++          "look": {
++            "x": -80.5,
++            "y": 4.3,
++            "z": 12
++          },
++          "fov": 42,
++          "t": 1
++        }
++      ]
++    },
++    {
++      "kind": "move",
++      "id": "the-door",
++      "start": 10,
++      "duration": 7,
++      "keys": [
++        {
++          "pos": {
++            "x": -73.0,
++            "y": 1.25,
++            "z": 5.4
++          },
++          "look": {
++            "x": -79.0,
++            "y": 1.3,
++            "z": 11.0
++          },
++          "fov": 38,
++          "t": 0
++        },
++        {
++          "pos": {
++            "x": -73.3,
++            "y": 1.27,
++            "z": 5.8
++          },
++          "look": {
++            "x": -79.1,
++            "y": 1.32,
++            "z": 11.0
++          },
++          "fov": 38,
++          "t": 1
++        }
++      ]
++    },
++    {
++      "kind": "move",
++      "id": "the-rise",
++      "start": 17,
++      "duration": 8,
++      "keys": [
++        {
++          "pos": {
++            "x": -80.2,
++            "y": 1.5,
++            "z": 7.5
++          },
++          "look": {
++            "x": -79.5,
++            "y": 4.2,
++            "z": 12
++          },
++          "fov": 50,
++          "t": 0
++        },
++        {
++          "pos": {
++            "x": -80.2,
++            "y": 1.5,
++            "z": 6.0
++          },
++          "look": {
++            "x": -78.0,
++            "y": 6.8,
++            "z": 12
++          },
++          "fov": 52,
++          "t": 1
++        }
++      ]
++    }
++  ],
++  "tail": 1.5
++}
+\ No newline at end of file
+diff --git a/src/index.css b/src/index.css
+index f2dd12d..2a68fcf 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -90,6 +90,29 @@
+   }
+ }
+ 
++/* The campaign-complete card arrives at the end of a film, not out of a menu.
++   A film ends by releasing its last frame in one go, so the card comes up with a
++   short fade instead of a jump: the handover reads as the film ending rather
++   than the screen changing under him. */
++@keyframes campaign-card-in {
++  from {
++    opacity: 0;
++  }
++  to {
++    opacity: 1;
++  }
++}
++
++.campaign-card-in {
++  animation: campaign-card-in 420ms ease-out both;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .campaign-card-in {
++    animation: none;
++  }
++}
++
+ /* A bar that shares the bottom of the screen with the touch pads: lift it clear
+    of the band instead of drawing it under a thumb. */
+ .touch-safe-bottom {
+-- 
+2.34.1
+
