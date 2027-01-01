@@ -10407,9 +10407,27 @@ export class KtaGameEngine {
               }
             }
           }
-          // Both sides blocked: keep the pulled-in point, which is at least not
-          // inside a wall.
-          void slid;
+          // Both sides blocked by the same wall. Keeping the pulled-in point
+          // there is not good enough: it sits on the player's head and the frame
+          // fills with his own jacket, which is the complaint from the other
+          // side of the wall. Swing the camera around him instead, at the same
+          // minimum distance and height, until it finds open air.
+          if (!slid) {
+            const r = KtaGameEngine.CAMERA_MIN_TRAIL;
+            const ty = headY + (wantY - headY) * tMin;
+            for (const angle of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3.0, -3.0]) {
+              const yaw = this.cameraOrbitYaw + angle;
+              const tx = px + Math.sin(yaw) * r;
+              const tz = pz + Math.cos(yaw) * r;
+              if (!this.pointInsideBuilding(tx, ty, tz) && !this.pointInsideBuilding(tx, ty + 0.35, tz)) {
+                desiredX = tx;
+                desiredY = ty;
+                desiredZ = tz;
+                slid = true;
+                break;
+              }
+            }
+          }
         }
       }
     }
