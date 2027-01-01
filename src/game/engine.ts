@@ -657,6 +657,20 @@ export class KtaGameEngine {
   /** The print works, where missions 2, 6 and 7 stand. */
   printWorksSpots: ReturnType<typeof buildPrintWorks>['spots'] | null = null;
   staticMerge: StaticMergeResult | null = null;
+  /**
+   * How much of the camera trail the static city leaves clear, 0 to 1.
+   *
+   * `pointInsideBuilding` knows the city's buildings and nothing else, so an
+   * awning, a shopfront canopy or a bridge parapet is invisible to it: stand
+   * under one and the camera goes inside it and the frame fills with the back
+   * of the canopy. The merged static meshes are exactly the geometry with no
+   * collider of its own, and a ray against them is the honest test. It is one
+   * ray, re-cast every fourth frame and held between casts, because the camera
+   * moves smoothly enough that a stale answer cannot be seen.
+   */
+  private cameraRay = new THREE.Raycaster();
+  private cameraClearFraction = 1;
+  private cameraOcclusionTick = 0;
 
   /** Turn the static merge on or off at runtime, for A/B walks and frames. */
   setStaticMerge(enabled: boolean): void {
@@ -10168,6 +10182,22 @@ export class KtaGameEngine {
   }
 
   /** Is this point inside a building the camera should not pass through? */
+  /** Everything the camera may not be inside. Static props are the ray's job. */
+  private cameraBlocked(x: number, y: number, z: number): boolean {
+    return this.pointInsideBuilding(x, y, z);
+  }
+
+  /** True when a ray hit belongs to the player's own body, not to the city. */
+  private isPlayerBody(object: THREE.Object3D): boolean {
+    let node: THREE.Object3D | null = object;
+    while (node) {
+      if (node === this.playerRig.group) return true;
+      if (this.heroCharacter && node === this.heroCharacter.root) return true;
+      node = node.parent;
+    }
+    return false;
+  }
+
   private pointInsideBuilding(x: number, y: number, z: number) {
     const list = this.city?.buildings;
     if (!list) return false;
@@ -10325,6 +10355,45 @@ export class KtaGameEngine {
     // that is inside a building. 16 steps, not 10, because a wall is 0.3 m
     // thick and a 10-step sample over 5.4 m steps straight over it.
     let camT = 1;
+    // Static geometry has no collider of its own, so the building walk below
+    // cannot see an awning, a canopy or a parapet. One ray against the merged
+    // static city answers that, and it is held for four frames: a camera cannot
+    // cross a canopy in four frames at walking pace, and the cast is not free.
+    this.cameraOcclusionTick -= 1;
+    if (this.cameraOcclusionTick <= 0) {
+      this.cameraOcclusionTick = 4;
+      const dx = wantX - px;
+      const dy = wantY - headY;
+      const dz = wantZ - pz;
+      const len = Math.hypot(dx, dy, dz);
+      if (len > 0.001) {
+        // Cast from where the camera wants to be back toward the head, not the
+        // other way: a canopy slab is drawn to be seen from underneath, and a
+        // ray coming up at it from below passes straight through a single-sided
+        // face. From the camera's side the slab is the first thing it meets.
+        _vec3A.set(wantX, wantY, wantZ);
+        _vec3B.set(-dx / len, -dy / len, -dz / len);
+        this.cameraRay.set(_vec3A, _vec3B);
+        this.cameraRay.far = len;
+        // The merged group is not the whole city: an awning or a canopy that
+        // was never merged sits outside it, and the camera went inside exactly
+        // those. Cast against the scene and skip the player's own body, which
+        // is the one thing the ray must never treat as an obstacle.
+        const hits = this.cameraRay.intersectObjects(this.scene.children, true);
+        let obstruction = len;
+        for (const hit of hits) {
+          if (this.isPlayerBody(hit.object)) continue;
+          obstruction = hit.distance;
+          break;
+        }
+        // The hit is measured from the camera, so the clear part of the trail is
+        // the whole trail minus the distance behind the obstruction.
+        this.cameraClearFraction = obstruction < len ? Math.max(0.1, (len - obstruction - 0.35) / len) : 1;
+      } else {
+        this.cameraClearFraction = 1;
+      }
+    }
+    camT = Math.min(camT, this.cameraClearFraction);
     for (let i = 1; i <= 16; i++) {
       const t = i / 16;
       if (
@@ -10412,6 +10481,18 @@ export class KtaGameEngine {
           // fills with his own jacket, which is the complaint from the other
           // side of the wall. Swing the camera around him instead, at the same
           // minimum distance and height, until it finds open air.
+          if (!slid) {
+            // A gap too narrow for the camera at head height: a doorway, an alley
+            // between two walls. Looking down at him from above the gap is still a
+            // readable frame; sitting on his head is not.
+            const up = headY + 2.3;
+            if (!this.cameraBlocked(px, up, pz)) {
+              desiredX = px;
+              desiredY = up;
+              desiredZ = pz;
+              slid = true;
+            }
+          }
           if (!slid) {
             const r = KtaGameEngine.CAMERA_MIN_TRAIL;
             const ty = headY + (wantY - headY) * tMin;
