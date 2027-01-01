@@ -39,6 +39,8 @@ export type BrandAssetKey =
   // Street advertising: two posters of Kareem's own, one portrait, one wide.
   | 'advertElhadMomtaz'
   | 'advertGeely'
+  | 'advertObour'
+  | 'advertMelhama'
   | 'portraitBarai'
   | 'portraitPharmacy'
   | 'portraitTamer'
@@ -1285,6 +1287,26 @@ export async function createCityTextures(renderer: THREE.WebGLRenderer): Promise
       fallbackSub: 'انطلق بلا حدود',
       bg: '#101a26',
       accent: '#8ab4d8',
+    },
+    {
+      key: 'advertObour',
+      url: asset('/ads/advertObour.jpg'),
+      defaultAspect: 1.0,
+      isTransparent: false,
+      fallbackTitle: 'عبور لاند',
+      fallbackSub: 'جبنة فيتا',
+      bg: '#1c3a5a',
+      accent: '#f0c75e',
+    },
+    {
+      key: 'advertMelhama',
+      url: asset('/ads/advertMelhama.jpg'),
+      defaultAspect: 0.667,
+      isTransparent: false,
+      fallbackTitle: 'ملحمة الوكالة',
+      fallbackSub: 'صراع الهيبة والنفوذ',
+      bg: '#141a24',
+      accent: '#d8a23a',
     },
     {
       key: 'signRefai',

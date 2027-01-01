@@ -6,6 +6,7 @@ import { DISTRICTS, districtAt, DISTRICT_HEIGHT_SCALE, MIN_BUILDING_HEIGHT, type
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CityTextures, withRepeat, type BrandAssetSlot } from './textures';
 import { buildSignBoard } from './signBoards';
+import { addStreetAdvertising } from './streetPosters';
 import { createWaterMaterial, WaterUniforms } from './water';
 import { buildingMaterial, buildLowPolyBuilding, buildSittableChair } from './lowPolyBuildings';
 import { makeRng } from './noise';
@@ -4738,6 +4739,24 @@ export async function buildCityWorld(
       }
     });
   }
+
+  // Kareem's four street posters, placed after the static merge so they keep
+  // their own lit faces. Two wide ads on their own posts beside the road, the
+  // square one on the grocer's front, the film poster on a shop wall a player
+  // walks past - each one where its own shape belongs.
+  const boundsOf = (id: string) => interiors.find((i) => i.id === id)?.bounds;
+  addStreetAdvertising({
+    scene,
+    neonMats,
+    slots: {
+      momtaz: textures.brandAssets.advertElhadMomtaz,
+      geely: textures.brandAssets.advertGeely,
+      obour: textures.brandAssets.advertObour,
+      melhama: textures.brandAssets.advertMelhama,
+    },
+    grocer: boundsOf('alnour-market-interior'),
+    techShop: boundsOf('abqarino-tech-shop'),
+  });
 
   await maybeYield();
   return {
