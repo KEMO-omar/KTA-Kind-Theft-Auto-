@@ -1,4 +1,4 @@
 {
   "_comment": "The one web build the app is allowed to take. Set buildId to the buildId of a verified build and merge this file; publish_manifest.py writes stable=true only when the build it is publishing has exactly this buildId. Clear it to nothing to approve nothing. A buildId from an older build approves nothing.",
-  "buildId": "A_ghNvi8"
+  "buildId": "C4IPTGZj"
 }
