@@ -1,0 +1,200 @@
+From 716cc34c4232f0beb142c00f4284d60a5896c19f Mon Sep 17 00:00:00 2001
+From: kta <kta@local>
+Date: Fri, 1 Jan 2027 08:53:09 +0200
+Subject: [PATCH] camera: cast both ways, and keep the camera below whatever is
+ over his head
+
+---
+ src/game/engine.ts | 111 +++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 86 insertions(+), 25 deletions(-)
+
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index ca4db9d..9e51ab5 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -671,6 +671,14 @@ export class KtaGameEngine {
+   private cameraRay = new THREE.Raycaster();
+   private cameraClearFraction = 1;
+   private cameraOcclusionTick = 0;
++  /**
++   * The height of whatever is directly over his head, or 0 when nothing is
++   * within reach. A canopy is never between the camera and his head, so neither
++   * trail cast sees it: stand him under one with the camera level with the
++   * slab's edge and the frame fills with its underside while the occlusion test
++   * reports the trail clear. The camera is kept a metre below this instead.
++   */
++  private cameraCeilingY = 0;
+ 
+   /** Turn the static merge on or off at runtime, for A/B walks and frames. */
+   setStaticMerge(enabled: boolean): void {
+@@ -10205,11 +10213,6 @@ export class KtaGameEngine {
+   }
+ 
+   /** Is this point inside a building the camera should not pass through? */
+-  /** Everything the camera may not be inside. Static props are the ray's job. */
+-  private cameraBlocked(x: number, y: number, z: number): boolean {
+-    return this.pointInsideBuilding(x, y, z);
+-  }
+-
+   /** True when a ray hit belongs to the player's own body, not to the city. */
+   private isPlayerBody(object: THREE.Object3D): boolean {
+     let node: THREE.Object3D | null = object;
+@@ -10390,31 +10393,58 @@ export class KtaGameEngine {
+       const dz = wantZ - pz;
+       const len = Math.hypot(dx, dy, dz);
+       if (len > 0.001) {
+-        // Cast from where the camera wants to be back toward the head, not the
+-        // other way: a canopy slab is drawn to be seen from underneath, and a
+-        // ray coming up at it from below passes straight through a single-sided
+-        // face. From the camera's side the slab is the first thing it meets.
++        // Both directions, because each one has a blind spot and the canopy at
++        // the hospital entrance sat in both.
++        //
++        // Outward from his head: a surface that the camera's own point is
++        // already inside (a sign plane, the face of a slab) is never met by a
++        // ray that starts inside it, so a single inward cast reported the whole
++        // trail clear and left the camera buried in the canopy with
++        // cameraClearFraction at 1.00. His head is in open air, so a ray leaving
++        // it meets that near face.
++        // Back from where the camera wants to be: a slab drawn to be seen from
++        // underneath is front-side only, and a ray coming up at it from below
++        // passes straight through. From the camera's side the slab is the first
++        // thing it meets.
++        //
++        // Both skip the player's own body, the one thing that is never an
++        // obstacle. The nearer of the two answers wins, measured from his head.
++        const inv = 1 / len;
++        let clear = len;
+         _vec3A.set(wantX, wantY, wantZ);
+-        _vec3B.set(-dx / len, -dy / len, -dz / len);
++        _vec3B.set(-dx * inv, -dy * inv, -dz * inv);
+         this.cameraRay.set(_vec3A, _vec3B);
+         this.cameraRay.far = len;
+-        // The merged group is not the whole city: an awning or a canopy that
+-        // was never merged sits outside it, and the camera went inside exactly
+-        // those. Cast against the scene and skip the player's own body, which
+-        // is the one thing the ray must never treat as an obstacle.
+-        const hits = this.cameraRay.intersectObjects(this.scene.children, true);
+-        let obstruction = len;
+-        for (const hit of hits) {
++        for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
+           if (this.isPlayerBody(hit.object)) continue;
+-          obstruction = hit.distance;
++          clear = Math.min(clear, len - hit.distance);
+           break;
+         }
+-        // The hit is measured from the camera, so the clear part of the trail is
+-        // the whole trail minus the distance behind the obstruction.
+-        this.cameraClearFraction = obstruction < len ? Math.max(0.1, (len - obstruction - 0.35) / len) : 1;
++        _vec3A.set(px, headY, pz);
++        _vec3B.set(dx * inv, dy * inv, dz * inv);
++        this.cameraRay.set(_vec3A, _vec3B);
++        this.cameraRay.far = len;
++        for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
++          if (this.isPlayerBody(hit.object)) continue;
++          clear = Math.min(clear, hit.distance);
++          break;
++        }
++        this.cameraClearFraction = clear < len ? Math.max(0.1, (clear - 0.35) / len) : 1;
+       } else {
+         this.cameraClearFraction = 1;
+       }
++      // What is over his head, if anything: a shopfront canopy, an entrance
++      // slab, a bridge. The camera may not sit level with it.
++      _vec3A.set(px, headY, pz);
++      _vec3B.set(0, 1, 0);
++      this.cameraRay.set(_vec3A, _vec3B);
++      this.cameraRay.far = 4.2;
++      this.cameraCeilingY = 0;
++      for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
++        if (this.isPlayerBody(hit.object)) continue;
++        this.cameraCeilingY = headY + hit.distance;
++        break;
++      }
+     }
+     camT = Math.min(camT, this.cameraClearFraction);
+     for (let i = 1; i <= 16; i++) {
+@@ -10470,6 +10500,30 @@ export class KtaGameEngine {
+     // building. Only `pointInsideBuilding` is needed for that, so this adds no
+     // new geometry query. When both sides are blocked (a corner, a doorway) the
+     // pulled-in point above stands exactly as it did before.
++    // One test for every place the camera is moved to when the trail is
++    // blocked. Buildings answer by their colliders; everything else - the
++    // canopy, the entrance, a sign - answers to the same ray the trail uses, and
++    // it is cast from his head so a point that is already inside something
++    // cannot report itself clear. The camera used to be pushed back out to its
++    // minimum distance on the strength of the building test alone, which is how
++    // it ended up behind the hospital doors looking at the back of the entrance.
++    const spotClear = (x: number, y: number, z: number): boolean => {
++      const ex = x - px;
++      const ey = y - headY;
++      const ez = z - pz;
++      const l = Math.hypot(ex, ey, ez);
++      if (l < 0.001) return true;
++      if (this.pointInsideBuilding(x, y, z)) return false;
++      _vec3A.set(px, headY, pz);
++      _vec3B.set(ex / l, ey / l, ez / l);
++      this.cameraRay.set(_vec3A, _vec3B);
++      this.cameraRay.far = Math.max(0.01, l - 0.15);
++      for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
++        if (this.isPlayerBody(hit.object)) continue;
++        return false;
++      }
++      return true;
++    };
+     if (trailLen > 0.01) {
+       const currentDist = Math.hypot(desiredX - px, desiredY - headY, desiredZ - pz);
+       if (currentDist < KtaGameEngine.CAMERA_MIN_TRAIL) {
+@@ -10477,7 +10531,7 @@ export class KtaGameEngine {
+         const baseX = px + trailX * tMin;
+         const baseY = headY + trailY * tMin;
+         const baseZ = pz + trailZ * tMin;
+-        if (!this.pointInsideBuilding(baseX, baseY, baseZ)) {
++        if (spotClear(baseX, baseY, baseZ)) {
+           desiredX = baseX;
+           desiredY = baseY;
+           desiredZ = baseZ;
+@@ -10491,7 +10545,7 @@ export class KtaGameEngine {
+               const tz = baseZ + rightZ * off;
+               // Two heights: the camera's own and a shoulder above it, so a low
+               // wall does not pass a test the camera itself would fail.
+-              if (!this.pointInsideBuilding(tx, baseY, tz) && !this.pointInsideBuilding(tx, baseY + 0.35, tz)) {
++              if (spotClear(tx, baseY, tz) || spotClear(tx, baseY + 0.35, tz)) {
+                 desiredX = tx;
+                 desiredY = baseY;
+                 desiredZ = tz;
+@@ -10509,7 +10563,7 @@ export class KtaGameEngine {
+             // between two walls. Looking down at him from above the gap is still a
+             // readable frame; sitting on his head is not.
+             const up = headY + 2.3;
+-            if (!this.cameraBlocked(px, up, pz)) {
++            if (spotClear(px, up, pz)) {
+               desiredX = px;
+               desiredY = up;
+               desiredZ = pz;
+@@ -10523,7 +10577,7 @@ export class KtaGameEngine {
+               const yaw = this.cameraOrbitYaw + angle;
+               const tx = px + Math.sin(yaw) * r;
+               const tz = pz + Math.cos(yaw) * r;
+-              if (!this.pointInsideBuilding(tx, ty, tz) && !this.pointInsideBuilding(tx, ty + 0.35, tz)) {
++              if (spotClear(tx, ty, tz)) {
+                 desiredX = tx;
+                 desiredY = ty;
+                 desiredZ = tz;
+@@ -10536,6 +10590,13 @@ export class KtaGameEngine {
+       }
+     }
+ 
++    // Under a slab, keep the camera a metre below it. Dropping the height is
++    // what moves the slab's underside out of the top of the frame; pulling the
++    // trail in cannot, because he is standing under it too.
++    if (this.cameraCeilingY > 0) {
++      desiredY = Math.max(py + 1.05, Math.min(desiredY, this.cameraCeilingY - 1.0));
++    }
++
+     _vec3A.set(desiredX, desiredY, desiredZ);
+     if (snapCamera) this.camera.position.copy(_vec3A);
+     else this.camera.position.lerp(_vec3A, 1 - Math.exp(-(aiming ? 15 : 10) * dt));
+-- 
+2.34.1
+
