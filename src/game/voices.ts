@@ -42,22 +42,43 @@ export function voiceClipUrl(character: VoiceCharacterId, line: number): string 
 }
 
 /**
- * Plays one recorded line at a time. A second line stops the first, so two
- * characters in a scene never talk over each other.
+ * Plays recorded lines, one per speaker.
+ *
+ * It used to be one player for the whole cast: `play()` stopped whatever was
+ * running, so the moment a second character opened his mouth the first was cut
+ * mid-word. Measured on the live build, an Aseela line 6.3 s long reached 0.6 s
+ * and died when the next speaker started. A scene is two people talking, and
+ * the second one does not get to erase the first.
+ *
+ * So each character owns an element. A new line replaces that character's own
+ * line - a person cannot say two things at once - and leaves everyone else's
+ * running, which is what lets two of them overlap. `stop()` still stops the
+ * whole cast, for the cues that end a scene.
  */
 export class VoicePlayer {
-  private audio: HTMLAudioElement | null = null;
-  private currentKey: string | null = null;
+  private elements = new Map<VoiceCharacterId, HTMLAudioElement>();
+  private keys = new Map<VoiceCharacterId, string>();
+  private order: VoiceCharacterId[] = [];
 
   /** Start a line; resolves with its duration in seconds (0 if unknown). */
   play(character: VoiceCharacterId, line: number, volume = 1): Promise<number> {
-    this.stop();
+    this.stopSpeaker(character);
     const url = voiceClipUrl(character, line);
     const audio = new Audio(url);
     audio.volume = volume;
     audio.preload = 'auto';
-    this.audio = audio;
-    this.currentKey = `${character}_L${line}`;
+    this.elements.set(character, audio);
+    this.keys.set(character, `${character}_L${line}`);
+    this.order = [...this.order.filter((c) => c !== character), character];
+    // A line that finishes on its own leaves the map: nothing is holding it,
+    // and a stale element would keep reporting a key that is no longer on air.
+    audio.addEventListener('ended', () => {
+      if (this.elements.get(character) === audio) {
+        this.elements.delete(character);
+        this.keys.delete(character);
+        this.order = this.order.filter((c) => c !== character);
+      }
+    });
     return new Promise<number>((resolve) => {
       let settled = false;
       const settle = (seconds: number) => {
@@ -77,16 +98,41 @@ export class VoicePlayer {
     });
   }
 
-  stop() {
-    if (this.audio) {
-      this.audio.pause();
-      this.audio.src = '';
-      this.audio = null;
+  /** Take one speaker off the air. */
+  stopSpeaker(character: VoiceCharacterId) {
+    const audio = this.elements.get(character);
+    if (audio) {
+      audio.pause();
+      audio.src = '';
+      this.elements.delete(character);
+      this.keys.delete(character);
+      this.order = this.order.filter((c) => c !== character);
     }
-    this.currentKey = null;
   }
 
+  /** Take the whole cast off the air. A scene's end, not a new line. */
+  stop() {
+    for (const character of [...this.elements.keys()]) this.stopSpeaker(character);
+    this.order = [];
+  }
+
+  /** The line that started most recently and is still running, for the debug HUD. */
   get playingKey(): string | null {
-    return this.audio && !this.audio.paused ? this.currentKey : null;
+    for (let i = this.order.length - 1; i >= 0; i -= 1) {
+      const character = this.order[i];
+      const audio = this.elements.get(character);
+      if (audio && !audio.paused) return this.keys.get(character) ?? null;
+    }
+    return null;
+  }
+
+  /** Every line on the air right now, oldest first. For tests and for the debug HUD. */
+  get playing(): Array<{ character: VoiceCharacterId; key: string }> {
+    const out: Array<{ character: VoiceCharacterId; key: string }> = [];
+    for (const character of this.order) {
+      const audio = this.elements.get(character);
+      if (audio && !audio.paused) out.push({ character, key: this.keys.get(character) ?? '' });
+    }
+    return out;
   }
 }

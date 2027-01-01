@@ -882,7 +882,16 @@ export class KtaGameEngine {
   private subtitle: DialogueSubtitle | null = null;
   private voices = new VoicePlayer();
   /** A recorded story scene: who speaks next, and how long the current take runs. */
-  private storyScene: { lines: ScriptLine[]; index: number; timer: number } | null = null;
+  /**
+   * `awaitingTake` is the scene holding still while a recorded line loads.
+   *
+   * Without it the scene advanced on the next frame, because a take's length
+   * only arrives with its metadata: `timer` was still the previous line's
+   * (already spent) value, so three lines could fire inside fifty milliseconds
+   * and each one cut the one before it. Measured on the live build: four
+   * speakers' lines started within 50 ms of each other at the top of mission 1.
+   */
+  private storyScene: { lines: ScriptLine[]; index: number; timer: number; awaitingTake?: boolean } | null = null;
   private storyActors: THREE.Group[] = [];
   /**
    * The actors a film spawned, and the gameplay bodies it hid, so both can be
@@ -6007,7 +6016,10 @@ export class KtaGameEngine {
 
   /** Start a recorded scene: each line plays in order, then the mission ends. */
   private startStoryScene(lines: ScriptLine[]) {
-    this.storyScene = { lines, index: -1, timer: 0.8 };
+    // A line from whatever was playing before does not get to talk over the
+    // scene that is starting.
+    this.voices.stop();
+    this.storyScene = { lines, index: -1, timer: 0.8, awaitingTake: false };
   }
 
   /** How long to hold a line nobody recorded, so it can be read. */
@@ -6018,6 +6030,10 @@ export class KtaGameEngine {
   private tickStoryScene(dt: number) {
     const scene = this.storyScene;
     if (!scene) return;
+    // A take whose length is not known yet: the scene waits for it rather than
+    // stepping over it. The promise below always settles - a load, an error or
+    // the six-second fallback - so this cannot hold a scene for ever.
+    if (scene.awaitingTake) return;
     scene.timer -= dt;
     if (scene.timer > 0) return;
     scene.index += 1;
@@ -6041,9 +6057,12 @@ export class KtaGameEngine {
 
     if (line.voice) {
       // The take owns the timing: the next line waits for this one to finish.
+      // The scene is held until its length is known, so nothing steps on it.
       const voice = line.voice;
+      scene.awaitingTake = true;
       void this.voices.play(voice.character, voice.line).then((seconds) => {
         if (this.storyScene !== scene) return;
+        scene.awaitingTake = false;
         scene.timer = Math.max(1.1, seconds + 0.55);
       });
     } else {
