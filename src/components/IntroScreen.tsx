@@ -58,6 +58,13 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
   // taps it when he is ready.
   const [newBuild, setNewBuild] = useState<string | null>(null);
   useEffect(() => {
+    // Inside the Android wrapper there is no version.json to compare against: the
+    // page is served from appassets and the interceptor refuses the network, so a
+    // fetch here would 404 on every load. The app's way forward is the gated
+    // updater and a new APK, not a web build, so the comparison can never come
+    // out right - and a pill that can never be satisfied is worse than none. The
+    // wrapper sets KTA_APP at load; a web tab is unaffected.
+    if (typeof window !== 'undefined' && (window as unknown as { KTA_APP?: unknown }).KTA_APP) return;
     let cancelled = false;
     fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -65,6 +72,8 @@ export const IntroScreen: React.FC<IntroScreenProps> = ({
         const build = (data as { build?: unknown } | null)?.build;
         if (!cancelled && typeof build === 'string' && build && build !== BUILD_ID) setNewBuild(build);
       })
+      // A failed fetch is "cannot tell", not "behind". Silence is the right
+      // answer when we do not know: an offline player must not be told to update.
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);

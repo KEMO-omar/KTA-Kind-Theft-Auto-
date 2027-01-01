@@ -16,6 +16,13 @@ interface TouchControlsProps {
   onInteract: () => void;
   /** The phone is open: the right thumb is busy, so the action pad steps aside. */
   padHidden?: boolean;
+  /**
+   * The phone is open, which pauses the world: the stick cannot move him while
+   * it is up. A live-looking control that does nothing is indistinguishable from
+   * a frozen game - that is exactly what the player reported as "it hangs" - so
+   * the stick goes dim and untouchable, and says why.
+   */
+  stickDisabled?: boolean;
 }
 
 /**
@@ -50,6 +57,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   onCycleDriveCam,
   onInteract,
   padHidden = false,
+  stickDisabled = false,
 }) => {
   const t = STRINGS[language];
   const stickRef = useRef<HTMLDivElement | null>(null);
@@ -125,7 +133,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     <div dir="ltr" className="pointer-events-none fixed inset-0 z-20 select-none">
       {/* Bottom left: the stick, with its ticks, its arrow and its run arc. */}
       <div
-        className="pointer-events-auto absolute"
+        className={`absolute ${stickDisabled ? 'pointer-events-none opacity-35' : 'pointer-events-auto'}`}
         data-ui-block
         style={{
           left: 'max(1rem, calc(env(safe-area-inset-left) + 0.75rem))',
@@ -183,6 +191,11 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             />
           </div>
         </div>
+        {stickDisabled && (
+          <div className="pointer-events-none absolute -top-6 left-0 w-[150px] rounded-md bg-neutral-950/85 px-2 py-1 text-center text-[10px] font-hud text-amber-200">
+            {language === 'ar' ? 'اقفل التليفون عشان تمشي' : 'Close the phone to move'}
+          </div>
+        )}
       </div>
 
       {/* Right thumb: one primary, three secondaries. It steps aside when the

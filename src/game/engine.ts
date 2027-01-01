@@ -678,9 +678,9 @@ export class KtaGameEngine {
    * ray, re-cast every fourth frame and held between casts, because the camera
    * moves smoothly enough that a stale answer cannot be seen.
    */
-  private cameraRay = new THREE.Raycaster();
   private cameraClearFraction = 1;
-  private cameraOcclusionTick = 0;
+  /** How far along the wanted trail the camera is actually sitting, damped. */
+  private cameraTrailT = 1;
   /**
    * The height of whatever is directly over his head, or 0 when nothing is
    * within reach. A canopy is never between the camera and his head, so neither
@@ -688,7 +688,6 @@ export class KtaGameEngine {
    * slab's edge and the frame fills with its underside while the occlusion test
    * reports the trail clear. The camera is kept a metre below this instead.
    */
-  private cameraCeilingY = 0;
 
   /** Turn the static merge on or off at runtime, for A/B walks and frames. */
   setStaticMerge(enabled: boolean): void {
@@ -764,6 +763,9 @@ export class KtaGameEngine {
   private parkedCars: VehicleEntity[] = [];
   /** Abqarino's car, waiting at the exit for as long as the attempt lasts. */
   private mission09Car: VehicleEntity | null = null;
+  /** The way out's marker: it is born after the pause system has collected its
+   *  list, so it follows the pause state on its own rather than being missed. */
+  private mission09ExitMarker: THREE.Mesh | null = null;
   private peds: PedEntity[] = [];
   /** Counts down between pedestrian streaming passes; see streamPedestrians. */
   private pedStreamTimer = 0;
@@ -3651,6 +3653,11 @@ export class KtaGameEngine {
       });
     }
     for (const marker of this.gameplayMarkers) marker.visible = visible;
+    // The way-out marker is created mid-mission, after the list above has been
+    // collected once, so it is not in it. It follows the same pause state here
+    // instead: a green cylinder hanging through a cutscene or the pause menu is
+    // the fix looking unfinished.
+    if (this.mission09ExitMarker) this.mission09ExitMarker.visible = visible;
   }
 
   private applyPaused(p: boolean, reason: 'menu' | 'scene' | null) {
@@ -6872,6 +6879,19 @@ export class KtaGameEngine {
     }
     this.clearMission09Car();
     this.spawnMission09Car();
+    // The trigger sits five metres past where the car is parked and it was
+    // invisible: the objective said "reach Abqarino's car", a player stopped at
+    // the car, and the counter sat at 0/1 with nothing in front of him to walk
+    // towards. The marker is the destination, so the thing he is told to reach
+    // is the thing he can see. The condition and the radius are untouched.
+    // Cleared first so the marker cannot stack: this runs once per attempt on
+    // every path out of the room, and two rings on the same spot look like one.
+    this.clearMissionMarkers();
+    this.spawnMissionCheckpoints(
+      [{ x: MISSION_09.exit.x, z: MISSION_09.exit.z, radius: MISSION_09.exit.radius }],
+      0x22c55e,
+    );
+    this.mission09ExitMarker = this.missionTargets[this.missionTargets.length - 1]?.marker ?? null;
     this.emitHud();
   }
 
@@ -10670,6 +10690,69 @@ export class KtaGameEngine {
     return false;
   }
 
+  /**
+   * The fraction of the way from his head to the wanted camera point that a
+   * building leaves clear.
+   *
+   * Buildings are the only occluders the camera answers to. The city's props -
+   * posts, bins, awnings, signs, parked cars - carry no collider, so the player
+   * walks through them; a camera that treated them as walls collapsed onto his
+   * back whenever he stood inside one, which was most of the street. This is
+   * plain arithmetic against the same boxes the walk below uses, so it costs a
+   * loop instead of a raycast against every object in the scene.
+   */
+  private buildingClearFraction(
+    px: number,
+    headY: number,
+    pz: number,
+    wantX: number,
+    wantY: number,
+    wantZ: number,
+  ): number {
+    const list = this.city?.buildings;
+    if (!list || list.length === 0) return 1;
+    const dx = wantX - px;
+    const dy = wantY - headY;
+    const dz = wantZ - pz;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-3) return 1;
+    const pad = 0.3;
+    const reach = len + 2;
+    let entry = 1;
+    for (const b of list) {
+      const halfW = b.w / 2 + pad;
+      const halfD = b.d / 2 + pad;
+      // Cheap reject: a box whose footprint is nowhere near either end.
+      if (b.x + halfW < px - reach && b.x + halfW < wantX - reach) continue;
+      if (b.x - halfW > px + reach && b.x - halfW > wantX + reach) continue;
+      if (b.z + halfD < pz - reach && b.z + halfD < wantZ - reach) continue;
+      if (b.z - halfD > pz + reach && b.z - halfD > wantZ + reach) continue;
+      let t0 = 0;
+      let t1 = 1;
+      const slab = (o: number, d: number, lo: number, hi: number): boolean => {
+        if (Math.abs(d) < 1e-6) return o >= lo && o <= hi;
+        let a = (lo - o) / d;
+        let c = (hi - o) / d;
+        if (a > c) {
+          const swap = a;
+          a = c;
+          c = swap;
+        }
+        if (a > t0) t0 = a;
+        if (c < t1) t1 = c;
+        return t0 <= t1;
+      };
+      const inside =
+        slab(px, dx, b.x - halfW, b.x + halfW) &&
+        slab(headY, dy, -1, b.h + 0.2) &&
+        slab(pz, dz, b.z - halfD, b.z + halfD);
+      // t0 <= 0 means his head is already inside it: nothing to pull back from.
+      if (!inside || t0 <= 0) continue;
+      if (t0 < entry) entry = t0;
+    }
+    return entry >= 1 ? 1 : Math.max(0, (entry * len - 0.35) / len);
+  }
+
   private pointInsideBuilding(x: number, y: number, z: number) {
     const list = this.city?.buildings;
     if (!list) return false;
@@ -10688,7 +10771,7 @@ export class KtaGameEngine {
    * the player - so this is the floor that keeps him able to see, with the
    * sideways slide in `updateCamera` finding a clear spot at this distance.
    */
-  private static readonly CAMERA_MIN_TRAIL = 1.9;
+  private static readonly CAMERA_MIN_TRAIL = 2.2;
 
   private updateCamera(dt: number) {
     // Read once and clear, so a snap applies to exactly one frame and every
@@ -10781,7 +10864,14 @@ export class KtaGameEngine {
       return;
     }
 
-    // On-Foot Camera (Over-the-shoulder ADS aiming + Giant/Mini scaling + Indoor containment!)
+    // On-Foot Camera (over-the-shoulder ADS aiming + Giant/Mini scaling + Indoor containment!)
+    //
+    // The trail is shortened by buildings and by nothing else. A building is the
+    // only thing in this city that can stop the player, so it is the only thing
+    // that can legitimately come between his head and a camera placed behind him.
+    // Everything he can walk through - a lamppost, a bin, an awning, a sign -
+    // used to count as an occluder, and standing inside one pinned the camera at
+    // its floor and put it in his back.
     const aiming = this.isAimActive();
     const indoors = Boolean(this.currentInterior);
     const targetFov = aiming ? 46 : indoors ? 56 : 60;
@@ -10791,20 +10881,21 @@ export class KtaGameEngine {
     const scaleCamMul = indoors ? 1.0 : 0.6 + 0.4 * this.currentPlayerScale;
     // A mission that asked for its own camera gets it, and only while it runs.
     const profile = this.cameraProfile;
-    const dist = (profile ? profile.trail : indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4) * scaleCamMul;
+    const trail = (profile ? profile.trail : indoors ? (aiming ? 2.4 : 3.1) : aiming ? 3.2 : 5.4) * scaleCamMul;
     const height = (profile ? profile.height : indoors ? 1.85 : aiming ? 1.78 : 2.65) * scaleCamMul;
     const rightX = Math.cos(this.cameraOrbitYaw);
     const rightZ = -Math.sin(this.cameraOrbitYaw);
     const shoulderOffset = (aiming ? 0.62 : 0.22) * scaleCamMul;
 
-    let desiredX = px + Math.sin(this.cameraOrbitYaw) * dist + rightX * shoulderOffset;
-    let desiredZ = pz + Math.cos(this.cameraOrbitYaw) * dist + rightZ * shoulderOffset;
-    let desiredY = py + height + Math.sin(this.cameraPitch) * (aiming ? 1.3 : 1.8) * scaleCamMul;
+    const headY = py + 1.45;
+    let wantX = px + Math.sin(this.cameraOrbitYaw) * trail + rightX * shoulderOffset;
+    let wantZ = pz + Math.cos(this.cameraOrbitYaw) * trail + rightZ * shoulderOffset;
+    let wantY = py + height + Math.sin(this.cameraPitch) * (aiming ? 1.3 : 1.8) * scaleCamMul;
 
     if (this.currentInterior) {
       const b = this.currentInterior.bounds;
-      desiredX = THREE.MathUtils.clamp(desiredX, b.minX + 0.55, b.maxX - 0.55);
-      desiredZ = THREE.MathUtils.clamp(desiredZ, b.minZ + 0.55, b.maxZ - 0.55);
+      wantX = THREE.MathUtils.clamp(wantX, b.minX + 0.55, b.maxX - 0.55);
+      wantZ = THREE.MathUtils.clamp(wantZ, b.minZ + 0.55, b.maxZ - 0.55);
       // ...and under the room's own ceiling, not the shell's. The hospital
       // hangs a suspended ceiling at 3.05 m inside a 5.6 m shell, so the old
       // 4.05 m limit put the camera above the slab looking at its back.
@@ -10814,248 +10905,48 @@ export class KtaGameEngine {
       // under the deck whenever he was on top of it. For every interior whose
       // floor is at ground level this is zero and nothing moves.
       const deckRise = Math.max(0, py - (this.currentInterior.floorY ?? 0) - 0.4);
-      desiredY = THREE.MathUtils.clamp(desiredY, 1.3 + deckRise, Math.min(4.05, roomCeiling - 0.45) + deckRise);
-    }
-    // Camera collision. If a building sits between the player's head and where
-    // the camera wants to be, bring the camera in to just short of it, so it
-    // never ends up inside a wall or under a floor.
-    const headY = py + 1.45;
-    const wantX = desiredX;
-    const wantY = desiredY;
-    const wantZ = desiredZ;
-    const setCameraOnTrail = (t: number) => {
-      desiredX = px + (wantX - px) * t;
-      desiredY = headY + (wantY - headY) * t;
-      desiredZ = pz + (wantZ - pz) * t;
-    };
-    // Sample the trail from the head outwards and stop before the first point
-    // that is inside a building. 16 steps, not 10, because a wall is 0.3 m
-    // thick and a 10-step sample over 5.4 m steps straight over it.
-    let camT = 1;
-    // Static geometry has no collider of its own, so the building walk below
-    // cannot see an awning, a canopy or a parapet. One ray against the merged
-    // static city answers that, and it is held for four frames: a camera cannot
-    // cross a canopy in four frames at walking pace, and the cast is not free.
-    this.cameraOcclusionTick -= 1;
-    if (this.cameraOcclusionTick <= 0) {
-      this.cameraOcclusionTick = 4;
-      const dx = wantX - px;
-      const dy = wantY - headY;
-      const dz = wantZ - pz;
-      const len = Math.hypot(dx, dy, dz);
-      if (len > 0.001) {
-        // Both directions, because each one has a blind spot and the canopy at
-        // the hospital entrance sat in both.
-        //
-        // Outward from his head: a surface that the camera's own point is
-        // already inside (a sign plane, the face of a slab) is never met by a
-        // ray that starts inside it, so a single inward cast reported the whole
-        // trail clear and left the camera buried in the canopy with
-        // cameraClearFraction at 1.00. His head is in open air, so a ray leaving
-        // it meets that near face.
-        // Back from where the camera wants to be: a slab drawn to be seen from
-        // underneath is front-side only, and a ray coming up at it from below
-        // passes straight through. From the camera's side the slab is the first
-        // thing it meets.
-        //
-        // Both skip the player's own body, the one thing that is never an
-        // obstacle. The nearer of the two answers wins, measured from his head.
-        const inv = 1 / len;
-        let clear = len;
-        _vec3A.set(wantX, wantY, wantZ);
-        _vec3B.set(-dx * inv, -dy * inv, -dz * inv);
-        this.cameraRay.set(_vec3A, _vec3B);
-        this.cameraRay.far = len;
-        for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
-          if (this.isPlayerBody(hit.object)) continue;
-          clear = Math.min(clear, len - hit.distance);
-          break;
-        }
-        _vec3A.set(px, headY, pz);
-        _vec3B.set(dx * inv, dy * inv, dz * inv);
-        this.cameraRay.set(_vec3A, _vec3B);
-        this.cameraRay.far = len;
-        for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
-          if (this.isPlayerBody(hit.object)) continue;
-          clear = Math.min(clear, hit.distance);
-          break;
-        }
-        this.cameraClearFraction = clear < len ? Math.max(0.1, (clear - 0.35) / len) : 1;
-      } else {
-        this.cameraClearFraction = 1;
-      }
-      // What is over his head, if anything: a shopfront canopy, an entrance
-      // slab, a bridge. The camera may not sit level with it.
-      _vec3A.set(px, headY, pz);
-      _vec3B.set(0, 1, 0);
-      this.cameraRay.set(_vec3A, _vec3B);
-      this.cameraRay.far = 4.2;
-      this.cameraCeilingY = 0;
-      for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
-        if (this.isPlayerBody(hit.object)) continue;
-        this.cameraCeilingY = headY + hit.distance;
-        break;
-      }
-    }
-    camT = Math.min(camT, this.cameraClearFraction);
-    for (let i = 1; i <= 16; i++) {
-      const t = i / 16;
-      if (
-        this.pointInsideBuilding(
-          px + (wantX - px) * t,
-          headY + (wantY - headY) * t,
-          pz + (wantZ - pz) * t,
-        )
-      ) {
-        camT = (i - 1) / 16;
-        break;
-      }
-    }
-    // The floor used to be 0.16 and the floored point was never tested, so a
-    // player standing against a wall still put the camera inside it: the frame
-    // filled with the wall, and then with the roof slab. Walk the trail back
-    // until the camera is genuinely clear.
-    for (let guard = 0; guard < 16; guard++) {
-      setCameraOnTrail(camT);
-      if (!this.pointInsideBuilding(desiredX, desiredY, desiredZ)) break;
-      camT = Math.max(0, camT - 1 / 16);
-    }
-    // Where the trail collision wants the camera: the last clear point, or the
-    // head itself when even that is inside (a doorway, a stair landing).
-    const trailX = wantX - px;
-    const trailY = wantY - headY;
-    const trailZ = wantZ - pz;
-    const trailLen = Math.hypot(trailX, trailY, trailZ);
-    const placeOnTrail = (t: number) => {
-      desiredX = px + trailX * t;
-      desiredY = headY + trailY * t;
-      desiredZ = pz + trailZ * t;
-    };
-    if (camT <= 0) {
-      desiredX = px;
-      desiredY = headY;
-      desiredZ = pz;
-    } else {
-      placeOnTrail(camT);
+      wantY = THREE.MathUtils.clamp(wantY, 1.3 + deckRise, Math.min(4.05, roomCeiling - 0.45) + deckRise);
     }
 
-    // A player with his back to a wall used to get the trail pulled all the way
-    // onto his head - or, when the head itself tested as inside, the camera put
-    // there outright - and the frame filled with the inside of his own jacket.
-    // That is the one state where he can see nothing at all, and a street lined
-    // with buildings produces it constantly.
-    //
-    // So hold a floor: the camera keeps at least CAMERA_MIN_TRAIL from the head,
-    // and pays for it sideways - along the same shoulder axis the shot is offset
-    // along - until it finds a spot at that distance that is not inside a
-    // building. Only `pointInsideBuilding` is needed for that, so this adds no
-    // new geometry query. When both sides are blocked (a corner, a doorway) the
-    // pulled-in point above stands exactly as it did before.
-    // One test for every place the camera is moved to when the trail is
-    // blocked. Buildings answer by their colliders; everything else - the
-    // canopy, the entrance, a sign - answers to the same ray the trail uses, and
-    // it is cast from his head so a point that is already inside something
-    // cannot report itself clear. The camera used to be pushed back out to its
-    // minimum distance on the strength of the building test alone, which is how
-    // it ended up behind the hospital doors looking at the back of the entrance.
-    const spotClear = (x: number, y: number, z: number): boolean => {
-      const ex = x - px;
-      const ey = y - headY;
-      const ez = z - pz;
-      const l = Math.hypot(ex, ey, ez);
-      if (l < 0.001) return true;
-      if (this.pointInsideBuilding(x, y, z)) return false;
-      _vec3A.set(px, headY, pz);
-      _vec3B.set(ex / l, ey / l, ez / l);
-      this.cameraRay.set(_vec3A, _vec3B);
-      this.cameraRay.far = Math.max(0.01, l - 0.15);
-      for (const hit of this.cameraRay.intersectObjects(this.scene.children, true)) {
-        if (this.isPlayerBody(hit.object)) continue;
-        return false;
-      }
-      return true;
-    };
-    if (trailLen > 0.01) {
-      const currentDist = Math.hypot(desiredX - px, desiredY - headY, desiredZ - pz);
-      if (currentDist < KtaGameEngine.CAMERA_MIN_TRAIL) {
-        const tMin = Math.min(1, KtaGameEngine.CAMERA_MIN_TRAIL / trailLen);
-        const baseX = px + trailX * tMin;
-        const baseY = headY + trailY * tMin;
-        const baseZ = pz + trailZ * tMin;
-        if (spotClear(baseX, baseY, baseZ)) {
-          desiredX = baseX;
-          desiredY = baseY;
-          desiredZ = baseZ;
-        } else {
-          const step = 0.45;
-          let slid = false;
-          for (const side of [1, -1]) {
-            for (let k = 1; k <= 4 && !slid; k++) {
-              const off = step * k * side;
-              const tx = baseX + rightX * off;
-              const tz = baseZ + rightZ * off;
-              // Two heights: the camera's own and a shoulder above it, so a low
-              // wall does not pass a test the camera itself would fail.
-              if (spotClear(tx, baseY, tz) || spotClear(tx, baseY + 0.35, tz)) {
-                desiredX = tx;
-                desiredY = baseY;
-                desiredZ = tz;
-                slid = true;
-              }
-            }
-          }
-          // Both sides blocked by the same wall. Keeping the pulled-in point
-          // there is not good enough: it sits on the player's head and the frame
-          // fills with his own jacket, which is the complaint from the other
-          // side of the wall. Swing the camera around him instead, at the same
-          // minimum distance and height, until it finds open air.
-          if (!slid) {
-            // A gap too narrow for the camera at head height: a doorway, an alley
-            // between two walls. Looking down at him from above the gap is still a
-            // readable frame; sitting on his head is not.
-            const up = headY + 2.3;
-            if (spotClear(px, up, pz)) {
-              desiredX = px;
-              desiredY = up;
-              desiredZ = pz;
-              slid = true;
-            }
-          }
-          if (!slid) {
-            const r = KtaGameEngine.CAMERA_MIN_TRAIL;
-            const ty = headY + (wantY - headY) * tMin;
-            for (const angle of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3.0, -3.0]) {
-              const yaw = this.cameraOrbitYaw + angle;
-              const tx = px + Math.sin(yaw) * r;
-              const tz = pz + Math.cos(yaw) * r;
-              if (spotClear(tx, ty, tz)) {
-                desiredX = tx;
-                desiredY = ty;
-                desiredZ = tz;
-                slid = true;
-                break;
-              }
-            }
-          }
-        }
-      }
-    }
+    // How far along that trail the camera may actually sit. Buildings only, and
+    // never nearer than CAMERA_MIN_TRAIL: a view that is a little tight is a
+    // camera doing its job, a camera inside the character is not. One clamped
+    // distance replaces the old hunt - along the trail, sideways, overhead, ten
+    // orbit angles - which paid twenty full-scene raycasts a frame to land
+    // somewhere unpredictable.
+    const trailLen = Math.hypot(wantX - px, wantY - headY, wantZ - pz);
+    const minT = Math.min(1, KtaGameEngine.CAMERA_MIN_TRAIL / Math.max(0.01, trailLen));
+    const clearT = this.buildingClearFraction(px, headY, pz, wantX, wantY, wantZ);
+    const targetT = THREE.MathUtils.clamp(clearT, minT, 1);
+    this.cameraClearFraction = targetT;
+    // In fast, out slow: stepping behind a wall should not throw the view, and
+    // stepping back out of cover should not snap it.
+    this.cameraTrailT = snapCamera
+      ? targetT
+      : THREE.MathUtils.damp(this.cameraTrailT, targetT, targetT < this.cameraTrailT ? 9 : 3.5, dt);
+    const t = THREE.MathUtils.clamp(this.cameraTrailT, minT, 1);
 
-    // Under a slab, keep the camera a metre below it. Dropping the height is
-    // what moves the slab's underside out of the top of the frame; pulling the
-    // trail in cannot, because he is standing under it too.
-    if (this.cameraCeilingY > 0) {
-      desiredY = Math.max(py + 1.05, Math.min(desiredY, this.cameraCeilingY - 1.0));
-    }
+    const desiredX = px + (wantX - px) * t;
+    const desiredZ = pz + (wantZ - pz) * t;
+    // A short trail sits a little higher than the ray alone would put it, so a
+    // tight camera looks over his shoulder instead of at the back of it.
+    const desiredY = Math.max(py + 1.15, headY + (wantY - headY) * t + (1 - t) * 0.45);
 
     _vec3A.set(desiredX, desiredY, desiredZ);
     if (snapCamera) this.camera.position.copy(_vec3A);
     else this.camera.position.lerp(_vec3A, 1 - Math.exp(-(aiming ? 15 : 10) * dt));
 
     const lookHeight = (aiming ? 1.48 : 1.38) * this.currentPlayerScale;
-    // Pitch has to move the look target, not only the camera, or the view stays
-    // pinned to the player and the sky is unreachable.
-    const pitchLook = -Math.sin(this.cameraPitch) * dist * 0.95;
+    // The look target holds him in the same part of the frame whatever the trail
+    // is doing: the pitch offset is taken against the distance the camera
+    // actually has, and capped, so a short trail cannot swing him out of the top
+    // of the screen. Scaling it by the wanted trail is what did that.
+    const camDist = Math.max(0.5, Math.hypot(this.camera.position.x - px, this.camera.position.z - pz));
+    const pitchLook = THREE.MathUtils.clamp(
+      -Math.sin(this.cameraPitch) * camDist * 0.95,
+      -camDist * 0.45,
+      camDist * 0.45,
+    );
     _vec3B.set(px + rightX * shoulderOffset, py + lookHeight + pitchLook, pz + rightZ * shoulderOffset);
     this.camera.lookAt(_vec3B);
     this.applyCameraShakeOffset();

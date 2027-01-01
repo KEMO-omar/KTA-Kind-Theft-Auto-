@@ -847,6 +847,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           hud={hud}
           language={language}
           padHidden={phoneOpen}
+          stickDisabled={phoneOpen}
           onMove={onTouchMove}
           onFire={onTouchFire}
           onJumpOrDrift={onTouchJumpOrDrift}

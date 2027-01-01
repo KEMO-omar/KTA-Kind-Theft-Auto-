@@ -123,8 +123,8 @@ export const MISSION_09: Mission09Spec = {
       ar: 'ادخل مكتب المأمور وخد الملف',
     },
     escape: {
-      en: 'Get out and reach Abqarino’s car',
-      ar: 'اطلع بره ووصل لعربية عبقرينو',
+      en: 'Get out and reach the marker by Abqarino’s car',
+      ar: 'اطلع بره ووصل للعلامة جنب عربية عبقرينو',
     },
   },
   banners: {
