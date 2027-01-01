@@ -88,6 +88,9 @@ export function filmDefinitionForMission(
  * plays for whoever finished the story.
  */
 export function campaignEndFilm(storyChapter?: number, characterId?: string): FilmDefinition | null {
+  // The contract for the scene file that fills this slot - the missionId that is
+  // the key, the filters, what may be cast, and what the runner refuses - is
+  // written out in `src/cinema/README.md`, section 8.
   return filmDefinitionForMission(CAMPAIGN_END_FILM_ID, storyChapter, characterId);
 }
 

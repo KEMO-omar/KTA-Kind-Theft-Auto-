@@ -238,7 +238,51 @@ If the film is missing, or the scene file is wrong, or it throws on the way in,
 the game opens exactly as it did before films existed: character select, then
 the world. There is no state where the player waits on a film that is not coming.
 
-## 8. Check it before you play it
+## 8. The film at the end of the campaign
+
+The last film in the game is not in front of anything: it plays after the last
+line of mission 12 and before the campaign-complete card. It is a scene file
+like every other one, in the same folder and the same format, and the engine
+finds it by the one field that matters:
+
+```json
+{ "id": "campaign-end", "missionId": "campaign-end", "title": { ... }, "shots": [ ... ] }
+```
+
+What the slot accepts, and what it refuses:
+
+1. **`missionId` must be exactly `campaign-end`.** That is the key
+   `campaignEndFilm()` looks up; it is not a mission, nothing can start it from a
+   ring, and a scene filed under any other mission id will play in front of that
+   mission instead. `id` should be `campaign-end` too — the logs and the skip
+   button read it — but `missionId` is the one the lookup uses.
+2. **`storyChapter` and `character` are optional filters.** If the scene names a
+   chapter, it only plays when the campaign ended on that chapter (it ends on 3),
+   and if it names a character it only plays for that route. Leave both out and
+   it plays for whoever finished the story. A scene that names chapter 1 will
+   never be seen here.
+3. **No cast is required.** A film that is the city at sunset is `fly`, `hold`
+   and `move` shots on world coordinates and nothing else. If a shot points at a
+   subject by name, that name must be in `cast` or be `player`; with no cast the
+   only subject that exists is `player`, who is standing at the car outside the
+   hospital when the film starts.
+4. **It may have lines, or none.** A line's `speaker` must be a speaker the
+   dialogue layer knows; an empty line fails the checker.
+5. **The cuts must land.** `checkScene` fails a scene whose next shot starts
+   before the last one ends, whose last line starts after the camera stops, or
+   whose shot has no duration. `tail` is added to the end of the film.
+6. **It does not draw its own ending.** The finished event — played through or
+   skipped — is what puts the campaign-complete card up. A scene that fades to
+   its own "the end" text will show it twice.
+7. **It plays once.** Only when all twelve missions are done, only if the save
+   has never shown the ending, and never on a replay of mission 12. With no scene
+   in the folder the card goes up on its own, which is how the end state ships
+   before the film does.
+
+Skipping is allowed (`FILM_CAN_BE_SKIPPED`), and a skip fires the same finished
+event a full play does: the card follows either way, exactly once.
+
+## 9. Check it before you play it
 
 ```
 npm run cinema:check
