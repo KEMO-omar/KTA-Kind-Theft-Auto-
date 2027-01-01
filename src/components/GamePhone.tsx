@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import type { Language, MissionInfo } from '../types/game';
-import { INTRO_BACKDROP_URL } from '../data/characters';
 import { soundEngine } from '../game/audio';
 import {
   closePhone,
@@ -198,7 +197,12 @@ export function GamePhone({
       >
         <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[1.75rem] bg-[#07070a]">
           <StatusBar language={language} />
-          <div className="relative min-h-0 flex-1">
+          {/* The screen itself. Every page of the phone is drawn on this, and
+              it is opaque: the phone used to let the street through it, so the
+              home screen read as a window onto the road rather than as a
+              telephone. The notch and the home indicator are the body's, and
+              are untouched. */}
+          <div data-phone-screen="1" className="relative min-h-0 flex-1 bg-[#07070a]">
             {state.screen === 'home' && (
               <HomeScreen language={language} state={state} mission={mission} />
             )}
@@ -287,8 +291,13 @@ function HomeScreen({
   const newestThread = state.threads[0];
   return (
     <div className="absolute inset-0">
-      <img src={INTRO_BACKDROP_URL} alt="" className="absolute inset-0 h-full w-full object-cover opacity-55" />
-      <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/45 to-black/85" />
+      {/* A dark screen with a warm glow at the top, and nothing of the world in
+          it. The city photograph that was here is the same city he is driving
+          through, so a phone showing it read as a transparent phone with the
+          street behind it. A wallpaper is a picture of nothing in particular. */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#101728] via-[#0a0e18] to-[#05060a]" />
+      <div className="absolute inset-x-0 top-0 h-3/5 bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.18),rgba(251,191,36,0)_70%)]" />
+      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-[radial-gradient(ellipse_at_bottom,rgba(20,184,166,0.14),rgba(20,184,166,0)_70%)]" />
       <div className="relative flex h-full flex-col px-3 pb-2 pt-1">
         <div className="pt-2 text-center">
           <div className="font-hud text-[28px] font-bold leading-none text-white tabular-nums">{clock}</div>
