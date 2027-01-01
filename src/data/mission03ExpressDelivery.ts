@@ -11,7 +11,8 @@ import type { ScriptLine } from './voiceLines';
  * number, not a choice made here.
  *
  * Every line is the sheet's, in its order, and cross-checked against Kimo's
- * line sheet (kimo_016 to kimo_020) and Abqarino's. Nothing is rewritten.
+ * line sheet (kimo_016 to kimo_020) and Abqarino's. Nothing is rewritten, and
+ * Kimo's five lines carry those five takes.
  */
 
 /**
@@ -21,17 +22,17 @@ import type { ScriptLine } from './voiceLines';
  */
 export const MISSION_03_CORNICHE: ScriptLine[] = [
   abq('الساعي مستنيك عند بوابة الميناء.', 17),
-  kimo('وقد إيه معايا وقت؟'),
+  kimo('وقد إيه معايا وقت؟', 16),
   abq('تسعين ثانية من أول نقطة.', 18),
-  kimo('والتسعين بتحسب منين؟'),
+  kimo('والتسعين بتحسب منين؟', 17),
   // The text follows the recording, take 19: our copy had the shadda on تعّدي
   // instead of تعدّي. Same word, and the audio is the fixed artifact.
   abq('من أول ما تعدّي النقطة الأولى. تلات نقاط وبعدها البوابة.', 19),
-  kimo('ولو عديت التسعين؟'),
+  kimo('ولو عديت التسعين؟', 18),
   abq('الساعي يمشي. وهو مش بيستنى.', 20),
-  kimo('والعصابة عارفة إيه؟'),
+  kimo('والعصابة عارفة إيه؟', 19),
   abq('عارفة إن في هارد طالع. مش عارفة إمتى.', 21),
-  kimo('يبقى أنا ماشي دلوقتي.'),
+  kimo('يبقى أنا ماشي دلوقتي.', 20),
 ];
 
 /**

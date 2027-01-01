@@ -16,6 +16,10 @@ import type { ScriptLine } from './voiceLines';
  * is the opening this build plays, and the two are not the same scene. Recorded
  * in the report rather than merged.
  *
+ * Kimo's five lines here are kimo_011 to kimo_015: the sheet's mission-02 opening
+ * is five Kimo lines, and it sits between mission 01 (kimo_006 to 010) and
+ * mission 03 (kimo_016 to 020), so the run is forced at both ends.
+ *
  * scene: ليل. زقاق ضيق ورا مطبعة وسط البلد. باب حديدي وشباك عالي فيه نور. كيمو
  *        وعبقرينو واقفين في الزقاق اللي قصاد الباب، واللابتوب على كراتين.
  * camera: الكاميرا من جوّه الزقاق على الباب الحديدي، وبعدين تلف على وش عبقرينو
@@ -23,16 +27,16 @@ import type { ScriptLine } from './voiceLines';
  */
 export const MISSION_02_ALLEY: ScriptLine[] = [
   abq('السيرفر على نفس خط النت بتاع المطبعة.', 6),
-  kimo('يعني إحنا داخلين على نفس الباب.'),
+  kimo('يعني إحنا داخلين على نفس الباب.', 11),
   // The text follows the recording, take 7 (the shadda on بّرّه included).
   abq('أنا مش داخل. أنا واخد الخط من بّرّه.', 7),
-  kimo('والكاميرات هتعرف تجيبها من برّه؟'),
+  kimo('والكاميرات هتعرف تجيبها من برّه؟', 12),
   abq('الكاميرات بتكتب على السيرفر. أول ما أدخل، هشوف اللي شافوه.', 8),
-  kimo('وبعدين نمحي اللي شافوه.'),
+  kimo('وبعدين نمحي اللي شافوه.', 13),
   abq('وبعدين نطلع. تلات دقايق وبس.', 9),
-  kimo('ولو بلال طلع من الباب؟'),
+  kimo('ولو بلال طلع من الباب؟', 14),
   abq('متتكلمش معاه. اتكلم معايا في التليفون.', 10),
-  kimo('تمام. تلات دقايق وتبقى جاهز.'),
+  kimo('تمام. تلات دقايق وتبقى جاهز.', 15),
 ];
 
 
@@ -54,19 +58,19 @@ export const MISSION_02_ALLEY: ScriptLine[] = [
  * runs from the fight; the branch changes the scene and who stands where.
  */
 export const MISSION_02_DOOR: ScriptLine[] = [
-  kimo('أخبط؟'),
+  kimo('أخبط؟', 123),
   abq('استنى. لسه بفتح الخط.', 11),
-  kimo('أنا واقف قدام باب مطبعة، والحرس شايفني.'),
+  kimo('أنا واقف قدام باب مطبعة، والحرس شايفني.', 124),
   abq('عشان كده إنت اللي هتخبط، مش أنا.', 12),
-  kimo('أخبط وأجري؟'),
+  kimo('أخبط وأجري؟', 125),
   abq('تخبط وتستنى. عايزهم يطلعوا كلهم بره.', 13),
-  kimo('وإنت بتعمل إيه؟'),
+  kimo('وإنت بتعمل إيه؟', 126),
   abq('أنا داخل من نفس الخط اللي بيشوفوا بيه.', 14),
-  kimo('ولو نزلوا عليّا؟'),
+  kimo('ولو نزلوا عليّا؟', 127),
   // The text follows the recording, take 15: the shorter line that was here
   // said less than the audio does.
   abq('متضربش. الفرق بين الاقتحام والهاك إن حد يفضل واقف.', 15),
-  kimo('تلات دقايق؟'),
+  kimo('تلات دقايق؟', 128),
   abq('تلات دقايق من أول ما الشاشة تفتح. مش من أول ما تخبط.', 16),
 ];
 

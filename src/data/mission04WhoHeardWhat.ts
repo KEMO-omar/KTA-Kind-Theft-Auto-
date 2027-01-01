@@ -11,8 +11,11 @@ import type { ScriptLine } from './voiceLines';
  * for this mission; what the player does after it - the four conversations, and
  * the one witness who runs - is the design document's, and has no lines.
  *
- * Neither speaker is recorded (Kimo and Abqarino never are), so every line is
- * text only and the scene holds each one for a readable moment.
+ * Kimo's five lines are kimo_021 to kimo_025: the sheet's mission-04 opening is
+ * five Kimo lines, and it sits between mission 03 (kimo_016 to 020) and mission
+ * 05 (kimo_026 to 036), so the run is forced at both ends. Abqarino's lines here
+ * are build-written and have no take, so those are text only and the scene holds
+ * each one for a readable moment.
  */
 
 /**
@@ -22,15 +25,15 @@ import type { ScriptLine } from './voiceLines';
  */
 export const MISSION_04_ENTRANCE: ScriptLine[] = [
   abq('أربعة ناس بس كانوا صاحيين بالليل ده.', 22),
-  kimo('مين الأربعة؟'),
+  kimo('مين الأربعة؟', 21),
   abq('البواب، والست اللي في الدور الأرضي، وراجل قاعد على القهوة، وواحد في آخر الحارة.', 23),
-  kimo('أبدأ بمين؟'),
+  kimo('أبدأ بمين؟', 22),
   abq('بالبواب. ده بيحب يتكلم.', 24),
-  kimo('واللي في آخر الحارة؟'),
+  kimo('واللي في آخر الحارة؟', 23),
   abq('ده أول ما يشوفك هيمشي.', 25),
-  kimo('طيب لو جري أسيبك إنت تكمل؟'),
+  kimo('طيب لو جري أسيبك إنت تكمل؟', 24),
   abq('لو جري، سيبك منه وكمّل على اللي بعده. الوقت مش معانا.', 26),
-  kimo('ماشي. البواب الأول، واللي في آخر الحارة آخر واحد.'),
+  kimo('ماشي. البواب الأول، واللي في آخر الحارة آخر واحد.', 25),
 ];
 
 /**
