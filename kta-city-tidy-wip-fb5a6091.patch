@@ -1,0 +1,676 @@
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index e3af7c4..d338207 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -1444,6 +1444,10 @@ export class KtaGameEngine {
+         await maybeYield();
+         const planBuildings = buildPlanBuildings(this.scene, this.city.buildings, keepClear);
+         this.city.buildings.push(...planBuildings.colliders);
++        // A block that got no building gives its plot back to the street, so the
++        // city stops showing bare cream platforms in the middle of blocks.
++        for (const block of planBuildings.emptyBlocks) planGround.hidePlot(block);
++        console.info('[plan] furniture', JSON.stringify(planBuildings.furniture));
+ 
+         // [edge] The inland edge of the built district. The plan is sparse by
+         // design - 110 blocks over 668 by 790 m - so a player who walked off the
+diff --git a/src/game/newCity/blockFurniture.ts b/src/game/newCity/blockFurniture.ts
+new file mode 100644
+index 0000000..f54a32e
+--- /dev/null
++++ b/src/game/newCity/blockFurniture.ts
+@@ -0,0 +1,225 @@
++import * as THREE from 'three';
++import { makeStreetPropKit, type PropPlacement } from './streetProps';
++
++/**
++ * Street furniture for the plan's blocks.
++ *
++ * The Corniche has one frontage facing one way, so `buildStreetFurniture` can
++ * place its props along +Z and be done. A block in the plan district has four
++ * faces onto four different streets, and it is a plain box: without this the
++ * player stands in an alley between two flat walls with nothing at their feet,
++ * which is exactly what "the city looks unfinished" means.
++ *
++ * So the same props, the same sizes and the same materials as the Corniche -
++ * the kit comes from `streetProps`, not from a second copy of the numbers - but
++ * placed in each face's own frame: local +X runs along the face, local +Z comes
++ * out of it. A face is dressed from its own seed, so a building's bins and
++ * awnings never move between loads and two neighbours never get the same
++ * arrangement.
++ *
++ * Ground props stay inside 1.2 m of the wall: a plan building is inset 1.4 m
++ * from the edge of its plot, and the plot is 14 cm proud of the street. A bin
++ * further out than that would hang over the kerb in mid-air, which is worse
++ * than no bin.
++ */
++
++export interface FurnitureFace {
++  /** Centre of the face, world metres. */
++  x: number;
++  z: number;
++  /** How much frontage the face has, metres. */
++  width: number;
++  /** Facing, radians about Y. 0 means the face looks along +Z. */
++  rotation: number;
++  /** Height of the wall above the ground. */
++  wallHeight: number;
++  /** Surface the props stand on. */
++  groundY: number;
++  /** Deterministic seed for this face. */
++  seed: number;
++  /** The face with the door: its step goes at the middle. */
++  door?: boolean;
++}
++
++export interface FurnitureRoof {
++  x: number;
++  z: number;
++  w: number;
++  d: number;
++  /** Height of the wall above the ground; the roof surface is groundY + h. */
++  h: number;
++  groundY: number;
++  seed: number;
++}
++
++export interface BlockFurnitureResult {
++  group: THREE.Group;
++  counts: Record<string, number>;
++}
++
++/** Small deterministic random, the same generator the Corniche furniture uses. */
++function rng(seed: number): () => number {
++  let s = seed >>> 0 || 1;
++  return () => {
++    s ^= s << 13;
++    s >>>= 0;
++    s ^= s >> 17;
++    s ^= s << 5;
++    s >>>= 0;
++    return s / 4294967296;
++  };
++}
++
++const AWNING_COLOURS = [0x8c3b2f, 0x2f5d4a, 0x2b4a72, 0xb08a4a, 0x6d4b6b, 0xa8503f];
++
++export function buildBlockFurniture(options: {
++  faces: FurnitureFace[];
++  roofs: FurnitureRoof[];
++}): BlockFurnitureResult {
++  const group = new THREE.Group();
++  group.name = 'kta-block-furniture';
++
++  const awnings: PropPlacement[] = [];
++  const acs: PropPlacement[] = [];
++  const dishes: PropPlacement[] = [];
++  const bins: PropPlacement[] = [];
++  const pots: PropPlacement[] = [];
++  const steps: PropPlacement[] = [];
++  const tanks: PropPlacement[] = [];
++  const stairHeads: PropPlacement[] = [];
++  const roofDishes: PropPlacement[] = [];
++
++  // A point in a face's own frame: along the face, and out of it.
++  const onFace = (face: FurnitureFace, along: number, out: number, y: number) => {
++    const c = Math.cos(face.rotation);
++    const s = Math.sin(face.rotation);
++    return new THREE.Vector3(face.x + along * c + out * s, y, face.z - along * s + out * c);
++  };
++
++  options.faces.forEach((face) => {
++    if (face.width < 4) return;
++    const rand = rng(face.seed * 2654435761);
++    const half = face.width / 2;
++    // Props keep clear of the two ends of the face, where the corner is.
++    const usable = Math.max(0.5, face.width - 2.2);
++    const along = () => (rand() - 0.5) * usable;
++
++    // Awning over the shopfront band, which is 2.6 m tall at most.
++    if (rand() < 0.66) {
++      const width = Math.min(3.6, face.width * 0.5);
++      awnings.push({
++        position: onFace(face, along(), 0.75, face.groundY + 3.05),
++        rotationY: face.rotation,
++        colour: AWNING_COLOURS[Math.floor(rand() * AWNING_COLOURS.length)],
++        scale: width / 3.6,
++      });
++    }
++
++    // Air conditioners on the upper wall, one to three, never evenly spaced.
++    const floors = Math.max(1, Math.floor((face.wallHeight - 3.4) / 3.0));
++    const acCount = 1 + Math.floor(rand() * 3);
++    for (let i = 0; i < acCount; i += 1) {
++      const floor = Math.floor(rand() * Math.max(1, floors));
++      const y = face.groundY + 4.4 + floor * 3.0;
++      if (y > face.groundY + face.wallHeight - 0.8) continue;
++      acs.push({ position: onFace(face, along(), 0.28, y), rotationY: face.rotation });
++    }
++
++    // A satellite dish bolted to the wall.
++    if (rand() < 0.42) {
++      const y = face.groundY + Math.min(face.wallHeight - 1.2, 6.4 + rand() * 2.4);
++      dishes.push({ position: onFace(face, along(), 0.34, y), rotationY: face.rotation + (rand() - 0.5) * 0.9 });
++    }
++
++    // Bin at one end of the frontage, pot at the other.
++    bins.push({ position: onFace(face, -half + 1.0, 0.95, face.groundY + 0.42), rotationY: face.rotation + rand() * Math.PI });
++    if (rand() < 0.6) {
++      pots.push({
++        position: onFace(face, half - 0.9, 0.85, face.groundY + 0.3),
++        rotationY: face.rotation,
++        scale: 0.8 + rand() * 0.5,
++      });
++    }
++
++    // A step at the door, on the face that has one.
++    if (face.door) {
++      steps.push({ position: onFace(face, 0, 0.5, face.groundY + 0.08), rotationY: face.rotation });
++    }
++  });
++
++  options.roofs.forEach((roof) => {
++    const rand = rng(roof.seed * 40503 + 977);
++    const roofY = roof.groundY + roof.h;
++    const roll = rand();
++    const px = (r: number) => roof.x + (r - 0.5) * Math.max(0.5, roof.w - 2.6);
++    const pz = (r: number) => roof.z + (r - 0.5) * Math.max(0.5, roof.d - 2.6);
++    if (roll < 0.5) {
++      tanks.push({ position: new THREE.Vector3(px(rand()), roofY + 1.1, pz(rand())), rotationY: rand() * Math.PI, scale: 0.85 + rand() * 0.4 });
++    }
++    if (roll > 0.22) {
++      stairHeads.push({ position: new THREE.Vector3(px(rand()), roofY + 1.3, pz(rand())), rotationY: 0, scale: 0.9 + rand() * 0.3 });
++    }
++    if (roll > 0.62) {
++      roofDishes.push({ position: new THREE.Vector3(px(rand()), roofY + 1.6, pz(rand())), rotationY: rand() * Math.PI });
++    }
++  });
++
++  const kit = makeStreetPropKit();
++  const add = (
++    name: string,
++    geometry: THREE.BufferGeometry,
++    material: THREE.Material,
++    placements: PropPlacement[],
++    tintPerInstance = false,
++  ) => {
++    if (!placements.length) return;
++    const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
++    mesh.name = name;
++    mesh.castShadow = false;
++    mesh.receiveShadow = true;
++    const matrix = new THREE.Matrix4();
++    const quat = new THREE.Quaternion();
++    const scale = new THREE.Vector3();
++    const colour = new THREE.Color();
++    placements.forEach((p, i) => {
++      quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.rotationY);
++      const s = p.scale ?? 1;
++      scale.set(s, s, s);
++      matrix.compose(p.position, quat, scale);
++      mesh.setMatrixAt(i, matrix);
++      if (tintPerInstance && p.colour !== undefined) {
++        colour.setHex(p.colour);
++        mesh.setColorAt(i, colour);
++      }
++    });
++    mesh.instanceMatrix.needsUpdate = true;
++    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
++    group.add(mesh);
++  };
++
++  add('block-awning', kit.geos.awning, kit.mats.fabric, awnings, true);
++  add('block-ac', kit.geos.ac, kit.mats.metal, acs);
++  add('block-dish', kit.geos.dish, kit.mats.metal, dishes);
++  add('block-bin', kit.geos.bin, kit.mats.plastic, bins);
++  add('block-pot', kit.geos.pot, kit.mats.terracotta, pots);
++  add('block-step', kit.geos.step, kit.mats.concrete, steps);
++  add('block-tank', kit.geos.tank, kit.mats.plastic, tanks);
++  add('block-stairhead', kit.geos.stairHead, kit.mats.concrete, stairHeads);
++  add('block-roofdish', kit.geos.roofDish, kit.mats.metal, roofDishes);
++
++  return {
++    group,
++    counts: {
++      faces: options.faces.length,
++      awnings: awnings.length,
++      ac: acs.length,
++      dishes: dishes.length,
++      bins: bins.length,
++      pots: pots.length,
++      steps: steps.length,
++      tanks: tanks.length,
++      stairHeads: stairHeads.length,
++      roofDishes: roofDishes.length,
++    },
++  };
++}
+diff --git a/src/game/newCity/planBuildings.ts b/src/game/newCity/planBuildings.ts
+index 68960c2..fa80db0 100644
+--- a/src/game/newCity/planBuildings.ts
++++ b/src/game/newCity/planBuildings.ts
+@@ -1,6 +1,7 @@
+ import * as THREE from 'three';
+ import { PLAN_ARTERIAL, PLAN_BLOCKS, planToWorld, worldToPlan } from '../planFrame';
+ import type { BuildingCollider } from '../city';
++import { buildBlockFurniture, type FurnitureFace, type FurnitureRoof } from './blockFurniture';
+ 
+ /**
+  * The buildings on the plan's 110 blocks.
+@@ -93,6 +94,31 @@ export interface PlanBuildingsResult {
+   /** Lots left empty because an old-town building stands on them. */
+   skipped: number;
+   colliders: BuildingCollider[];
++  /** Blocks that ended up with no building at all, by PLAN_BLOCKS index. */
++  emptyBlocks: number[];
++  /** Street furniture placed on the blocks' faces and roofs. */
++  furniture: Record<string, number>;
++}
++
++/** Top of a block plot: the surface a building stands on and its props stand on. */
++const PLOT_TOP = 0.16;
++
++/**
++ * Cream, four ways.
++ *
++ * The plan measures one wall colour off its image, and a city built from one
++ * colour in one shape reads as a copy-paste: a row of thirty identical cream
++ * boxes. These are that same cream at four shades, so a street has neighbours
++ * that differ without a new colour entering the palette. The plan's own orange
++ * block keeps its own colour and is not shaded.
++ */
++const WALL_SHADES = [1.0, 0.93, 1.06, 0.87];
++
++function shade(hex: number, factor: number): number {
++  const r = Math.min(255, Math.round(((hex >> 16) & 0xff) * factor));
++  const g = Math.min(255, Math.round(((hex >> 8) & 0xff) * factor));
++  const b = Math.min(255, Math.round((hex & 0xff) * factor));
++  return (r << 16) | (g << 8) | b;
+ }
+ 
+ /**
+@@ -116,7 +142,11 @@ export function buildPlanBuildings(
+   const glassGeos: THREE.BufferGeometry[] = [];
+   const frameGeos: THREE.BufferGeometry[] = [];
+   const doorGeos: THREE.BufferGeometry[] = [];
++  const corniceGeos: THREE.BufferGeometry[] = [];
+   const colliders: BuildingCollider[] = [];
++  const emptyBlocks: number[] = [];
++  const faces: FurnitureFace[] = [];
++  const roofs: FurnitureRoof[] = [];
+   let skipped = 0;
+ 
+   PLAN_BLOCKS.forEach(([px, pz, wPlan, dPlan], index) => {
+@@ -124,7 +154,8 @@ export function buildPlanBuildings(
+     // mission 9's lobby and corridor and mission 12's room. A block building
+     // here would bury them, which is exactly what it did to block 95 until the
+     // player was stopped 0.9 m inside its door.
+-    if (index + 1 === 87 || index + 1 === 95) { skipped += 1; return; }
++    if (index + 1 === 87 || index + 1 === 95) { skipped += 1; emptyBlocks.push(index); return; }
++    let placedAny = false;
+     const area = wPlan * dPlan;
+     const height = heightFor(index + 1, area);
+     const { x, z } = planToWorld(px, pz);
+@@ -135,7 +166,7 @@ export function buildPlanBuildings(
+     const inset = 1.4;
+     const innerW = wWorld - inset * 2;
+     const innerD = dWorld - inset * 2;
+-    if (innerW < 5 || innerD < 5) return;
++    if (innerW < 5 || innerD < 5) { emptyBlocks.push(index); return; }
+ 
+     // A long block gets two buildings with an alley between them; a square one
+     // gets one. The plan's alleys are the gaps between blocks, so the gap inside
+@@ -230,7 +261,9 @@ export function buildPlanBuildings(
+ 
+       const body = new THREE.BoxGeometry(lw, height, ld);
+       body.translate(lx, height / 2 + 0.02, lz);
+-      const wallColour = inside(plan.x, plan.z, ORANGE_BLOCK) ? ORANGE : WALL;
++      const wallColour = inside(plan.x, plan.z, ORANGE_BLOCK)
++        ? ORANGE
++        : shade(WALL, WALL_SHADES[index % WALL_SHADES.length]);
+       if (!wallGeos.has(wallColour)) wallGeos.set(wallColour, []);
+       wallGeos.get(wallColour)!.push(body);
+ 
+@@ -238,13 +271,20 @@ export function buildPlanBuildings(
+       // two roof colours alternate block by block, and the blocks it names in
+       // section 6 keep their own colour. A street of thirty buildings is not
+       // one colour.
+-      let roofColour = index % 2 === 0 ? ROOF_TERRACOTTA : ROOF_CREAM;
++      // Three roof colours by hash rather than strict alternation: alternation
++      // is still a pattern, and two colours over 110 blocks is a checkerboard.
++      const roofRoll = (index * 5) % 7;
++      let roofColour = roofRoll < 3 ? ROOF_TERRACOTTA : roofRoll < 6 ? ROOF_CREAM : ROOF_RED;
+       if (inside(plan.x, plan.z, RED_ROOFS)) roofColour = ROOF_RED;
+       else if (inside(plan.x, plan.z, ORANGE_BLOCK)) roofColour = ORANGE;
+       else if (inside(plan.x, plan.z, WHITE_CROSS) || inside(plan.x, plan.z, BIG_WHITE)) roofColour = ROOF_CREAM;
+ 
+-      const roof = new THREE.BoxGeometry(lw + 0.5, 0.4, ld + 0.5);
+-      roof.translate(lx, height + 0.22, lz);
++      // The parapet varies in thickness and overhang, which is what breaks a
++      // roofline that would otherwise be one long straight edge.
++      const roofThickness = 0.3 + (index % 3) * 0.12;
++      const roofOverhang = 0.35 + (index % 4) * 0.12;
++      const roof = new THREE.BoxGeometry(lw + roofOverhang, roofThickness, ld + roofOverhang);
++      roof.translate(lx, height + 0.02 + roofThickness / 2, lz);
+       if (!roofGeos.has(roofColour)) roofGeos.set(roofColour, []);
+       roofGeos.get(roofColour)!.push(roof);
+ 
+@@ -256,15 +296,28 @@ export function buildPlanBuildings(
+       const floorH = height / floors;
+       const paneW = 1.3 + ((index * 3) % 3) * 0.1;
+       const paneH = Math.min(2.0, floorH * 0.55);
+-      const faces: Array<[number, number, number, number, number]> = [
++      const faceList: Array<[number, number, number, number, number]> = [
+         // [face centre x, face centre z, face width, rotation y, outward sign]
+         [lx, lz + ld / 2, lw, 0, 1],
+         [lx, lz - ld / 2, lw, Math.PI, -1],
+         [lx + lw / 2, lz, ld, Math.PI / 2, 1],
+         [lx - lw / 2, lz, ld, -Math.PI / 2, -1],
+       ];
+-      faces.forEach(([fx, fz, faceW, rotY], fi) => {
++      faceList.forEach(([fx, fz, faceW, rotY], fi) => {
+         if (faceW < 6) return;
++        // The face's own furniture, in the face's own frame. A block has four
++        // street faces, so this is what turns an alley between two flat walls
++        // into a street: awnings, ACs, a dish, a bin, a pot, a step.
++        faces.push({
++          x: fx,
++          z: fz,
++          width: faceW,
++          rotation: rotY,
++          wallHeight: height,
++          groundY: PLOT_TOP,
++          seed: index * 31 + fi * 7 + 1,
++          door: fi === 0,
++        });
+         const place = (geo: THREE.PlaneGeometry, along: number, y: number, out: number) => {
+           geo.rotateY(rotY);
+           if (rotY === 0) geo.translate(fx + along, y, fz + out);
+@@ -321,10 +374,29 @@ export function buildPlanBuildings(
+         }
+       });
+ 
++      // A cornice line under the parapet on about half the buildings: the one
++      // horizontal detail that stops a flat box reading as an untextured slab.
++      if (index % 2 === 0) {
++        const cornice = new THREE.BoxGeometry(lw + 0.16, 0.22, ld + 0.16);
++        cornice.translate(lx, height - 0.35, lz);
++        corniceGeos.push(cornice);
++      }
++
+       colliders.push({ x: lx, z: lz, w: lw, d: ld, h: height });
++      roofs.push({ x: lx, z: lz, w: lw, d: ld, h: height, groundY: 0.02 + roofThickness, seed: index * 13 + 5 });
++      placedAny = true;
+     }
++    // A block whose every lot was skipped keeps no plot: the ground takes it
++    // back instead of leaving a bare cream platform in the middle of the block.
++    if (!placedAny) emptyBlocks.push(index);
+   });
+ 
++  // Street furniture for the blocks. Same props, same materials, same sizes as
++  // the Corniche frontage - instanced, so all of it is nine draw calls for the
++  // whole district instead of nine per building.
++  const furniture = buildBlockFurniture({ faces, roofs });
++  group.add(furniture.group);
++
+   for (const [colour, geos] of wallGeos) {
+     const walls = new THREE.Mesh(
+       mergeAll(geos),
+@@ -360,6 +432,13 @@ export function buildPlanBuildings(
+     );
+     group.add(glass);
+   }
++  if (corniceGeos.length) {
++    const cornices = new THREE.Mesh(
++      mergeAll(corniceGeos),
++      new THREE.MeshStandardMaterial({ color: FRAME, roughness: 0.9 }),
++    );
++    group.add(cornices);
++  }
+   if (doorGeos.length) {
+     const doors = new THREE.Mesh(
+       mergeAll(doorGeos),
+@@ -369,7 +448,7 @@ export function buildPlanBuildings(
+   }
+ 
+   scene.add(group);
+-  return { group, count: colliders.length, skipped, colliders };
++  return { group, count: colliders.length, skipped, colliders, emptyBlocks, furniture: furniture.counts };
+ }
+ 
+ /** Merge indexed box geometries into one, the same helper the ground uses. */
+diff --git a/src/game/newCity/planGround.ts b/src/game/newCity/planGround.ts
+index d1d017d..7f99d27 100644
+--- a/src/game/newCity/planGround.ts
++++ b/src/game/newCity/planGround.ts
+@@ -38,6 +38,18 @@ export interface PlanGroundResult {
+   group: THREE.Group;
+   blocks: number;
+   arterialLength: number;
++  /**
++   * Hide the plot of one plan block, by its index in PLAN_BLOCKS.
++   *
++   * A plot is the raised cream footprint of a block, and it is only right when
++   * a building stands on it. Thirty-two blocks are skipped (courtyards, the
++   * arterial, blocks that clash with the old town), and each one was leaving a
++   * bare cream platform up to forty metres across standing 16 cm proud in the
++   * middle of a block - a car park with nothing in it. The buildings are planned
++   * after the ground is laid, so the ground offers this and the planner calls it
++   * for every block it leaves empty.
++   */
++  hidePlot: (blockIndex: number) => void;
+ }
+ 
+ /** The built city's footprint in world metres, from the plan's own box. */
+@@ -63,11 +75,22 @@ export function buildPlanGround(scene: THREE.Scene): PlanGroundResult {
+   slab.receiveShadow = true;
+   group.add(slab);
+ 
+-  // One geometry for every block plot: 110 boxes merged into a single draw
+-  // call, each one its footprint from the table.
++  // One geometry for every block plot: 110 boxes in ONE instanced draw call,
++  // each one its footprint from the table. Instanced rather than merged so a
++  // block that ends up with no building on it can be taken back out again
++  // (hidePlot below); a merged mesh cannot lose one box without being rebuilt.
+   const plotMat = new THREE.MeshStandardMaterial({ color: PLOT, roughness: 0.9 });
+-  const plotGeos: THREE.BufferGeometry[] = [];
+-  for (const [px, pz, wPlan, dPlan] of PLAN_BLOCKS) {
++  const plotBox = new THREE.BoxGeometry(1, 0.16, 1);
++  const plots = new THREE.InstancedMesh(plotBox, plotMat, PLAN_BLOCKS.length);
++  plots.name = 'plan-plots';
++  plots.receiveShadow = true;
++  plots.castShadow = false;
++  // block index -> instance index, or -1 where the block has no plot at all.
++  const instanceByBlock: number[] = new Array(PLAN_BLOCKS.length).fill(-1);
++  const plotMatrix = new THREE.Matrix4();
++  let plotCount = 0;
++  for (let blockIndex = 0; blockIndex < PLAN_BLOCKS.length; blockIndex += 1) {
++    const [px, pz, wPlan, dPlan] = PLAN_BLOCKS[blockIndex];
+     const c = planToWorld(px, pz);
+     // A quarter turn: the plan's width becomes the world's Z extent.
+     //
+@@ -90,13 +113,14 @@ export function buildPlanGround(scene: THREE.Scene): PlanGroundResult {
+       width = LANE_CLEAR_X - west;
+       centreX = (west + LANE_CLEAR_X) / 2;
+     }
+-    const g = new THREE.BoxGeometry(width, 0.16, wPlan);
+-    g.translate(centreX, 0.08, c.z);
+-    plotGeos.push(g);
++    plotMatrix.makeScale(width, 1, wPlan);
++    plotMatrix.setPosition(centreX, 0.08, c.z);
++    plots.setMatrixAt(plotCount, plotMatrix);
++    instanceByBlock[blockIndex] = plotCount;
++    plotCount += 1;
+   }
+-  const plots = new THREE.Mesh(mergeAll(plotGeos), plotMat);
+-  plots.receiveShadow = true;
+-  plots.castShadow = false;
++  plots.count = plotCount;
++  plots.instanceMatrix.needsUpdate = true;
+   group.add(plots);
+ 
+   // The diagonal arterial. Catmull-Rom through the plan's points, then a ribbon
+@@ -173,7 +197,22 @@ export function buildPlanGround(scene: THREE.Scene): PlanGroundResult {
+   group.add(corniche);
+ 
+   scene.add(group);
+-  return { group, blocks: PLAN_BLOCKS.length, arterialLength: Math.round(length) };
++
++  // Take a plot back out when no building stands on its block. Scale zero rather
++  // than a new instance count: the instance keeps its slot, so a block index
++  // never has to be looked up twice.
++  const hidden = new Set<number>();
++  const hidePlot = (blockIndex: number) => {
++    const instance = instanceByBlock[blockIndex];
++    if (instance === undefined || instance < 0 || hidden.has(blockIndex)) return;
++    hidden.add(blockIndex);
++    plotMatrix.makeScale(0, 0, 0);
++    plotMatrix.setPosition(0, -10, 0);
++    plots.setMatrixAt(instance, plotMatrix);
++    plots.instanceMatrix.needsUpdate = true;
++  };
++
++  return { group, blocks: PLAN_BLOCKS.length, arterialLength: Math.round(length), hidePlot };
+ }
+ 
+ /** Merge indexed box geometries into one, without pulling in the examples' util. */
+diff --git a/src/game/newCity/streetProps.ts b/src/game/newCity/streetProps.ts
+index f77932c..62b78a3 100644
+--- a/src/game/newCity/streetProps.ts
++++ b/src/game/newCity/streetProps.ts
+@@ -53,13 +53,65 @@ function rng(seed: number): () => number {
+ 
+ const AWNING_COLOURS = [0x8c3b2f, 0x2f5d4a, 0x2b4a72, 0xb08a4a, 0x6d4b6b, 0xa8503f];
+ 
+-interface Placement {
++export interface PropPlacement {
+   position: THREE.Vector3;
+   rotationY: number;
+   colour?: number;
+   scale?: number;
+ }
+ 
++/**
++ * The props themselves: one geometry and one material per kind, shared by the
++ * Corniche frontage and by the plan district's blocks so the two can never
++ * drift into different looks. Dimensions are the Corniche's own.
++ */
++export interface StreetPropKit {
++  geos: {
++    awning: THREE.BufferGeometry;
++    ac: THREE.BufferGeometry;
++    dish: THREE.BufferGeometry;
++    bin: THREE.BufferGeometry;
++    pot: THREE.BufferGeometry;
++    step: THREE.BufferGeometry;
++    tank: THREE.BufferGeometry;
++    stairHead: THREE.BufferGeometry;
++    roofDish: THREE.BufferGeometry;
++  };
++  mats: {
++    fabric: THREE.Material;
++    metal: THREE.Material;
++    plastic: THREE.Material;
++    terracotta: THREE.Material;
++    concrete: THREE.Material;
++  };
++}
++
++export function makeStreetPropKit(): StreetPropKit {
++  // An awning is a shallow sloped box; the slope is baked into the geometry.
++  const awning = new THREE.BoxGeometry(3.6, 0.08, 1.5);
++  awning.rotateX(-0.22);
++  return {
++    geos: {
++      awning,
++      ac: new THREE.BoxGeometry(0.72, 0.5, 0.34),
++      dish: new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10),
++      bin: new THREE.CylinderGeometry(0.28, 0.24, 0.84, 8),
++      pot: new THREE.CylinderGeometry(0.3, 0.22, 0.6, 8),
++      step: new THREE.BoxGeometry(1.9, 0.16, 0.9),
++      tank: new THREE.CylinderGeometry(0.85, 0.85, 2.0, 10),
++      stairHead: new THREE.BoxGeometry(3.0, 2.6, 2.4),
++      roofDish: new THREE.CylinderGeometry(0.7, 0.7, 0.1, 12),
++    },
++    mats: {
++      fabric: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide }),
++      metal: new THREE.MeshStandardMaterial({ color: 0x9a9c98, roughness: 0.6, metalness: 0.35 }),
++      plastic: new THREE.MeshStandardMaterial({ color: 0x3a3f3a, roughness: 0.8 }),
++      terracotta: new THREE.MeshStandardMaterial({ color: 0xa4613f, roughness: 0.85 }),
++      concrete: new THREE.MeshStandardMaterial({ color: 0xb9b3a4, roughness: 0.9 }),
++    },
++  };
++}
++
+ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFurnitureResult {
+   const groundY = options.groundY ?? 0.2;
+   const group = new THREE.Group();
+@@ -77,15 +129,15 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
+     );
+   }
+ 
+-  const tanks: Placement[] = [];
+-  const stairHeads: Placement[] = [];
+-  const roofDishes: Placement[] = [];
+-  const awnings: Placement[] = [];
+-  const acs: Placement[] = [];
+-  const dishes: Placement[] = [];
+-  const bins: Placement[] = [];
+-  const pots: Placement[] = [];
+-  const steps: Placement[] = [];
++  const tanks: PropPlacement[] = [];
++  const stairHeads: PropPlacement[] = [];
++  const roofDishes: PropPlacement[] = [];
++  const awnings: PropPlacement[] = [];
++  const acs: PropPlacement[] = [];
++  const dishes: PropPlacement[] = [];
++  const bins: PropPlacement[] = [];
++  const pots: PropPlacement[] = [];
++  const steps: PropPlacement[] = [];
+ 
+   options.slots.forEach((slot, index) => {
+     const rand = rng(1013 + index * 7919);
+@@ -176,7 +228,7 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
+     name: string,
+     geometry: THREE.BufferGeometry,
+     material: THREE.Material,
+-    placements: Placement[],
++    placements: PropPlacement[],
+     tintPerInstance = false,
+   ) => {
+     if (!placements.length) return;
+@@ -204,25 +256,17 @@ export function buildStreetFurniture(options: StreetFurnitureOptions): StreetFur
+     group.add(mesh);
+   };
+ 
+-  const fabric = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide });
+-  const metal = new THREE.MeshStandardMaterial({ color: 0x9a9c98, roughness: 0.6, metalness: 0.35 });
+-  const plastic = new THREE.MeshStandardMaterial({ color: 0x3a3f3a, roughness: 0.8 });
+-  const terracotta = new THREE.MeshStandardMaterial({ color: 0xa4613f, roughness: 0.85 });
+-  const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b3a4, roughness: 0.9 });
+-
+-  // An awning is a shallow sloped box; the slope is baked into the geometry.
+-  const awningGeo = new THREE.BoxGeometry(3.6, 0.08, 1.5);
+-  awningGeo.rotateX(-0.22);
+-  add('props-awning', awningGeo, fabric, awnings, true);
+-  add('props-ac', new THREE.BoxGeometry(0.72, 0.5, 0.34), metal, acs);
+-  add('props-dish', new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10), metal, dishes);
+-  add('props-bin', new THREE.CylinderGeometry(0.28, 0.24, 0.84, 8), plastic, bins);
+-  add('props-pot', new THREE.CylinderGeometry(0.3, 0.22, 0.6, 8), terracotta, pots);
+-  add('props-step', new THREE.BoxGeometry(1.9, 0.16, 0.9), concrete, steps);
++  const kit = makeStreetPropKit();
++  add('props-awning', kit.geos.awning, kit.mats.fabric, awnings, true);
++  add('props-ac', kit.geos.ac, kit.mats.metal, acs);
++  add('props-dish', kit.geos.dish, kit.mats.metal, dishes);
++  add('props-bin', kit.geos.bin, kit.mats.plastic, bins);
++  add('props-pot', kit.geos.pot, kit.mats.terracotta, pots);
++  add('props-step', kit.geos.step, kit.mats.concrete, steps);
+   // Rooftop silhouette: dark against the sky, lit on the near side by the street.
+-  add('props-tank', new THREE.CylinderGeometry(0.85, 0.85, 2.0, 10), plastic, tanks);
+-  add('props-stairhead', new THREE.BoxGeometry(3.0, 2.6, 2.4), concrete, stairHeads);
+-  add('props-roofdish', new THREE.CylinderGeometry(0.7, 0.7, 0.1, 12), metal, roofDishes);
++  add('props-tank', kit.geos.tank, kit.mats.plastic, tanks);
++  add('props-stairhead', kit.geos.stairHead, kit.mats.concrete, stairHeads);
++  add('props-roofdish', kit.geos.roofDish, kit.mats.metal, roofDishes);
+ 
+   const counts: Record<string, number> = {
+     awnings: awnings.length,
